@@ -4,6 +4,7 @@
  *   app_tests config DIR              configuration: write, read, unknown keys, path with accents
  *   app_tests menu DIR                options menu: keys, volumes, exit confirmation and images;
  *                                     skipping the intro with synthetic images
+ *   app_tests menuoff DIR             options menu with the options the edition cannot use (grayed, skipped)
  *   app_tests input DIR               controls: defaults, rebinding from the menu (duplicates refused), reading and
  *                                     writing the configuration, SDL virtual gamepad (buttons and analog)
  *   app_tests video DIR               screen: pacing by refresh rate, fullscreen mode choice, lists,
@@ -547,6 +548,150 @@ static VideoModes g_modes = { { 2560, 1440, 143.98f },
                               { { 2560, 1440, 143.98f }, { 2560, 1440, 119.98f }, { 2560, 1440, 59.95f },
                                 { 1920, 1080, 144.0f }, { 1920, 1080, 60.0f }, { 1920, 1080, 59.94f } },
                               6 };
+
+/* Pixels of one color in the menu drawn at 341x240 (the page on top) */
+static int menu_color_count(const Menu *m, uint32_t color)
+{
+    static uint32_t px[341 * 240];
+    for (int i = 0; i < 341 * 240; i++)
+        px[i] = 0xFF2040A0u;
+    menu_draw(m, px, 341, 240, 341, 1);
+    int n = 0;
+    for (int i = 0; i < 341 * 240; i++)
+        n += px[i] == color;
+    return n;
+}
+
+/* Options the edition cannot use (menu_set_unavailable, review_jp/04_phase3b_plan.md 3B-4): the arrow skips them on
+ * every page (also when the page's first item is one), no key changes them, and they are drawn in gray with the value
+ * "Off" whatever the setting holds. With no option off the menu is the one app_menu checks (its images unchanged). */
+static void test_menu_unavailable(const char *dir)
+{
+    const unsigned all = MENU_OFF_SMOOTH_MOTION | MENU_OFF_SMOOTH_FADES | MENU_OFF_CROP | MENU_OFF_EQUIPMENT |
+                         MENU_OFF_SKIP_INTRO | MENU_OFF_ENEMY_BARS | MENU_OFF_REWARD_POPUPS | MENU_OFF_INSTANT_DIALOG;
+    const uint32_t white = 0xFFFFFFFFu, gold = 0xFFFFDB6Du, gray = 0xFF929292u; /* menu.c's WHITE, GOLD, GRAY */
+    Menu m;
+    AudioVolumes vol = { 100, 100, 100, 100, 100 };
+    VideoSettings video;
+    video_defaults(&video);
+    video.smooth_motion = video.smooth_fades = video.equipment = 1;
+    video.enemy_bars = video.instant_dialog = 1;
+    video.reward_popups = 1;
+    video.crop = CROP_FRAME;
+    input_default_keys(&g_map);
+    input_default_buttons(&g_map);
+
+    /* Gameplay: Skip intro (the first item), Enemy HP bars, Reward popups and Instant dialog off */
+    menu_open(&m, &vol, 1, 0, &g_map, &video, &g_modes);
+    menu_set_unavailable(&m, all);
+    for (int i = 0; i < MENU_ITEM_GAMEPLAY; i++)
+        menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_OK);
+    CHECK(m.page == MENU_PAGE_GAMEPLAY && m.item == MENU_GAMEPLAY_PAUSE_BG,
+          "Gameplay opens on Pause in background (Skip intro off), item %d", m.item);
+    menu_key(&m, MENU_KEY_DOWN);
+    CHECK(m.item == MENU_GAMEPLAY_BACK, "down from Pause in background skips the 3 off options to Back, item %d",
+          m.item);
+    menu_key(&m, MENU_KEY_DOWN);
+    CHECK(m.item == MENU_GAMEPLAY_PAUSE_BG, "down from Back wraps past Skip intro, item %d", m.item);
+    menu_key(&m, MENU_KEY_UP);
+    CHECK(m.item == MENU_GAMEPLAY_BACK, "up from Pause in background wraps past Skip intro to Back, item %d", m.item);
+    menu_key(&m, MENU_KEY_UP);
+    CHECK(m.item == MENU_GAMEPLAY_PAUSE_BG, "up from Back skips the 3 off options, item %d", m.item);
+    /* the frame of the window: values and labels drawn for these settings (all On) */
+    int gold_on = menu_color_count(&m, gold), white_on = menu_color_count(&m, white);
+    menu_shot(&m, 341, 240, 1, dir, "gameplay_off");
+    /* even with the cursor on one (not reachable by keys), no key changes it */
+    static const int gameplay_off[] = { MENU_GAMEPLAY_SKIP_INTRO, MENU_GAMEPLAY_BARS, MENU_GAMEPLAY_POPUPS,
+                                        MENU_GAMEPLAY_DIALOG };
+    for (int i = 0; i < 4; i++) {
+        m.item = gameplay_off[i];
+        int r = menu_key(&m, MENU_KEY_LEFT) | menu_key(&m, MENU_KEY_RIGHT) | menu_key(&m, MENU_KEY_OK);
+        CHECK(r == 0 && m.skip_intro == 1 && m.video.enemy_bars == 1 && m.video.reward_popups == 1 &&
+                  m.video.instant_dialog == 1 && m.page == MENU_PAGE_GAMEPLAY,
+              "Gameplay item %d off: left/right/OK change nothing (result %d)", gameplay_off[i], r);
+    }
+    m.item = MENU_GAMEPLAY_PAUSE_BG;
+    CHECK(gold_on == 0, "Gameplay with the 4 options off and Pause in background Off: no value in gold (%d pixels)",
+          gold_on);
+    /* the same page with no option off: the 4 values On in gold, the labels in white */
+    menu_set_unavailable(&m, 0);
+    int gold_free = menu_color_count(&m, gold), white_free = menu_color_count(&m, white);
+    CHECK(gold_free > 0 && white_free > white_on,
+          "with no option off the values are gold (%d pixels) and the labels white (%d > %d pixels)", gold_free,
+          white_free, white_on);
+    /* the settings Off with the options off: the same image as with them On (the value shown is always "Off") */
+    menu_set_unavailable(&m, all);
+    Uint32 crc_on = menu_shot(&m, 341, 240, 1, dir, "gameplay_off_on");
+    m.skip_intro = 0;
+    m.video.enemy_bars = m.video.reward_popups = m.video.instant_dialog = 0;
+    Uint32 crc_off = menu_shot(&m, 341, 240, 1, dir, "gameplay_off_off");
+    CHECK(crc_on == crc_off, "off options show \"Off\" whatever the setting (%08X, %08X)", (unsigned)crc_on,
+          (unsigned)crc_off);
+    CHECK(menu_color_count(&m, gray) > 0, "off options drawn in gray");
+
+    /* Video: Smooth motion and Smooth fades (between Apply and Back) off */
+    menu_open(&m, &vol, 1, 0, &g_map, &video, &g_modes);
+    menu_set_unavailable(&m, all);
+    menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_OK);
+    CHECK(m.page == MENU_PAGE_VIDEO && m.item == MENU_VIDEO_FULLSCREEN, "Video opens on Fullscreen, item %d", m.item);
+    for (int i = 0; i < MENU_VIDEO_APPLY; i++)
+        menu_key(&m, MENU_KEY_DOWN);
+    CHECK(m.item == MENU_VIDEO_APPLY, "down to Apply, item %d", m.item);
+    menu_key(&m, MENU_KEY_DOWN);
+    CHECK(m.item == MENU_VIDEO_BACK, "down from Apply skips Smooth motion and Smooth fades, item %d", m.item);
+    menu_key(&m, MENU_KEY_UP);
+    CHECK(m.item == MENU_VIDEO_APPLY, "up from Back skips them, item %d", m.item);
+    m.item = MENU_VIDEO_SMOOTH;
+    CHECK((menu_key(&m, MENU_KEY_OK) | menu_key(&m, MENU_KEY_RIGHT)) == 0 && m.video.smooth_motion == 1,
+          "Smooth motion off: no key changes it");
+    m.item = MENU_VIDEO_FADES;
+    CHECK((menu_key(&m, MENU_KEY_OK) | menu_key(&m, MENU_KEY_LEFT)) == 0 && m.video.smooth_fades == 1,
+          "Smooth fades off: no key changes it");
+    m.item = MENU_VIDEO_APPLY;
+    menu_shot(&m, 341, 240, 1, dir, "video_off");
+
+    /* Image: Crop border, HUD background and the equipment (the last 3 before Back) off */
+    menu_open(&m, &vol, 1, 0, &g_map, &video, &g_modes);
+    menu_set_unavailable(&m, all);
+    menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_OK);
+    CHECK(m.page == MENU_PAGE_IMAGE && m.item == MENU_IMAGE_INTEGER, "Image opens on Integer scale, item %d", m.item);
+    for (int i = 0; i < MENU_IMAGE_ASPECT; i++)
+        menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_DOWN);
+    CHECK(m.item == MENU_IMAGE_BACK, "down from Pixel aspect skips Crop, HUD background and equipment, item %d",
+          m.item);
+    menu_key(&m, MENU_KEY_UP);
+    CHECK(m.item == MENU_IMAGE_ASPECT, "up from Back skips them, item %d", m.item);
+    static const int image_off[] = { MENU_IMAGE_CROP, MENU_IMAGE_HUD, MENU_IMAGE_EQUIP };
+    for (int i = 0; i < 3; i++) {
+        m.item = image_off[i];
+        int r = menu_key(&m, MENU_KEY_LEFT) | menu_key(&m, MENU_KEY_RIGHT) | menu_key(&m, MENU_KEY_OK);
+        CHECK(r == 0 && m.video.crop == video.crop && m.video.hud_bg == video.hud_bg && m.video.equipment == 1,
+              "Image item %d off: left/right/OK change nothing (result %d)", image_off[i], r);
+    }
+    m.item = MENU_IMAGE_ASPECT;
+    menu_shot(&m, 341, 240, 1, dir, "image_off");
+
+    /* Back still works from a page whose options are off */
+    m.item = MENU_IMAGE_CROP;
+    menu_key(&m, MENU_KEY_BACK);
+    CHECK(m.page == MENU_PAGE_MAIN && m.cursor == MENU_ITEM_IMAGE, "Esc goes back to the main page");
+
+    /* An option off on the page that is open when the mask comes (the cursor moves off it) */
+    menu_open(&m, &vol, 1, 0, &g_map, &video, &g_modes);
+    for (int i = 0; i < MENU_ITEM_GAMEPLAY; i++)
+        menu_key(&m, MENU_KEY_DOWN);
+    menu_key(&m, MENU_KEY_OK);
+    CHECK(m.item == MENU_GAMEPLAY_SKIP_INTRO, "no option off: Gameplay opens on Skip intro, item %d", m.item);
+    menu_set_unavailable(&m, MENU_OFF_SKIP_INTRO);
+    CHECK(m.item == MENU_GAMEPLAY_PAUSE_BG, "Skip intro turned off under the cursor: moved to the next, item %d",
+          m.item);
+    printf("menu (options off): %s\n", g_failures ? "with failures" : "ok");
+}
 
 static void test_menu(const char *work)
 {
@@ -4316,6 +4461,9 @@ int main(int argc, char **argv)
         test_menu_font();
         test_menu(argv[2]);
         test_intro();
+    } else if (argc == 3 && strcmp(argv[1], "menuoff") == 0) {
+        SDL_CreateDirectory(argv[2]);
+        test_menu_unavailable(argv[2]);
     } else if (argc == 4 && strcmp(argv[1], "menufont") == 0) {
         /* Tool: the menu pages with the font copied from the game (the menu_font.bin that YsRecomp writes next to
          * the .ini; e.g. build/app_output/recorte/menu_font.bin after app_crop_ys) */

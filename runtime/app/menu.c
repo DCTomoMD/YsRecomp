@@ -100,10 +100,49 @@ static void page_back(Menu *m)
     m->page = MENU_PAGE_MAIN;
 }
 
+/* 1 when the item of the page is an option the edition cannot use (Menu.unavailable) */
+static int item_off(const Menu *m, int page, int item)
+{
+    unsigned bit = 0;
+    if (page == MENU_PAGE_VIDEO)
+        bit = item == MENU_VIDEO_SMOOTH ? MENU_OFF_SMOOTH_MOTION : item == MENU_VIDEO_FADES ? MENU_OFF_SMOOTH_FADES : 0;
+    else if (page == MENU_PAGE_IMAGE)
+        bit = item == MENU_IMAGE_CROP || item == MENU_IMAGE_HUD ? MENU_OFF_CROP
+              : item == MENU_IMAGE_EQUIP                       ? MENU_OFF_EQUIPMENT
+                                                               : 0;
+    else if (page == MENU_PAGE_GAMEPLAY)
+        bit = item == MENU_GAMEPLAY_SKIP_INTRO ? MENU_OFF_SKIP_INTRO
+              : item == MENU_GAMEPLAY_BARS     ? MENU_OFF_ENEMY_BARS
+              : item == MENU_GAMEPLAY_POPUPS   ? MENU_OFF_REWARD_POPUPS
+              : item == MENU_GAMEPLAY_DIALOG   ? MENU_OFF_INSTANT_DIALOG
+                                               : 0;
+    return (m->unavailable & bit) != 0;
+}
+
+/* Moves the cursor of a page by step (+1/-1, wrapping) until an item that is not off (Back never is) */
+static void item_move(Menu *m, int step)
+{
+    int n = page_count(m);
+    for (int i = 0; i < n; i++) {
+        m->item = (m->item + step + n) % n;
+        if (!item_off(m, m->page, m->item))
+            return;
+    }
+}
+
 static void page_enter(Menu *m, int page)
 {
     m->page = page;
     m->item = 0;
+    if (item_off(m, page, 0)) /* the first one is off: the next one that is not */
+        item_move(m, 1);
+}
+
+void menu_set_unavailable(Menu *m, unsigned mask)
+{
+    m->unavailable = mask;
+    if (m->page != MENU_PAGE_MAIN && item_off(m, m->page, m->item))
+        item_move(m, 1);
 }
 
 /* Chosen resolution (0 = the Windows one) and those in the monitor's list */
@@ -313,6 +352,8 @@ static int submenu_key(Menu *m, MenuKey key)
                : m->page == MENU_PAGE_GAMEPLAY ? MENU_GAMEPLAY_BACK
                                                : MENU_CONTROLS_BACK;
     int *vol = m->page == MENU_PAGE_AUDIO ? volume_of(m, m->item) : NULL;
+    if (item_off(m, m->page, m->item) && key != MENU_KEY_BACK)
+        return 0; /* an option the edition cannot use (the arrow never stops on it; kept off in any case) */
     switch (key) {
     case MENU_KEY_LEFT:
     case MENU_KEY_RIGHT:
@@ -428,8 +469,7 @@ static int menu_key_do(Menu *m, MenuKey key)
         return 0;
     }
     if (m->page != MENU_PAGE_MAIN && (key == MENU_KEY_UP || key == MENU_KEY_DOWN)) {
-        int n = page_count(m);
-        m->item = (m->item + (key == MENU_KEY_UP ? n - 1 : 1)) % n;
+        item_move(m, key == MENU_KEY_UP ? -1 : 1); /* skipping the options that are off */
         return 0;
     }
     if (m->page == MENU_PAGE_KEYBOARD || m->page == MENU_PAGE_CONTROLLER)
@@ -577,6 +617,16 @@ static void add_value(Page *p, const char *label, const char *value)
     snprintf(add_row(p, label)->value, sizeof(p->row[0].value), "%s", value);
 }
 
+/* The last row added is an option the edition cannot use: gray, value "Off" (it is kept off) */
+static void gray_if_off(const Menu *m, Page *p, int page, int item)
+{
+    if (!item_off(m, page, item))
+        return;
+    Row *r = &p->row[p->n - 1];
+    snprintf(r->value, sizeof(r->value), "Off");
+    r->label_color = r->value_color = GRAY;
+}
+
 static int page_height(const Page *p)
 {
     /* margin, title, line, items, footer */
@@ -666,7 +716,9 @@ static void sub_page(const Menu *m, int page, int item, Page *p)
         add_row(p, k_video_labels[MENU_VIDEO_APPLY])->label_color =
             video_same_display(&m->pending, &m->video) ? GRAY : WHITE;
         add_onoff(p, k_video_labels[MENU_VIDEO_SMOOTH], m->video.smooth_motion);
+        gray_if_off(m, p, page, MENU_VIDEO_SMOOTH);
         add_onoff(p, k_video_labels[MENU_VIDEO_FADES], m->video.smooth_fades);
+        gray_if_off(m, p, page, MENU_VIDEO_FADES);
         add_info(p, m->video_info); /* mode in use (not an option) */
         add_row(p, k_video_labels[MENU_VIDEO_BACK]);
         if (item >= MENU_VIDEO_BACK)
@@ -683,9 +735,12 @@ static void sub_page(const Menu *m, int page, int item, Page *p)
         add_value(p, k_image_labels[MENU_IMAGE_ASPECT],
                   k_aspect_values[s->aspect >= 0 && s->aspect < VIDEO_ASPECT_COUNT ? s->aspect : 0]);
         add_value(p, k_image_labels[MENU_IMAGE_CROP], k_crop_values[s->crop >= 0 && s->crop < CROP_COUNT ? s->crop : 0]);
+        gray_if_off(m, p, page, MENU_IMAGE_CROP);
         add_value(p, k_image_labels[MENU_IMAGE_HUD],
                   k_hud_values[s->hud_bg >= 0 && s->hud_bg < CROP_HUD_COUNT ? s->hud_bg : 0]);
+        gray_if_off(m, p, page, MENU_IMAGE_HUD);
         add_onoff(p, k_image_labels[MENU_IMAGE_EQUIP], s->equipment);
+        gray_if_off(m, p, page, MENU_IMAGE_EQUIP);
         add_row(p, k_image_labels[MENU_IMAGE_BACK]);
     } else if (page == MENU_PAGE_AUDIO) {
         p->title = "AUDIO";
@@ -698,14 +753,18 @@ static void sub_page(const Menu *m, int page, int item, Page *p)
     } else if (page == MENU_PAGE_GAMEPLAY) {
         p->title = "GAMEPLAY";
         add_onoff(p, k_gameplay_labels[MENU_GAMEPLAY_SKIP_INTRO], m->skip_intro);
+        gray_if_off(m, p, page, MENU_GAMEPLAY_SKIP_INTRO);
         add_onoff(p, k_gameplay_labels[MENU_GAMEPLAY_PAUSE_BG], m->pause_bg);
         add_onoff(p, k_gameplay_labels[MENU_GAMEPLAY_BARS], m->video.enemy_bars);
+        gray_if_off(m, p, page, MENU_GAMEPLAY_BARS);
         static const char *const k_popups[3] = { "Off", "Large", "Small" };
         int pop = m->video.reward_popups >= 0 && m->video.reward_popups < 3 ? m->video.reward_popups : 0;
         add_value(p, k_gameplay_labels[MENU_GAMEPLAY_POPUPS], k_popups[pop]);
         if (!pop)
             p->row[p->n - 1].value_color = OFF_GRAY;
+        gray_if_off(m, p, page, MENU_GAMEPLAY_POPUPS);
         add_onoff(p, k_gameplay_labels[MENU_GAMEPLAY_DIALOG], m->video.instant_dialog);
+        gray_if_off(m, p, page, MENU_GAMEPLAY_DIALOG);
         add_row(p, k_gameplay_labels[MENU_GAMEPLAY_BACK]);
     } else {
         p->title = "CONTROLS";

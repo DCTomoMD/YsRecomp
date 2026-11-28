@@ -277,6 +277,29 @@ static void app_features_clamp(VideoSettings *v, int *skip_intro)
         *skip_intro = 0;
 }
 
+/* The options menu's items of the features the linked profile cannot run (grayed, skipped by the arrow) */
+static unsigned app_menu_unavailable(void)
+{
+    unsigned m = 0;
+    if (!ys_feature_available(YS_FEATURE_SMOOTH_MOTION))
+        m |= MENU_OFF_SMOOTH_MOTION;
+    if (!ys_feature_available(YS_FEATURE_SMOOTH_FADES))
+        m |= MENU_OFF_SMOOTH_FADES;
+    if (!ys_feature_available(YS_FEATURE_CROP))
+        m |= MENU_OFF_CROP;
+    if (!ys_feature_available(YS_FEATURE_EQUIPMENT))
+        m |= MENU_OFF_EQUIPMENT;
+    if (!ys_feature_available(YS_FEATURE_INTRO_SKIP))
+        m |= MENU_OFF_SKIP_INTRO;
+    if (!ys_feature_available(YS_FEATURE_ENEMY_BARS))
+        m |= MENU_OFF_ENEMY_BARS;
+    if (!ys_feature_available(YS_FEATURE_REWARD_POPUPS))
+        m |= MENU_OFF_REWARD_POPUPS;
+    if (!ys_feature_available(YS_FEATURE_INSTANT_DIALOG))
+        m |= MENU_OFF_INSTANT_DIALOG;
+    return m;
+}
+
 /* Options stored in the settings (volumes, intro_to_menu with default 0, keys and buttons, display); adds
  * the missing ones to the file. */
 static void app_load_settings(const char *config_path, AudioVolumes *vol, int *skip_intro, int *pause_bg,
@@ -2208,6 +2231,7 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
         res |= menu_tick(menu, SDL_GetTicks());
         if (opening && !menu->open) {
             menu_open(menu, o->vol, *o->skip_intro, *o->pause_bg, &input_map, &s->video, &s->modes);
+            menu_set_unavailable(menu, app_menu_unavailable());
             printf("Launcher: options menu opened.\n");
         }
         if (menu->open && menu->sfx != MENU_SFX_NONE) { /* the key's sound effect */
@@ -2489,6 +2513,17 @@ int main(int argc, char **argv)
             printf("%s edition %s\n", g_ys_profile.identity->app_id, g_ys_profile.identity->edition_id);
             return 0;
         }
+    /* --features: the features the linked profile cannot run (app/ys_features.h), then their count (nothing else is
+     * started) */
+#ifdef PCE_APP_YS
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--features") == 0) {
+            int off = ys_profile_report();
+            printf("profile %s: %d of %d features disabled\n", g_ys_profile.identity->edition_id, off,
+                   (int)YS_FEATURE_COUNT);
+            return 0;
+        }
+#endif
     const char *rom_path = NULL;
     long max_frames = -1;
     int turbo = 0; /* --turbo */
@@ -2633,6 +2668,7 @@ int main(int argc, char **argv)
     host_paths_init(g_ys_profile.identity->app_id);
 
 #ifdef PCE_APP_YS
+    ys_profile_report(); /* the features this edition keeps off, one line each (none in the USA edition) */
     /* An edition that needs the real System Card (YsBiosPolicy.required): only with --bios for now; choosing the file
      * in the player comes with review_jp/04_phase3b_plan.md, 3B-5 */
     if (g_ys_profile.bios->required && !bios_path) {
@@ -3134,6 +3170,7 @@ int main(int argc, char **argv)
         menu_result |= menu_tick(&menu, SDL_GetTicks()); /* "Keep these settings?" timed out: previous mode back */
         if (menu_opening) {
             menu_open(&menu, &vol, skip_intro, pause_bg, &input_map, &g_screen.video, &g_screen.modes);
+            menu_set_unavailable(&menu, app_menu_unavailable());
             menu.pad_mode = menu_pad_mode;
             SDL_SetAtomicInt(&g_emu.menu_music, 1); /* only the CD music goes on */
             SDL_SetAtomicInt(&g_emu.paused, 1);

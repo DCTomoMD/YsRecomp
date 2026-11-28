@@ -29,5 +29,9 @@ int ys_feature_available(YsFeature f);
 const char *ys_feature_name(YsFeature f);
 /* The first missing part of the profile ("engine"), or NULL when the feature is available */
 const char *ys_feature_missing(YsFeature f);
+/* The features the linked profile cannot run, one line each on stdout, in the order of YsFeature:
+ * "profile <edition>: feature '<name>' disabled (<first missing part> UNKNOWN)". Prints nothing when every feature
+ * is available (the USA edition); returns how many are off. */
+int ys_profile_report(void);
 
 #endif

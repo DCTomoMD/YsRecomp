@@ -656,3 +656,157 @@ push 後の CI（ROM なし）では、試験が 35 → 38 本、実際に動い
 | B3-5 | ユーザーが `YsIandII_JP --bios` で見た画面（2026-11-28）：タイトルからゲームまで進み、文字も絵も正常。ただし画面の下の端に、上の枠の飾りがもう一度見える。原因：ゲーム機の出す絵そのもの [C]。`pce_trace`（PC 側の機能なし）の絵は、日本版（`jp_boot_ysjp` の 6000 フレーム目）も北米版（`ys_game.txt` の 9000 フレーム目）も 341x242 で、明るい行が同じ（11-170、179-186、194-203、210-219、**235-241**）。235-241 行が下の端の枠で、北米版では既定のクロップ（`CROP_FILL`）が隠している。日本版は `screen`・`panel`・`windows` が NULL なのでクロップを切っており（`CROP_OFF`）、そのまま見える。エミュレーションの誤りではない。日本版でこれらの値を確かめてクロップを有効にする段（3C）で直る | 3C |
 | B1-1、B1-5、B2-1 | 10.5、11.8 のとおり | 後日の実機 [W] |
 | B1-4 | 10.5 のとおり | 3B-7 |
+
+---
+
+## 13. 3B-4 の結果（2026-11-28、macOS arm64）：起動ログ `ys_profile_report`、`--features`、メニューの灰色
+
+B3-2 を閉じる段。北米版の動作と試験の定義は変えていない（13.4）。
+
+### 13.1 決めたこと（2026-11-28、ユーザーの回答。すべて推奨案）
+
+| ID | 問い | 決定 |
+|---|---|---|
+| Q4-1 | 無効な項目をどう選べなくするか | **矢印が飛ばす**。上下キーで止まらない。ページを開いたときの最初の行が無効なら、次の有効な行から始める（日本版の Gameplay は Pause in background から） |
+| Q4-2 | 無効な項目の値の表示 | **`Off` を灰色で**。名前も値も灰色（"Apply" の灰色と同じ色）。設定に何が入っていても `Off` と出す（機能は `app_features_clamp` で切ってある） |
+| Q4-3 | ROM なしの試験でのログの出し方 | **`--features` を足す**。普段の起動でも無効な機能を 1 行ずつ出す（北米版は何も出さない）。`--features` は一覧と件数の行を出して終了コード 0（ディスクも BIOS も読まない） |
+| Q4-4 | 足す試験 | **3 本**：`app_features_ysjp`、`app_features_ys`、`app_menu_disabled`（すべて quick） |
+
+### 13.2 変更の内容
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/app/ys_features.{h,c}` | `ys_profile_report()`：無効な機能を `YsFeature` の順に、`profile <edition_id>: feature '<名前>' disabled (<最初に欠けている部分> UNKNOWN)` の形で stdout に 1 行ずつ出し、件数を返す。名前と部分は 3B-3 の表のまま（`ys_feature_name`・`ys_feature_missing`） |
+| `runtime/main.c` | `--features`（`--version` と同じく最初に見る。`PCE_APP_YS` のときだけ）：一覧のあと `profile <id>: <n> of 12 features disabled`。普段の起動では `host_paths_init` の直後（BIOS の確認の前）に `ys_profile_report()`。`app_menu_unavailable()`：`ys_feature_available` から `MENU_OFF_*` を作り、2 か所の `menu_open` のすぐあと（ランチャーとゲーム中）に `menu_set_unavailable` で渡す |
+| `runtime/app/menu.{h,c}` | `Menu.unavailable` と `MENU_OFF_*`（8 ビット）、`menu_set_unavailable()`。`menu.c` は `ys_features` を読まない（窓が渡す。試験で自由な組み合わせを与えられる）。`item_off`（ページと項目 → ビット）、`item_move`（上下で無効な項目を飛ばす。Back は無効にならない）、`page_enter` で最初の行を飛ばす、`submenu_key` で無効な項目は Back 以外のキーを無視（二重の守り）、`gray_if_off` で描画 |
+| `cmake/ys_edition.cmake` | `ys_edition_features_test()`：`--features` の出力全体を `^…$` の正規表現で照らす試験。`ys_edition()` に `FEATURES_OFF "名前=部分" …`。インタプリタだけの版は `app_features<suffix>`、生成 C のある版（北米版）は `app_features_ys` |
+| `CMakeLists.txt` | `app_menu_disabled`（`app_tests menuoff`）。日本版の `ys_edition()` に `FEATURES_OFF`（11 件）。quick に 3 本 |
+| `tests/app/app_tests.c` | `menuoff`：`test_menu_unavailable` |
+
+メニューの項目と機能の対応（`app_menu_unavailable`）：
+
+| メニュー | 項目 | 機能（`YsFeature`） |
+|---|---|---|
+| Video | Smooth motion | `SMOOTH_MOTION` |
+| Video | Smooth fades | `SMOOTH_FADES` |
+| Image | Crop border、HUD background | `CROP`（同じビット `MENU_OFF_CROP`） |
+| Image | Equipment | `EQUIPMENT` |
+| Gameplay | Skip intro | `INTRO_SKIP` |
+| Gameplay | Enemy HP bars | `ENEMY_BARS` |
+| Gameplay | Reward popups | `REWARD_POPUPS` |
+| Gameplay | Instant dialog | `INSTANT_DIALOG` |
+
+- メニューに項目のない機能（`menu music`・`launcher sound effects`・`game font in the menu`・`disc check`）は、ログにだけ出る。
+- `crop_hud_names` は ini だけの設定でメニューにない（`app_features_clamp` が 3B-3 から `crop` ごと切っている）。
+
+### 13.3 日本版の一覧（`YsIandII_JP --features`、[C]：今の profile と 3B-3 の表から出たもの）
+
+```
+profile jp: feature 'smooth motion' disabled (engine UNKNOWN)
+profile jp: feature 'crop' disabled (screen UNKNOWN)
+profile jp: feature 'smooth fades' disabled (fade UNKNOWN)
+profile jp: feature 'visual equipment' disabled (equip UNKNOWN)
+profile jp: feature 'instant dialog' disabled (dialog UNKNOWN)
+profile jp: feature 'reward popups' disabled (reward UNKNOWN)
+profile jp: feature 'enemy bars' disabled (engine UNKNOWN)
+profile jp: feature 'intro skip' disabled (intro UNKNOWN)
+profile jp: feature 'menu music' disabled (music UNKNOWN)
+profile jp: feature 'launcher sound effects' disabled (launcher_sfx UNKNOWN)
+profile jp: feature 'game font in the menu' disabled (menu_font UNKNOWN)
+profile jp: 11 of 12 features disabled
+```
+
+- 12 のうち `disc check` だけは「使える」と出る。日本版の profile に `disc`（数値の指紋）があるため [C]。ただし `disc_id.c` は `title`
+  が NULL のときを扱えない（B2-2）。今はプレイヤーの流れ（ディスクの確認）の前で止まるので通らない。B2-2 を直す段（3B-5／3B-6）で、
+  表のこの行が本当に使えるかを確かめる（B4-1）。
+- 北米版（`YsRecomp --features`）：`profile usa: 0 of 12 features disabled` の 1 行だけ。普段の起動では何も出ない。
+- 期待値の文字列は、コードの中の英語の名前と部分の名前だけで、ROM・BIOS に由来する文字列はない。
+
+### 13.4 北米版の試験の定義が前と同じこと（macOS、[C]）
+
+12.4 と同じく、基準 `7fb8420`（HEAD）を `git archive` で、作業ツリーを別のフォルダに写し、同じ引数で 4 通りに構成した。今回は
+`CTestTestfile.cmake` の行ではなく `ctest --show-only=json-v1`（試験ごとのコマンドと属性）を、作業用フォルダの場所をそろえて
+試験の名前ごとに比べた（行で比べると、新しい試験の正規表現が複数行になり、区切りを誤るため）。
+
+| 構成 | before | after | 差 |
+|---|---|---|---|
+| 北米版あり・日本版あり | 105 本 | 108 本 | 増えたのは `app_menu_disabled`・`app_features_ys`・`app_features_ysjp` だけ。消えた試験 0、コマンド・属性の変わった試験 0、順番も同じ |
+| 北米版あり・日本版なし | 105 本 | 108 本 | 同じ |
+| 北米版なし・日本版あり | 38 本 | 40 本 | 増えたのは `app_menu_disabled`・`app_features_ysjp`（`app_features_ys` は北米版の本体と一緒にしか定義されない） |
+| 両方なし | 38 本 | 40 本 | 同じ |
+
+- `pcerecomp/CTestTestfile.cmake` は 4 通りとも同じ。
+- ラベル（両方ありの構成）：`quick` 25 → 28、`usa` 81 → 82、`jp` 5 → 6、`console` 19、`recomp` 49、`history` 10、`package` 2 は同じ。
+  `app_menu_disabled` は版のラベルを持たない（どの版の profile も読まない）。
+- `--edition` ごとの quick：`all` 28 本、`usa`（`-L quick -LE ^(jp)$`）24 本（22 → 24）、`jp`（`-L quick -LE ^(usa)$`）23 本（21 → 23）。
+- T1（`tools/profile_values.py HEAD`）：`profile_values: OK`。profile に出入りした値は 0。新しい数は `0`・`1` と `MENU_OFF_*` の
+  ビット（2、4、8、16、32、64、128）だけで、ディスク由来の値はない。新しい文字列は `--features`、`Off`、ログの 2 つの書式。
+
+### 13.5 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告なし |
+| quick（`scripts/build.sh --test`） | 28 本すべて合格 |
+| `-L jp` | 6 本すべて合格（`jp_boot_ysjp`、`app_boot_ysjp` を含む） |
+| 北米版でメニューを開く試験 | `app_menu_ys`・`app_menu_chip_ys`・`app_menu_image_ys`・`app_menu_intro_ys`・`app_launcher_ys`・`app_start_ys` がすべて合格（無効な項目がないとき、メニューの絵と動きが前と同じ） |
+| わざと壊すと失敗すること | `item_off` を常に 0 にすると `app_menu_disabled` が失敗（20 の確認が FAIL）。`FEATURES_OFF` から 1 件消すと `app_features_ysjp` が失敗。元に戻すと両方合格 |
+| `app_menu_disabled` の中身 | 全部のビットを立てて、Gameplay・Video・Image の各ページで：最初の行が無効なら飛ばす、上下とも無効な行を飛ばして折り返す、無効な行にカーソルを置いても左右・決定で値が変わらない、Esc で戻れる、灰色の画素がある、金色の値がない、設定が On でも Off でも同じ絵（値はいつも `Off`）。ビットなしでは金色と白に戻る。開いているページで後からビットが立つと、カーソルが次の行へ動く |
+| 未確認 | `YsIandII_JP` の本物の窓で、灰色のメニューを人の目では見ていない（`main.c` の 2 か所の `menu_set_unavailable` は試験で通っていない。動きは `app_tests` で確かめたもの） |
+
+### 13.6 Windows の実機での確認手順（保留：後日まとめて行う。12.6 と同じ形）
+
+before は `7fb8420`、after はブランチの先頭（3B-4 のコミットを含む）。サブモジュールは変えていない。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before
+git fetch; git checkout 7fb8420; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b4_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b4_before_names.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b4_before_testall.txt
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b4_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 108
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b4_after_names.txt
+Compare-Object (Get-Content b4_before_names.txt) (Get-Content b4_after_names.txt)
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b4_after_testall.txt
+ctest --test-dir build -C Release -R "app_menu_disabled|app_features_ys|app_features_ysjp" -V *> b4_after_new.txt
+build\Release\YsIandII_JP.exe --features *> b4_after_features.txt
+build\Release\YsRecomp.exe --features *>> b4_after_features.txt
+.\build.ps1 -Test -Edition usa *> b4_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b4_after_ed_jp_quick.txt
+git status --short
+Select-String -Path b4_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|profile |FAILED" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b4_results.txt
+```
+
+| ID | 確かめること | 合格の条件 |
+|---|---|---|
+| W1 | ビルド | `b4_after_build.txt` に `warning` の行がない |
+| W2 | 試験の本数と名前 | before 105、after 108。名前の `Compare-Object` は `app_menu_disabled`・`app_features_ys`・`app_features_ysjp`（`=>`）の 3 行だけ |
+| W3 | 全試験（history 以外） | before 95 本、after 98 本。新しい 3 本以外の合格・skip・失敗が前後で同じ |
+| W4 | 新しい試験 | `b4_after_new.txt` で 3 本とも合格（正規表現の `\r?\n` が Windows の改行でも合う） |
+| W5 | `--features` | `b4_after_features.txt` が 13.3 の 12 行と `profile usa: 0 of 12 features disabled` |
+| W6 | `-Edition` | `-Test -Edition usa`：24 本。`-Test -Edition jp`：23 本 |
+| W7 | メニュー（手で 1 回） | `build\Release\YsIandII_JP.exe --bios <syscard3.pce> <日本版の .cue>` でゲームを動かし Esc。Video の Smooth motion・Smooth fades、Image の Crop border・HUD background・Equipment、Gameplay の Skip intro・Enemy HP bars・Reward popups・Instant dialog が灰色で `Off`、矢印が止まらない。北米版（`YsRecomp.exe`）では今までどおり |
+| W8 | 作業ツリー | `git status --short` に `??` のログ以外が出ない |
+
+貼っていただくもの：`b4_results.txt`、`git status --short`、W7 で見たこと。
+push 後の CI（ROM なし）では、試験が 38 → 40 本、実際に動いて合格するものが 2 本増える（`app_menu_disabled`・`app_features_ysjp`）
+はず [A]。
+
+### 13.7 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B4-1 | `disc check` は表の上では「使える」（`disc` がある）が、`disc_id.c` は `title` NULL を扱えない（B2-2）。B2-2 を直すときに、`--features` の出力と実際の動きが合うことを確かめる | 3B-5／3B-6 |
+| B4-2 | `YsIandII_JP` の本物の窓での灰色のメニューは、人の目で未確認（13.5）。macOS ではユーザーが `--bios` で動かして見る。Windows は 13.6 の W7 | 後日の確認 |
+| B4-3 | Windows での 3B-4 の確認（13.6） | 後日の実機 [W]（CI でも W1・W4 の一部は分かる） |
+| B3-3、B2-2 | 12.7 のとおり | 3B-5／3B-6 |
+| B1-2、B1-3、B3-4、B3-5 | 12.7 のとおり | 3C |
+| B3-1、B1-1、B1-5、B2-1 | 12.7 のとおり | 後日の実機 [W] |
+| B1-4 | 10.5 のとおり | 3B-7 |

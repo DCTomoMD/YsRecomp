@@ -48,11 +48,33 @@ function(ys_edition_label id)
     endforeach()
 endfunction()
 
+# ys_edition_features_test(NAME test EXE player ID edition OFF "name=part" ...)
+# The player's --features (no disc, no BIOS) gives exactly one line per feature its profile keeps off, in the order of
+# runtime/app/ys_features.h, "profile <ID>: feature '<name>' disabled (<part> UNKNOWN)" (<part> = the first missing part
+# of the profile the feature reads), then "profile <ID>: <n> of 12 features disabled". OFF is that list (empty: every
+# feature available); it is what the edition's profile gives, so a part added to or left out of the profile changes it.
+function(ys_edition_features_test)
+    cmake_parse_arguments(PARSE_ARGV 0 F "" "NAME;EXE;ID;USER_ENV" "OFF")
+    set(re "^")
+    set(n 0)
+    foreach(entry ${F_OFF})
+        string(REPLACE "=" ";" pair "${entry}")
+        list(GET pair 0 name)
+        list(GET pair 1 part)
+        string(APPEND re "profile ${F_ID}: feature '${name}' disabled \\(${part} UNKNOWN\\)\r?\n")
+        math(EXPR n "${n} + 1")
+    endforeach()
+    string(APPEND re "profile ${F_ID}: ${n} of 12 features disabled\r?\n$")
+    add_test(NAME ${F_NAME} COMMAND ${CMAKE_COMMAND} -E env "${F_USER_ENV}" $<TARGET_FILE:${F_EXE}> --features)
+    set_tests_properties(${F_NAME} PROPERTIES PASS_REGULAR_EXPRESSION "${re}")
+endfunction()
+
 # ys_edition_player_interpreter()  (called from ys_edition: reads its ARG_* and YS_* variables)
 # The player of an edition without generated C: runtime/main.c with PCE_APP_YS and without PCE_RECOMP (every
 # instruction on the interpreter, like pce_runtime), the edition's profile and its equipment. Its tests:
 #   app_version<suffix>  (no disc) --version gives "<EXE> edition <ID>": the executable links its edition's profile;
 #   app_bios_required<suffix>  (no disc) without --bios it stops with the profile's message (bios->required);
+#   app_features<suffix> (no disc) --features lists FEATURES_OFF (ys_edition_features_test);
 #   app_boot<suffix>     (disc and BIOS, 77 without them) the disc with its real BIOS for BOOT_FRAMES frames with
 #                        BOOT_INPUT (turbo, no window, no sound): the program runs to the end on the interpreter, with
 #                        the features of the profile's NULL parts kept off (tools/app/run_app_boot_test.py).
@@ -78,6 +100,8 @@ macro(ys_edition_player_interpreter)
         $<TARGET_FILE:${ARG_EXE}>)
     set_tests_properties(app_bios_required${ARG_SUFFIX} PROPERTIES
         PASS_REGULAR_EXPRESSION "needs the System Card \\(BIOS\\) file\\. For now, run: ${ARG_EXE} --bios")
+    ys_edition_features_test(NAME app_features${ARG_SUFFIX} EXE ${ARG_EXE} ID ${ARG_ID} USER_ENV "${user_env}"
+        OFF ${ARG_FEATURES_OFF})
     if(PYTHON_EXE AND ARG_BOOT_INPUT)
         add_test(NAME app_boot${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_boot_test.py"
             $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${SYSCARD2}" "${ARG_BOOT_INPUT}" ${ARG_BOOT_FRAMES}
@@ -108,7 +132,8 @@ endmacro()
 # another edition is a configuration error for now.
 function(ys_edition)
     cmake_parse_arguments(PARSE_ARGV 0 ARG ""
-        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES" "BOOT_RAM16")
+        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES"
+        "BOOT_RAM16;FEATURES_OFF")
     if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_ID OR NOT ARG_GAME_DIR)
         message(FATAL_ERROR "ys_edition: ID and GAME_DIR are needed; unknown arguments: '${ARG_UNPARSED_ARGUMENTS}'")
     endif()
@@ -315,6 +340,9 @@ function(ys_edition)
         target_compile_definitions(${ARG_EXE} PRIVATE "PCE_DOCS_DIR=\"${CMAKE_SOURCE_DIR}/docs\"")
         target_link_libraries(${ARG_EXE} PRIVATE ys_recomp pce_app pce_input equip_frames trace_profiler ${ARG_PROFILE}
             SDL3::SDL3-static)
+        # The features its profile keeps off (none in the USA edition), with no disc (review_jp/04_phase3b_plan.md 3B-4)
+        ys_edition_features_test(NAME app_features_ys EXE ${ARG_EXE} ID ${ARG_ID}
+            USER_ENV "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_${ARG_ID}" OFF ${ARG_FEATURES_OFF})
 
         # The folder of the ys_trace images below. ys_trace does not create it, and a picture it cannot write makes it
         # exit with 1 without a message (after "LOCKSTEP OK"): in a new build the first of these tests failed until a

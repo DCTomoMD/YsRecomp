@@ -274,6 +274,10 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
   が使えない機能の設定を 0 にする。各モジュールの入口も自分の部分が NULL なら何もしないで返す（二重の守り）。新しく profile
   を読むコードを足すときは、表と入口の守りの両方を足す（`app_boot_ysjp` が、守りが抜けると落ちることを確かめる）。
+  見えるようにする（3B-4）：起動時に `ys_profile_report()` が無効な機能を 1 行ずつ出し（北米版は何も出さない）、`--features` は
+  その一覧と件数を出して終わる（試験 `app_features_ysjp`・`app_features_ys`。期待する一覧は `ys_edition()` の `FEATURES_OFF`）。
+  オプションメニューでは無効な項目が灰色の `Off` で、矢印が飛ばす（`main.c` の `app_menu_unavailable` → `menu_set_unavailable`、
+  試験 `app_menu_disabled`）。profile に部分を足したら、`FEATURES_OFF` からその機能を消す。
 - サブ構造体：`identity`・`disc`・`music`・`screen`・`scroll`・`reward`・`windows`・`intro`・`dialog`・`fade`・`common`
   （2 つ以上のモジュールが読む RAM）・`engine`・`panel`・`equip`・`menu_font`・`launcher_sfx`・`intro_skip`・`trace`
   （`tools/trace/` だけが読む値）。RAM は CPU から見た番地（`0x2C41` の形）。2 バイト目以降は「先頭 + n」で読む。

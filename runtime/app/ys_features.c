@@ -2,6 +2,7 @@
 #include "app/ys_features.h"
 
 #include <stddef.h>
+#include <stdio.h>
 
 #include "profile/ys_profile.h"
 
@@ -69,4 +70,19 @@ int ys_feature_available(YsFeature f)
 const char *ys_feature_name(YsFeature f)
 {
     return (unsigned)f < YS_FEATURE_COUNT ? k_features[f].name : "?";
+}
+
+int ys_profile_report(void)
+{
+    int off = 0;
+    for (int f = 0; f < YS_FEATURE_COUNT; f++) {
+        const char *missing = ys_feature_missing((YsFeature)f);
+        if (!missing)
+            continue;
+        printf("profile %s: feature '%s' disabled (%s UNKNOWN)\n", g_ys_profile.identity->edition_id,
+               ys_feature_name((YsFeature)f), missing);
+        off++;
+    }
+    fflush(stdout);
+    return off;
 }

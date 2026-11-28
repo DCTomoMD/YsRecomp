@@ -143,6 +143,8 @@ add_test(NAME app_config COMMAND app_tests config "${CMAKE_BINARY_DIR}/app_outpu
 add_test(NAME app_volume COMMAND app_tests volume "${CMAKE_BINARY_DIR}/app_output/volume")
 # Options menu (keys, volumes, exit confirmation, images by CRC).
 add_test(NAME app_menu COMMAND app_tests menu "${CMAKE_BINARY_DIR}/app_output/menu")
+# The options the edition cannot use: grayed with "Off", skipped by the arrow, unchanged by the keys (3B-4).
+add_test(NAME app_menu_disabled COMMAND app_tests menuoff "${CMAKE_BINARY_DIR}/app_output/menu_off")
 add_test(NAME app_video COMMAND app_tests video "${CMAKE_BINARY_DIR}/app_output/video")
 # Image options drawn with a software renderer (no window), checked pixel by pixel.
 add_test(NAME app_image COMMAND app_tests image "${CMAKE_BINARY_DIR}/app_output/image")
@@ -204,7 +206,12 @@ ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SO
 ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys_jp" SUFFIX _ysjp
     PROFILE ys_profile_jp EXE YsIandII_JP DESCRIPTION "YsIandII_JP - Ys I & II (Japan) for PC" TRACE ys_trace_jp
     PTRACE pce_trace_jp EQUIP none
-    BOOT_INPUT "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" BOOT_FRAMES 6000 BOOT_RAM16 0x2C40=1000)
+    BOOT_INPUT "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" BOOT_FRAMES 6000 BOOT_RAM16 0x2C40=1000
+    # Phase 3B-4: the features its profile keeps off (every part but identity, bios and disc is NULL), with the first
+    # missing part of each (runtime/app/ys_features.c); the disc check is not here (the disc part is given)
+    FEATURES_OFF "smooth motion=engine" "crop=screen" "smooth fades=fade" "visual equipment=equip"
+    "instant dialog=dialog" "reward popups=reward" "enemy bars=engine" "intro skip=intro" "menu music=music"
+    "launcher sound effects=launcher_sfx" "game font in the menu=menu_font")
 
 # ---- Test groups (LABELS) ----
 # quick:    ~20 s; run on every change (.\build.ps1 -Test)
@@ -217,7 +224,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
 # touch the console or the recompiler. Tests of the same session run together in a single run.
 set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
-    app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp)
+    app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp
+    app_menu_disabled app_features_ys app_features_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp)

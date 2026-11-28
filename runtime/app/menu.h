@@ -144,7 +144,21 @@ typedef struct Menu {
     int confirm_left_ms;
     uint64_t confirm_last_ms;
     int sfx; /* the effect to play after menu_key (MENU_SFX_*); whoever plays it sets MENU_SFX_NONE */
+    unsigned unavailable; /* MENU_OFF_* (menu_set_unavailable) */
 } Menu;
+
+/* Options the running edition cannot use (the window fills them from app/ys_features.h): drawn in gray with the
+ * value "Off", the arrow skips them and no key changes them */
+#define MENU_OFF_SMOOTH_MOTION 0x01u  /* Video: Smooth motion */
+#define MENU_OFF_SMOOTH_FADES 0x02u   /* Video: Smooth fades */
+#define MENU_OFF_CROP 0x04u           /* Image: Crop border and HUD background */
+#define MENU_OFF_EQUIPMENT 0x08u      /* Image: equipment on Adol */
+#define MENU_OFF_SKIP_INTRO 0x10u     /* Gameplay: Skip intro */
+#define MENU_OFF_ENEMY_BARS 0x20u     /* Gameplay: Enemy HP bars */
+#define MENU_OFF_REWARD_POPUPS 0x40u  /* Gameplay: Reward popups */
+#define MENU_OFF_INSTANT_DIALOG 0x80u /* Gameplay: Instant dialog */
+/* After menu_open (which clears it): the options above that are off (bits) */
+void menu_set_unavailable(Menu *m, unsigned mask);
 
 /* Menu effects (Ys's own, as in the equipment window; the same numbers as LAUNCHER_SFX_*) */
 enum { MENU_SFX_NONE = -1, MENU_SFX_MOVE = 0, MENU_SFX_OK = 1 };
