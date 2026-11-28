@@ -7,6 +7,8 @@
 void ys_music_hook(Pce *pce)
 {
     const YsMusicProfile *m = g_ys_profile.music;
+    if (!m) /* NULL in the profile: no music hook */
+        return;
     if (pce->cpu.pc != m->fade_pc || pce->cpu.mpr[2] != m->bank || !pce->cd)
         return;
     for (int k = 0; k < (int)sizeof(m->sig); k++)

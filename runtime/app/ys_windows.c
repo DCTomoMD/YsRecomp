@@ -119,6 +119,8 @@ static int same_rect(const YsWindow *win, Pce *pce)
 
 void ys_windows_hook(YsWindows *w, Pce *pce)
 {
+    if (!g_ys_profile.windows) /* NULL in the profile: no window hooks */
+        return;
     if (is_layout_switch(pce))
         w->layout_switch = 1;
     int h = which_hook(pce);
@@ -199,6 +201,8 @@ void ys_windows_hook(YsWindows *w, Pce *pce)
 void ys_windows_frame(YsWindows *w, Pce *pce, long frame)
 {
     const YsWindowsProfile *p = g_ys_profile.windows;
+    if (!p) /* no windows were read (ys_windows_hook) */
+        return;
     int row = rect_byte(pce, 1), open = 0;
     for (int k = 0; k < w->count; k++) {
         YsWindow *win = &w->win[k];

@@ -58,6 +58,8 @@ ys_edition(
     SUFFIX _ysjp)
 ```
 
+- 2026-11-28 追記（3B-3、`04` の 12 章）：引数は上の案に `DESCRIPTION`（Windows の FileDescription）を足して入れた [C]。
+  `disc.toml` がない版は、`EXE` をインタプリタだけで作る（生成 C なし）。本体の試験名・ライブラリ名の引数化は 3C に回した。
 - 関数の中身は、今の 240-813 行のブロック（と 154-231 行の版の試験）を、変数を引数に置き換えて移したもの。
 - **CUE と BIOS の両方があるときだけ**、その版のターゲットと試験を定義する（今と同じ考え方）。片方の版の ROM がなくても、もう片方はビルドできる。
 - **生成 C は版ごとの `GAME_DIR/generated/c`**。`recomp_lookup` / `recomp_rom_crc32`（`PCERecomp/runtime/cpu/huc6280_recomp.h:40-42`）は実行ファイルごとに 1 組なので、別ターゲットなら衝突しない [A]（D11）。PCERecomp の生成器は変えない。

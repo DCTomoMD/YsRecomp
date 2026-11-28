@@ -138,7 +138,7 @@ static void sat_copy(YsEngine *e, uint16_t base)
 void ys_engine_hook(Pce *pce, int after)
 {
     YsEngine *e = g_ys_engine;
-    if (after || !e)
+    if (after || !e || !g_ys_profile.engine || !g_ys_profile.common) /* NULL in the profile: no engine hooks */
         return;
     /* By the VDC's counter: a long TIA may contain the whole copy, and the shown list went stale */
     if (pce->vdc.sat_copies != e->sat_copies) {

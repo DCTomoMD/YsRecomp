@@ -95,6 +95,7 @@ add_library(pce_app STATIC
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c
     runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/ys_intro.c runtime/app/ys_fade.c runtime/app/ys_panel.c runtime/app/ys_reward.c
+    runtime/app/ys_features.c
     runtime/app/crop.c
     runtime/app/fade.c
     runtime/app/launcher.c
@@ -114,7 +115,7 @@ set_source_files_properties(runtime/app/launcher_image.c PROPERTIES INCLUDE_DIRE
 # the first one listed (review_jp/04_phase3b_plan.md, 11).
 add_library(ys_profile_usa OBJECT runtime/profile/profile_usa.c)
 # Profile of the JP edition (Phase 3B-2): identity, BIOS policy and disc fingerprint only, every feature NULL. Built
-# with or without the ROMs (plain data); no executable links it yet but its check (YsIandII_JP: 3B-3).
+# with or without the ROMs (plain data); linked by its check and by YsIandII_JP (3B-3, ys_edition below).
 add_library(ys_profile_jp OBJECT runtime/profile/profile_jp.c)
 
 # Main program (window), with the interpreter.
@@ -192,11 +193,17 @@ endif()
 
 # Everything that belongs to one edition of the game (disc map, generated C, YsRecomp, ys_trace and the tests on
 # its disc): cmake/ys_edition.cmake (review_jp/02_build_layout.md, chapter 2).
-ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys")
+ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys"
+    PROFILE ys_profile_usa EXE YsRecomp DESCRIPTION "YsRecomp - Ys Book I & II for PC" TRACE ys_trace PTRACE pce_trace
+    EQUIP generated)
 # JP edition (Phase 3B-1): no disc map yet, so only its boot smoke test jp_boot_ysjp (System Card 3.0, a new game
 # started). $2C40 = the JP disc's gold (review_jp/03_disc_analysis.md, 6.2), 1000 in a new game
 # (review_jp/04_phase3b_plan.md, chapter 9): values read from the JP disc, not the USA edition's.
+# Phase 3B-3: its player YsIandII_JP on the interpreter only (no generated C yet), with the JP profile and no
+# equipment; TRACE and PTRACE are its future tools' names (not built yet: B1-3).
 ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys_jp" SUFFIX _ysjp
+    PROFILE ys_profile_jp EXE YsIandII_JP DESCRIPTION "YsIandII_JP - Ys I & II (Japan) for PC" TRACE ys_trace_jp
+    PTRACE pce_trace_jp EQUIP none
     BOOT_INPUT "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" BOOT_FRAMES 6000 BOOT_RAM16 0x2C40=1000)
 
 # ---- Test groups (LABELS) ----
@@ -210,10 +217,10 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
 # touch the console or the recompiler. Tests of the same session run together in a single run.
 set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
-    app_mark_ys host_layers host_paths profile_ysjp)
+    app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
-    panel_ys jp_boot_ysjp)
+    panel_ys jp_boot_ysjp app_boot_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

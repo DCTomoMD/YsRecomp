@@ -54,8 +54,14 @@ endfunction()
 # - the launcher images in Contents/Resources/launcher/: SDL_GetBasePath() is Contents/Resources/ inside a .app, so
 #   the .app finds them through host_resource_dir() and does not depend on PCE_DOCS_DIR (the source folder, R23);
 # - an ad-hoc signature over the whole bundle (decision D12: no Developer ID, no notarization).
-set(YS_MACOS_BUNDLE_ID "local.ysrecomp.YsRecomp" CACHE STRING "CFBundleIdentifier of YsRecomp.app")
+# - CFBundleIdentifier: YS_MACOS_BUNDLE_PREFIX.<target> (local.ysrecomp.YsRecomp, local.ysrecomp.YsIandII_JP);
+# - DESCRIPTION (the Windows FileDescription) is not used here.
+set(YS_MACOS_BUNDLE_PREFIX "local.ysrecomp" CACHE STRING "CFBundleIdentifier of each .app, before the target name")
 function(platform_app_executable target)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "DESCRIPTION" "")
+    if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_DESCRIPTION)
+        message(FATAL_ERROR "platform_app_executable(${target}): DESCRIPTION is needed")
+    endif()
     set(work "${CMAKE_BINARY_DIR}/macos")
     set(icns "${work}/${target}.icns")
     add_custom_command(OUTPUT "${icns}"
@@ -76,7 +82,7 @@ function(platform_app_executable target)
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/runtime/host/mac/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "${target}"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "${YS_MACOS_BUNDLE_ID}"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${YS_MACOS_BUNDLE_PREFIX}.${target}"
         MACOSX_BUNDLE_ICON_FILE "${target}.icns"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.0"
         MACOSX_BUNDLE_BUNDLE_VERSION "1.0.0")

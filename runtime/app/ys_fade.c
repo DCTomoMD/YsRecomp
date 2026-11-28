@@ -173,6 +173,8 @@ void ys_fade_hook(YsFade *f, Pce *pce)
     }
     /* The copy to the VCE is seen through the request ($221F) cleared at its end, and not through the ex_colorcmd entry: with
      * VBlank handled by the BIOS ($F5 without bit 1), the interrupt routine does the copy internally, without going through $E0E4 */
+    if (!g_ys_profile.fade) /* NULL in the profile: the game's fades are not read (the video state above still is) */
+        return;
     uint8_t req = pce->ram[0x21F];
     if (f->req && !req)
         on_upload(f, pce, f->req);

@@ -133,6 +133,8 @@ static int SDLCALL capture_thread(void *data)
 
 int launcher_capture_start(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count)
 {
+    if (!g_ys_profile.launcher_sfx) /* NULL in the profile: no hidden console to take the effects from */
+        return -1;
     setup(c, cue, numbers, count);
     c->thread = SDL_CreateThread(capture_thread, "sfx", c);
     return c->thread ? 0 : -1;
@@ -270,7 +272,7 @@ static const char k_magic[8] = { 'Y', 'S', 'L', 'S', 'F', 'X', '2', 0 }; /* 2: w
 
 int launcher_sfx_save(const char *path, const LauncherCapture *c)
 {
-    if (c->count != 3)
+    if (c->count != 3 || !g_ys_profile.launcher_sfx)
         return -1;
     for (int i = 0; i < 3; i++)
         if (!c->pcm[i] || c->numbers[i] != launcher_sfx_numbers[i])
@@ -289,6 +291,8 @@ int launcher_sfx_save(const char *path, const LauncherCapture *c)
 
 int launcher_sfx_load(const char *path, LauncherSound *s)
 {
+    if (!g_ys_profile.launcher_sfx) /* NULL in the profile: the effect numbers are unknown */
+        return -1;
     FILE *f = u8_fopen(path, "rb");
     if (!f)
         return -1;

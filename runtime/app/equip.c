@@ -523,7 +523,7 @@ int equip_ice_pose(int pose, const uint16_t *e)
 {
     /* drawings 10-1F: direction in bits 2-3; step in bits 0-1 (standing, step 1, standing, step 2) */
     static const uint8_t k_step[4] = { 0, 1, 0, 2 };
-    if (pose < 0x10 || pose > 0x1F || (e[3] & 0x0F) != g_ys_profile.equip->ice_pal || (e[3] & 0x0100) ||
+    if (!g_ys_profile.equip || pose < 0x10 || pose > 0x1F || (e[3] & 0x0F) != g_ys_profile.equip->ice_pal || (e[3] & 0x0100) ||
         ((e[3] >> 12) & 3) != 1)
         return -1;
     return ((pose >> 2) & 3) * 3 + k_step[pose & 3];
@@ -583,6 +583,8 @@ void equip_read(const Pce *pce, EquipInfo *out)
         return;
     /* the 1st item of each type, in the CD RAM: tells Ys I and Ys II apart */
     const YsEquipProfile *p = g_ys_profile.equip;
+    if (!p) /* NULL in the profile: game stays EQUIP_GAME_NONE */
+        return;
     const uint8_t *t = &pce->cd->ram[(p->items_bank - 0x80) * 0x2000 + (p->items & 0x1FFF)];
     int game = memcmp(t, p->ys1_items, sizeof(p->ys1_items)) == 0   ? EQUIP_GAME_YS1
                : memcmp(t, p->ys2_items, sizeof(p->ys2_items)) == 0 ? EQUIP_GAME_YS2
@@ -621,7 +623,7 @@ static void color_set(const uint16_t *ref, const YsFadeFrame *fade, int pal, Equ
 void equip_colors(const EquipTable *table, const YsFadeFrame *fade, EquipColors *out)
 {
     memset(out, 0, sizeof(*out));
-    if (!table)
+    if (!table || !g_ys_profile.equip)
         return;
     EquipColorSet normal;
     memset(&normal, 0, sizeof(normal));
@@ -648,7 +650,7 @@ int equip_frame_of(const EquipTable *table, const uint16_t *vram, const uint16_t
 const uint16_t *equip_sprite(Equip *q, const EquipInfo *info, const EquipColors *colors, const uint16_t *vram,
                              const uint16_t *e, int pose)
 {
-    if (!q || !q->table || info->game == EQUIP_GAME_NONE)
+    if (!q || !q->table || info->game == EQUIP_GAME_NONE || !g_ys_profile.equip)
         return NULL;
     /* The drawings are for Adol's palette, normal Adol's (the game swaps his shape for the Ys II monsters: the drawing
      * is none of the 36 and he comes out as on the console), or the ice one with drawings 10-1F, his on the ice

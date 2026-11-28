@@ -12,6 +12,8 @@
 static int sig_ok(const Pce *pce, uint16_t test)
 {
     const YsDialogProfile *p = g_ys_profile.dialog;
+    if (!p) /* NULL in the profile: the text routine is never recognized */
+        return 0;
     if ((test != p->test_pc[0] && test != p->test_pc[1] && test != p->test_pc[2]) || pce->cpu.mpr[2] != p->bank ||
         !pce->cd)
         return 0;
@@ -29,6 +31,8 @@ int ys_dialog_at(const Pce *pce)
 int ys_dialog_wait_at(const Pce *pce)
 {
     const YsDialogProfile *p = g_ys_profile.dialog;
+    if (!p)
+        return 0;
     return sig_ok(pce, (uint16_t)(pce->cpu.pc - (p->sig_wait - p->sig_test)));
 }
 
@@ -43,5 +47,5 @@ void ys_dialog_patch(Pce *pce)
 
 void ys_dialog_set(Pce *pce, int on)
 {
-    pce->game_patch = on ? ys_dialog_patch : NULL;
+    pce->game_patch = on && g_ys_profile.dialog ? ys_dialog_patch : NULL; /* NULL in the profile: never patched */
 }

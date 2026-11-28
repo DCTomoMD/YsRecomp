@@ -498,3 +498,160 @@ push 後の CI（ROM なし）では、試験が 34 → 35 本、実際に動い
 | B1-2 | `ys_edition()` の引数化（Q2-4 で 3B-3 に） | 3B-3 |
 | B1-3 | `pce_trace_jp`：`pce_trace` が使う profile の部分が NULL でも動くようになってから（B2-3） | 3B-3 以降 |
 | B1-4 | 10.5 のとおり | 3B-7 |
+
+---
+
+## 12. 3B-3 の結果（2026-11-28、macOS arm64）：`YsIandII_JP`（インタプリタのみ）、`ys_edition()` の引数、`.rc` のテンプレート、NULL の判定
+
+before（基準）は `5391e7f`。PCERecomp（`external/PCERecomp`）は変更していない。roms/ は読み取りのみ。
+表記：[C] macOS で実行して確かめた、[W] Windows の実機（または CI）での確認待ち、[A] 推測、[U] 不明。
+
+### 12.1 決めたこと（2026-11-28、ユーザーの回答。すべて推奨案）
+
+| ID | 質問 | 決定 |
+|---|---|---|
+| Q3-1 | profile の部分が NULL のときの判定の置き場 | **まとめた表＋各入口**。`runtime/app/ys_features.c` に「機能 → 読む部分」の表（`01` の 4.3 にコードを読んで足したもの）。`main.c` はこれを見て、使えない機能の設定を切る。各モジュールの入口も、自分の部分が NULL なら何もしないで返す（二重の守り）。3B-4 のログとメニューもこの表を使う |
+| Q3-2 | `YsIandII_JP` を引数なしで起動したとき | **決めた文で止める**。`bios->required` が 1 で `--bios` がなければ、`Ys I & II (Japan) needs the System Card (BIOS) file. For now, run: YsIandII_JP --bios <System Card file> <.cue file>` を出して終了コード 1。3B-3 で動かす経路は `--bios <BIOS> <cue>`（開発用）だけ。`disc_id.c` は変えていない（B2-2 は 3B-5／3B-6 のまま） |
+| Q3-3 | 試験 | **`--version`＋ROM での起動**（`app_version_ysjp`、`app_boot_ysjp`）。ほかに、Q3-2 の止まり方を確かめる ROM 不要の `app_bios_required_ysjp` を足した（質問の選択肢にはなかったもの。決めた動作をそのまま確かめるだけ） |
+| Q3-4 | 日本版の利用者に見える名前 | FileDescription `YsIandII_JP - Ys I & II (Japan) for PC`、ProductName・InternalName `YsIandII_JP`、OriginalFilename `YsIandII_JP.exe`、版 1.0.0、bundle ID `local.ysrecomp.YsIandII_JP`。北米版は今のまま |
+
+質問せずに文書の案のとおりにしたこと：
+
+- `ys_edition()` で引数にしたのはターゲットの名前（`PROFILE`・`EXE`・`DESCRIPTION`・`TRACE`・`PTRACE`・`EQUIP`）だけ。ディスクの地図がある版の本体の試験名（`recomp_*_ys` など）と、ライブラリの名前（`ys_recomp`・`equip_frames`・`equip_check`）は北米版のまま。名前を版ごとにするのは、日本版に `disc.toml` ができる 3C。
+- `pce_trace_jp`（B1-3）は作っていない（`ys_trace_ext.c` 側の NULL の判定が要る）。`jp_boot_ysjp` は今までどおり Ys のオプションなしの `pce_trace` を使う。日本版の `TRACE`・`PTRACE` の引数（`ys_trace_jp`・`pce_trace_jp`）は名前だけで、まだ作られない。
+- `YsIandII_JP` は ROM がなくても毎回ビルドする（CI で `.rc` もビルドで確かめられる）。装備は `equip_none.c`、アイコンは北米版と同じ（Q4）。
+- `--version` は北米版の実行ファイルにも入る（`YsRecomp edition usa`）。北米版の試験は足していない（本数を前と同じに保つため）。
+- 3B-3 は「止めて落ちない」まで。無効な機能の一覧のログとメニューの灰色は 3B-4。
+- 4 章の表の「`host_paths_init` に profile の `app_id`」は 3A で済んでいた（`main.c` の `host_paths_init(g_ys_profile.identity->app_id)` [C]）。
+
+### 12.2 変更の内容
+
+| ファイル | 変更 |
+|---|---|
+| `runtime/app/ys_features.h`・`.c`（新規） | `YsFeature`（滑らかな動き、クロップ、滑らかなフェード、装備、文字の一括表示、撃破のポップアップ、敵の HP バー、イントロの短縮、メニューの音楽、ランチャーの効果音、メニューのゲームのフォント、ディスクの確認の 12 個）と、それぞれが読む profile の部分。`ys_feature_available`・`ys_feature_name`・`ys_feature_missing`（最初に足りない部分の名前。3B-4 のログ用）。版を尋ねない（規則 7） |
+| `runtime/app/` の 15 ファイル | 入口の NULL の守り。`ys_engine_hook`（engine・common）、`ys_windows_hook`・`ys_windows_frame`（windows）、`ys_scroll_hook`（scroll）、`ys_screen_hook`・`ys_screen_in_opening`・`ys_screen_layout`（screen、intro_skip）、`ys_music_hook`（music）、`ys_dialog` の `sig_ok`・`ys_dialog_wait_at`・`ys_dialog_set`（dialog）、`ys_intro_hook`・`ys_intro_run_accepted`（intro・screen）、`ys_reward_hook`（reward・common）、`ys_fade_hook`（fade。VDC の表示の記録はその前のまま）、`ys_panel_read`（panel。`valid` が 0 のままなので、クロップの HUD と HP バーの読み取り（`crop.c` の `hud_items`・`each_bar`、もとから `valid` を見ている）も止まる）、`fade_palette`・`equip_read`・`equip_colors`・`equip_sprite`・`equip_ice_pose`（equip）、`menu_font` の `take`・`menu_font_capture`（menu_font）、`launcher_capture_start`・`launcher_sfx_save`・`launcher_sfx_load`（launcher_sfx）、`intro_init`（intro_skip）。どれも、部分がある北米版では今までと同じ道を通る |
+| `runtime/main.c` | (1) `--version`：引数のどこにあっても、ほかのことを始める前に `<app_id> edition <edition_id>` を出して 0 で終わる。(2) `bios->required` で `--bios` がなければ、12.1 の Q3-2 の文で止まる（`host_paths_init` の直後、プレイヤーの流れの前）。(3) `app_features_clamp`：使えない機能の設定（`smooth_motion`・`crop`・`smooth_fades`・`equipment`・`instant_dialog`・`reward_popups`・`enemy_bars`・`intro_to_menu`）を 0 にする。呼ぶのは、既定値と引数の後、ini を読んだ後、ランチャーとゲームのオプションメニューで設定が変わった後。(4) ランチャーの効果音の取り出しは、機能が使えるときだけ。(5) 生成 C のないビルド（`PCE_APP_YS` で `PCE_RECOMP` なし）は `Interpreter only (no recompiled code in this build).` を出す |
+| `cmake/ys_edition.cmake` | `ys_edition()` に `PROFILE`・`EXE`・`DESCRIPTION`・`TRACE`・`PTRACE`・`EQUIP`（`generated`／`none`）。北米版の本体の中のターゲット名（`YsRecomp`・`ys_trace`・`pce_trace`・`ys_profile_usa`）を引数に置き換えた（試験の名前と中身は同じ。12.4）。ディスクの地図がない版は、新しいマクロ `ys_edition_player_interpreter` が `EXE` をインタプリタだけで作り（`main.c` に `PCE_APP_YS`、`PCE_RECOMP` なし、`equip_none.c`、`PROFILE`）、試験 `app_version<接尾辞>`・`app_bios_required<接尾辞>`（ROM 不要）と `app_boot<接尾辞>`（ROM が要る。なければ 77）を定義する。ROM 不要の 2 本は `cmake -E env PCE_USER_DIR=build/app_output/user_<版>` を通して動かす（本物の利用者フォルダに触れない） |
+| `CMakeLists.txt` | 2 つの `ys_edition()` の呼び出しに新しい引数（北米版：`ys_profile_usa`・`YsRecomp`・`YsRecomp - Ys Book I & II for PC`・`ys_trace`・`pce_trace`・`generated`。日本版：`ys_profile_jp`・`YsIandII_JP`・12.1 の文言・`ys_trace_jp`・`pce_trace_jp`・`none`）。`pce_app` に `ys_features.c`。`TESTS_QUICK` に `app_version_ysjp`・`app_bios_required_ysjp`、`TESTS_CONSOLE` に `app_boot_ysjp` |
+| `runtime/host/win/app.rc.in`（新規）、`runtime/host/win/ysrecomp.rc`（削除） | `.rc` のテンプレート（M1-5）。`@YS_RC_TARGET@`（InternalName・ProductName・OriginalFilename）、`@YS_RC_DESCRIPTION@`、`@YS_RC_ICON@`（`.ico` の絶対パス。作った `.rc` は `.ico` の隣にないため）。ほかの行は `ysrecomp.rc` と同じ |
+| `cmake/platform_windows.cmake` | `platform_app_executable(target DESCRIPTION …)`：構成のときに `build/rc/<target>.rc` を書き、それをソースに足す（`platform_app_resources`） |
+| `cmake/platform_macos.cmake` | `platform_app_executable(target DESCRIPTION …)`（`DESCRIPTION` は macOS では使わない）。bundle ID はキャッシュ変数 `YS_MACOS_BUNDLE_PREFIX`（既定 `local.ysrecomp`）＋ `.` ＋ターゲット名。北米版は今までと同じ `local.ysrecomp.YsRecomp`。前のキャッシュ変数 `YS_MACOS_BUNDLE_ID` は使わなくなった（既存の `build/` のキャッシュには残るが、読まれない） |
+| `tools/app/run_app_boot_test.py`（新規） | `app_boot_ysjp`：プレイヤーを `--bios <BIOS> --input <台本> --turbo --frames N --save <出力>/boot.brm <cue>` で動かし（窓なし・音なし・`PCE_USER_DIR` は出力のフォルダ）、終了コード 0、`FAILED` の行がない、`Interpreter only` の行がある、`Console state:` の行がある（N フレームまで進んだ）を確かめる。画像と音は比べない（K5） |
+| `.github/workflows/windows-ci.yml` | `.rc` の手順：after は `head\build\rc\YsRecomp.rc`（テンプレートから作ったもの）を `rc.exe` で作り、基準の `.res` と `check_rc.py --compare` で比べる（中身が前と同じこと）。`head\build\rc\YsIandII_JP.rc` も作り、`.ico` が入っていることを確かめる |
+
+### 12.3 NULL の守りが効いていることの確かめ方 [C]
+
+- `app_boot_ysjp`：日本版の profile（`identity`・`disc`・`bios` 以外はすべて NULL）で、本物のディスクと System Card 3.0 を 6000 フレーム動かす。機能の設定は既定値（`smooth_motion` などは既定で 1）から `app_features_clamp` で切られ、フックはすべて呼ばれる（`app_instruction_hook`）。
+- 守りを 1 つ（`ys_engine_hook` の `!g_ys_profile.engine || !g_ys_profile.common`）一時的に外して `YsIandII_JP` だけを作り直すと、`app_boot_ysjp` は `the player ended with code -11`（SIGSEGV）で失敗した。戻したあとは合格（12.5）。この試験は、NULL の部分を読みに行くと落ちることを確かめている。
+
+### 12.4 北米版の試験の定義が前と同じこと（macOS、[C]）
+
+11.5 と同じ方法：基準 `5391e7f` を `git archive` で作業用フォルダに出し、今の作業ツリー（追跡しているファイルと新しいファイル。
+roms/ と生成物を除く）を別のフォルダに写して、同じ引数（`PCERECOMP_DIR`、`FETCHCONTENT_SOURCE_DIR_SDL3`、`PYTHON_EXE`、
+`YS_*` の 4 つ）で 4 通りに構成した。`CTestTestfile.cmake`（最上位と `pcerecomp/`）を、CMake の行番号（`_BACKTRACE_TRIPLES`）と
+作業用フォルダの場所をそろえて比べた。
+
+| 構成 | before（`5391e7f`） | after | 差 |
+|---|---|---|---|
+| 北米版あり・日本版あり | 102 本 | 105 本 | before にだけある行 0。after にだけある 42 行は、すべて `app_version_ysjp`・`app_bios_required_ysjp`・`app_boot_ysjp` の `add_test`・`set_tests_properties` と、それを囲む `if`〜`endif`。共通の 102 本は、名前・順番・コマンド・属性が 1 行も変わっていない |
+| 北米版あり・日本版なし | 102 本 | 105 本 | 同じ（`app_boot_ysjp` は定義され、実行すると 77） |
+| 北米版なし・日本版あり | 35 本 | 38 本 | 同じ |
+| 両方なし | 35 本 | 38 本 | 同じ（ROM 不要の 2 本と `app_boot_ysjp` はどの構成でも定義される） |
+
+- `pcerecomp/CTestTestfile.cmake`（PCERecomp の試験）は 4 通りとも同じ。
+- 北米版の本体の中のターゲット名を引数にしたが、`$<TARGET_FILE:${ARG_EXE}>` などは同じパスに解決されるので、`CTestTestfile.cmake`
+  の行は変わらない。
+- ラベルの本数（両方ありの構成）：`usa` 81 → 81、`jp` 2 → 5、`quick` 23 → 25、`console` 18 → 19、`recomp` 49 → 49、
+  `history` 10 → 10、`package` 2 → 2。
+- `--edition` ごとの quick：`all` 25 本、`usa`（`-L quick -LE ^(jp)$`）22 本（3B-2 と同じ）、`jp`（`-L quick -LE ^(usa)$`）21 本。
+- T1（`tools/profile_values.py 5391e7f`）：`profile_values: OK`。コードから profile に移った値・profile から出た値は 0。
+  新しくコードに入った数は、`0`・`1`（NULL の判定、設定の値）と `3`〜`6`（`ys_features.c` の表の部分の数と `PARTS_MAX`）だけで、
+  ディスク由来の値はない。新しい文字列は `ys_features.c` の機能と部分の名前。
+
+### 12.5 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告 0、`Built.`。生成 C は作り直されなかった [C] |
+| `YsIandII_JP.app` | `build/Release/YsIandII_JP.app`。`Info.plist`：`CFBundleIdentifier` `local.ysrecomp.YsIandII_JP`、`CFBundleName`・`CFBundleExecutable` `YsIandII_JP`。北米版の `YsRecomp.app` は `local.ysrecomp.YsRecomp` のまま [C] |
+| `--version` | `YsIandII_JP edition jp`、`YsRecomp edition usa`（0 で終わる）[C] |
+| 引数なしの `YsIandII_JP` | `Ys I & II (Japan) needs the System Card (BIOS) file. For now, run: YsIandII_JP --bios <System Card file> <.cue file>`、終了コード 1 [C] |
+| `app_boot_ysjp` | 合格（12〜14 秒）。`Interpreter only (no recompiled code in this build).`、`Window closed after 6000 frames.`、`Console state: FE751938`。`New-frame preparation: 5999 on its own thread`（準備のスレッドも NULL の部分を読まずに動いた）[C] |
+| 守りを 1 つ外したとき | 12.3 のとおり、`app_boot_ysjp` が `code -11` で失敗 [C] |
+| `host_layers`（規則 1〜8）・`profile_ysjp` | 合格（`ys_features.c` は版を尋ねない）[C] |
+| `ctest -LE history -j 4 --repeat until-pass:2` | **95 本のうち 94 本が合格、skip 1 本（`perf_ys`）、失敗 0**（1175 秒）[C]。3B-3 の前からある 92 本は 91 本が合格し `perf_ys` が skip（3B-2 の後と同じ）。新しい 3 本は合格。やり直しになった試験はない（`run 2/2` が 0 件）。`app_prep_ys` は 1 回目で合格（142 秒） |
+| `scripts/build.sh --package` | `package` の 2 本が合格、`dist/YsRecomp/`（`YsRecomp.app`・`README.txt`）と `dist/YsRecomp.zip`。日本版のパッケージはまだない（3B-7）[C] |
+| `build.ps1`、MSVC、`rc.exe` | この Mac では動かせない [W]（12.6） |
+
+### 12.6 Windows の実機での確認手順（保留：後日まとめて行う。11.7 と同じ形）
+
+before は `5391e7f`、after はブランチの先頭（3B-3 のコミットを含む）。サブモジュールは変えていない。
+ROM と BIOS の置き方は 10.4 と同じ。CMake を変えたので、after でも構成し直す（`build.ps1` が行う）。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before
+git fetch; git checkout 5391e7f; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b3_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 102
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b3_before_names.txt
+Copy-Item build\CTestTestfile.cmake b3_before_ctest.cmake
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b3_before_testall.txt
+& rc.exe /nologo /fo b3_before.res runtime\host\win\ysrecomp.rc       # 「Developer PowerShell for VS 2022」で
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b3_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 105
+ctest --test-dir build -C Release -N -L jp | Select-String "Test +#|Total Tests"   # -> 5 本
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b3_after_names.txt
+Compare-Object (Get-Content b3_before_names.txt) (Get-Content b3_after_names.txt)
+Compare-Object ((Get-Content b3_before_ctest.cmake) -replace ' _BACKTRACE_TRIPLES "[^"]*"','') ((Get-Content build\CTestTestfile.cmake) -replace ' _BACKTRACE_TRIPLES "[^"]*"','') | Out-File b3_ctest_diff.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b3_after_testall.txt
+ctest --test-dir build -C Release -R "app_version_ysjp|app_bios_required_ysjp|app_boot_ysjp" -V *> b3_after_jp.txt
+build\Release\YsRecomp.exe --version *> b3_after_version.txt
+build\Release\YsIandII_JP.exe --version *>> b3_after_version.txt
+& rc.exe /nologo /fo b3_after.res build\rc\YsRecomp.rc
+& rc.exe /nologo /fo b3_after_jp.res build\rc\YsIandII_JP.rc
+python tools\ci\check_rc.py --res b3_after.res --ico runtime\host\win\ysrecomp.ico --compare b3_before.res *> b3_rc.txt
+python tools\ci\check_rc.py --res b3_after_jp.res --ico runtime\host\win\ysrecomp.ico *>> b3_rc.txt
+(Get-Item build\Release\YsIandII_JP.exe).VersionInfo | Format-List FileDescription,ProductName,OriginalFilename *> b3_after_versioninfo.txt
+(Get-Item build\Release\YsRecomp.exe).VersionInfo | Format-List FileDescription,ProductName,OriginalFilename *>> b3_after_versioninfo.txt
+.\build.ps1 -Test -Edition usa *> b3_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b3_after_ed_jp_quick.txt
+git status --short
+Select-String -Path b3_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|edition|check_rc|OK:|FAILED|FileDescription|ProductName|OriginalFilename" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b3_results.txt
+```
+
+| ID | 確かめること | 合格の条件 |
+|---|---|---|
+| W1 | ビルド | `b3_after_build.txt` に `warning` の行がない（`main.c` を `PCE_APP_YS` で `PCE_RECOMP` なしにした `YsIandII_JP` が MSVC の `/W4` で通る。macOS では一度も Windows で作っていない組み合わせ） |
+| W2 | 試験の本数と名前 | before 102、after 105。名前の `Compare-Object` は `app_version_ysjp`・`app_bios_required_ysjp`・`app_boot_ysjp`（`=>`）の 3 行だけ |
+| W3 | 試験の定義 | `b3_ctest_diff.txt` の行はすべて `=>` で、その 3 本の行と `if(CTEST_CONFIGURATION_TYPE…`・`elseif`・`else()`・`endif()` だけ |
+| W4 | 全試験（history 以外） | before 92 本、after 95 本。新しい 3 本以外の合格・skip・失敗が前後で同じ（skip は `perf_ys`。日本版がなければ `jp_boot_ysjp`・`app_boot_ysjp` も） |
+| W5 | 新しい試験 | `b3_after_jp.txt` で 3 本とも合格。`app_boot_ysjp` に `Interpreter only`、`Console state:`、`OK: the player booted …` |
+| W6 | `--version` | `b3_after_version.txt` が `YsRecomp edition usa` と `YsIandII_JP edition jp`（`app_version_ysjp` の正規表現 `\r?\n` が Windows の改行でも合う） |
+| W7 | `.rc` | `b3_rc.txt` が `check_rc: OK` を 2 回（北米版は before と同じ中身。`.ico` を絶対パス（`/` 区切り）で書いた `.rc` を `rc.exe` が読める）。`b3_after_versioninfo.txt` が 12.1 の Q3-4 の文言と、北米版の今までの文言 |
+| W8 | `-Edition` | `-Test -Edition usa`：22 本（日本版の試験が出ない）。`-Test -Edition jp`：21 本 |
+| W9 | 作業ツリー | `git status --short` に `??` のログと `.res` 以外が出ない |
+
+貼っていただくもの：`b3_results.txt`、`b3_ctest_diff.txt`、`b3_rc.txt`、`git status --short`。
+push 後の CI（ROM なし）では、試験が 35 → 38 本、実際に動いて合格するものが 16 → 18 本（`app_version_ysjp`・
+`app_bios_required_ysjp`。`app_boot_ysjp` は 77）になるはず [A]。CI の `.rc` の手順は、テンプレートから作った `.rc` を使うように
+直した（12.2）。
+
+### 12.7 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B3-1 | Windows での 3B-3 の確認（12.6。特に W1：`YsIandII_JP` の MSVC でのビルド、W7：`.ico` を絶対パスで書いた `.rc`） | 後日の実機 [W]（CI でも W1・W7 は分かる） |
+| B3-2 | 無効な機能の一覧のログ（`ys_feature_missing` を使う）と、オプションメニューの灰色。今はメニューで選べても、`app_features_clamp` が 0 に戻す（ini にも 0 が書かれる。`YsIandII_JP.ini` は北米版の ini と別のファイル） | 3B-4 |
+| B3-3 | `--bios` がないときは文を出して終わるだけ（窓は出さない。`.app` をダブルクリックすると何も見えずに終わる）。ini の `bios_file`、ファイルの選択、CRC の照合（Q5） | 3B-5 |
+| B2-2 | `disc_id.c` が `title` NULL を扱えない（3B-3 ではプレイヤーの流れの前で止まるので通らない） | 3B-5／3B-6 |
+| B1-2 | 残り：ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、`equip_frames`、`equip_check`）の引数化 | 3C |
+| B1-3 | `pce_trace_jp`（`ys_trace_ext.c` の NULL の判定が要る。`tools/trace/` は `g_ys_profile` の部分を判定なしで読む） | 3C 以前の必要な段 |
+| B3-4 | `ys_features.c` の対応表は、コードを読んで作った [C] が、機能ごとに「どの部分が欠けると落ちるか」を 1 つずつ試したわけではない（試したのは engine の 1 つだけ。12.3）。日本版で部分を 1 つずつ入れるとき（3C）に、その機能の試験で確かめる | 3C |
+| B1-1、B1-5、B2-1 | 10.5、11.8 のとおり | 後日の実機 [W] |
+| B1-4 | 10.5 のとおり | 3B-7 |

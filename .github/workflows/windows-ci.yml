@@ -3,7 +3,8 @@
 # (tools/ci/ctest_report.py): a new failure, a lost test or a pass turned into a skip rejects the run.
 # Also: the Python version check of CMakeLists.txt (an old Python must be refused), the SDL3 download hash, and the
 # player's resources (.rc and .ico) compiled on their own with rc.exe (without the disc, CMake does not create the
-# YsRecomp target, so the normal build never compiles the .rc).
+# YsRecomp target, so the normal build never compiles its .rc; since Phase 3B-3 the .rc is written by CMake from
+# runtime/host/win/app.rc.in into build\rc\<target>.rc, and YsIandII_JP, which needs no disc, is built every time).
 # No disc, BIOS or data taken from them is used or stored here: tests that need them exit with 77 (skipped) and are
 # listed apart, since a skip is not a pass.
 # Actions are pinned to commit SHAs (the tag in the comment).
@@ -184,8 +185,9 @@ jobs:
           # Run from another folder with the .rc's full path, as the build does: the .ico is found next to the .rc
           Set-Location $env:RUNNER_TEMP
           $rcs = @{ base = "$env:GITHUB_WORKSPACE\base\runtime\app\ysrecomp.rc";
-                    head = "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.rc" }
-          foreach ($tree in 'base', 'head') {
+                    head = "$env:GITHUB_WORKSPACE\head\build\rc\YsRecomp.rc";
+                    head_jp = "$env:GITHUB_WORKSPACE\head\build\rc\YsIandII_JP.rc" }
+          foreach ($tree in 'base', 'head', 'head_jp') {
             & rc.exe /nologo /fo "$env:CI_OUT\${tree}_ysrecomp.res" $rcs[$tree]
             if ($LASTEXITCODE -ne 0) { throw "rc.exe failed on $($rcs[$tree])" }
           }
@@ -195,7 +197,10 @@ jobs:
           python "$env:GITHUB_WORKSPACE\head\tools\ci\check_rc.py" --res "$env:CI_OUT\head_ysrecomp.res" `
               --ico "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.ico" --compare "$env:CI_OUT\base_ysrecomp.res"
           if ($LASTEXITCODE -ne 0) { throw 'Resources of the commit under test wrong or different from the baseline' }
-          'Resources: `runtime/host/win/ysrecomp.rc` compiles, holds the .ico and is the same as before M1' >> $env:GITHUB_STEP_SUMMARY
+          python "$env:GITHUB_WORKSPACE\head\tools\ci\check_rc.py" --res "$env:CI_OUT\head_jp_ysrecomp.res" `
+              --ico "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.ico"
+          if ($LASTEXITCODE -ne 0) { throw 'Resources of YsIandII_JP wrong' }
+          'Resources: `build\rc\YsRecomp.rc` (from `runtime/host/win/app.rc.in`) compiles, holds the .ico and is the same as before M1; `build\rc\YsIandII_JP.rc` compiles and holds the .ico' >> $env:GITHUB_STEP_SUMMARY
 
       - name: Keep the logs and test results
         if: ${{ always() }}

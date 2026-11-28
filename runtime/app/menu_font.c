@@ -21,6 +21,8 @@ static uint32_t crc32_words(const uint16_t *w, int n)
 
 static int take(const uint16_t *words)
 {
+    if (!g_ys_profile.menu_font) /* NULL in the profile: never ready (the menu keeps its own font) */
+        return 0;
     if (crc32_words(words, MENU_FONT_WORDS) != MENU_FONT_CRC)
         return 0;
     memcpy(g_words, words, sizeof(g_words));
@@ -31,6 +33,8 @@ static int take(const uint16_t *words)
 int menu_font_capture(const uint16_t *vram)
 {
     uint16_t w[MENU_FONT_WORDS];
+    if (!g_ys_profile.menu_font)
+        return 0;
     memcpy(w, &vram[MENU_FONT_FIRST * 16], MENU_FONT_TILES * 16 * sizeof(uint16_t));
     memcpy(&w[MENU_FONT_TILES * 16], &vram[MENU_FONT_ARROW * 16], 16 * sizeof(uint16_t));
     return take(w);

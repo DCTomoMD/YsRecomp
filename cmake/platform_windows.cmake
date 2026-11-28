@@ -38,7 +38,23 @@ endfunction()
 function(platform_sdl target)
 endfunction()
 
-# The player's executable: icon and version information
+# The player's executable: icon and version information. One .rc per executable, written at configuration from
+# runtime/host/win/app.rc.in into build/rc/<target>.rc (also without the disc, so that CI can compile it with rc.exe);
+# DESCRIPTION is its FileDescription, the target name its product and file name (cmake/ys_edition.cmake).
 function(platform_app_executable target)
-    target_sources(${target} PRIVATE runtime/host/win/ysrecomp.rc)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "DESCRIPTION" "")
+    if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_DESCRIPTION)
+        message(FATAL_ERROR "platform_app_executable(${target}): DESCRIPTION is needed")
+    endif()
+    platform_app_resources(${target} "${ARG_DESCRIPTION}" rc)
+    target_sources(${target} PRIVATE "${rc}")
+endfunction()
+
+# Writes build/rc/<target>.rc (the .ico by its full path: the .rc is not next to it) and sets VAR to its path
+function(platform_app_resources target description var)
+    set(YS_RC_TARGET "${target}")
+    set(YS_RC_DESCRIPTION "${description}")
+    set(YS_RC_ICON "${CMAKE_SOURCE_DIR}/runtime/host/win/ysrecomp.ico")
+    configure_file("${CMAKE_SOURCE_DIR}/runtime/host/win/app.rc.in" "${CMAKE_BINARY_DIR}/rc/${target}.rc" @ONLY)
+    set(${var} "${CMAKE_BINARY_DIR}/rc/${target}.rc" PARENT_SCOPE)
 endfunction()

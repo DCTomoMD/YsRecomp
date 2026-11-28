@@ -32,6 +32,8 @@ static int code_is(Pce *pce, uint16_t addr, const uint8_t *bytes, int n)
 void ys_intro_hook(YsIntro *s, Pce *pce, int program)
 {
     const YsIntroProfile *p = g_ys_profile.intro;
+    if (!p || !g_ys_profile.screen) /* NULL in the profile: the intro screens are not read */
+        return;
     uint16_t pc = pce->cpu.pc;
     if ((pc != p->script_pc && pc != p->menu_pc) || program != g_ys_profile.screen->intro_program ||
         pce->cpu.mpr[2] != p->bank)
@@ -53,6 +55,8 @@ void ys_intro_hook(YsIntro *s, Pce *pce, int program)
 int ys_intro_run_accepted(const Pce *pce, int program)
 {
     const YsIntroProfile *p = g_ys_profile.intro;
+    if (!p || !g_ys_profile.screen)
+        return 0;
     return program == g_ys_profile.screen->intro_program && (RAM(pce, p->mask) & PCE_PAD_RUN) &&
            RAM(pce, p->lock) == 0 && !(RAM(pce, p->flags) & p->hurry);
 }

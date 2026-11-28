@@ -68,6 +68,8 @@ static int image_row(Pce *pce)
 
 void ys_scroll_hook(YsScroll *s, Pce *pce)
 {
+    if (!g_ys_profile.scroll) /* NULL in the profile: no scroll hooks */
+        return;
     int h = which_hook(pce);
     if (h < 0)
         return;

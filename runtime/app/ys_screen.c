@@ -20,6 +20,8 @@ static uint8_t read_logical(Pce *pce, uint16_t addr)
 void ys_screen_hook(YsScreen *s, Pce *pce)
 {
     const YsScreenProfile *p = g_ys_profile.screen;
+    if (!p) /* NULL in the profile: the program stays -1 */
+        return;
     if ((pce->cpu.pc != p->loader_pc && pce->cpu.pc != p->boot_pc) || pce->cpu.mpr[2] != p->bank)
         return;
     /* The 1st program (the one the boot already put at $4800) is called directly, without the loader; also after a
@@ -40,12 +42,16 @@ void ys_screen_hook(YsScreen *s, Pce *pce)
 
 int ys_screen_in_opening(int program, long frame)
 {
+    if (!g_ys_profile.screen || !g_ys_profile.intro_skip) /* NULL in the profile: the intro is not recognized */
+        return 0;
     return program == g_ys_profile.screen->intro_program || (program == -1 && frame < INTRO_MAX_FRAMES);
 }
 
 int ys_screen_layout(int program)
 {
     const YsScreenProfile *p = g_ys_profile.screen;
+    if (!p)
+        return CROP_SCREEN_NONE;
     /* in the order of the former switch: gameplay (Ys I, Ys II), then the load menu */
     if (program == p->game1_program || program == p->game2_program)
         return CROP_SCREEN_GAME;

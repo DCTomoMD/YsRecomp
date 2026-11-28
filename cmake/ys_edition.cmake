@@ -48,7 +48,47 @@ function(ys_edition_label id)
     endforeach()
 endfunction()
 
+# ys_edition_player_interpreter()  (called from ys_edition: reads its ARG_* and YS_* variables)
+# The player of an edition without generated C: runtime/main.c with PCE_APP_YS and without PCE_RECOMP (every
+# instruction on the interpreter, like pce_runtime), the edition's profile and its equipment. Its tests:
+#   app_version<suffix>  (no disc) --version gives "<EXE> edition <ID>": the executable links its edition's profile;
+#   app_bios_required<suffix>  (no disc) without --bios it stops with the profile's message (bios->required);
+#   app_boot<suffix>     (disc and BIOS, 77 without them) the disc with its real BIOS for BOOT_FRAMES frames with
+#                        BOOT_INPUT (turbo, no window, no sound): the program runs to the end on the interpreter, with
+#                        the features of the profile's NULL parts kept off (tools/app/run_app_boot_test.py).
+macro(ys_edition_player_interpreter)
+    add_executable(${ARG_EXE} runtime/main.c)
+    platform_app_executable(${ARG_EXE} DESCRIPTION "${ARG_DESCRIPTION}")
+    target_compile_definitions(${ARG_EXE} PRIVATE PCE_APP_YS "PCE_DOCS_DIR=\"${CMAKE_SOURCE_DIR}/docs\"")
+    if(ARG_EQUIP STREQUAL "none")
+        target_sources(${ARG_EXE} PRIVATE runtime/app/equip_none.c)
+    else()
+        message(FATAL_ERROR "ys_edition(${ARG_ID}): generated equipment needs a disc map")
+    endif()
+    target_link_libraries(${ARG_EXE} PRIVATE pce_app pce_input trace_profiler ${ARG_PROFILE} SDL3::SDL3-static)
+    # The user's data in the build folder, never the real one (host_paths: PCE_USER_DIR)
+    set(user_env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_${ARG_ID}")
+    add_test(NAME app_version${ARG_SUFFIX} COMMAND ${CMAKE_COMMAND} -E env "${user_env}" $<TARGET_FILE:${ARG_EXE}>
+        --version)
+    set_tests_properties(app_version${ARG_SUFFIX} PROPERTIES
+        PASS_REGULAR_EXPRESSION "^${ARG_EXE} edition ${ARG_ID}\r?\n$")
+    # Without --bios, an edition whose profile requires the real System Card stops with its message (choosing the
+    # file in the player: Phase 3B-5); no disc needed (it stops before reading one)
+    add_test(NAME app_bios_required${ARG_SUFFIX} COMMAND ${CMAKE_COMMAND} -E env "${user_env}"
+        $<TARGET_FILE:${ARG_EXE}>)
+    set_tests_properties(app_bios_required${ARG_SUFFIX} PROPERTIES
+        PASS_REGULAR_EXPRESSION "needs the System Card \\(BIOS\\) file\\. For now, run: ${ARG_EXE} --bios")
+    if(PYTHON_EXE AND ARG_BOOT_INPUT)
+        add_test(NAME app_boot${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_boot_test.py"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${SYSCARD2}" "${ARG_BOOT_INPUT}" ${ARG_BOOT_FRAMES}
+            "${CMAKE_BINARY_DIR}/app_output/boot_${ARG_ID}")
+        set_tests_properties(app_boot${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endmacro()
+
 # ys_edition(ID id CUE cue BIOS bios GAME_DIR folder
+#            PROFILE profile_library EXE player DESCRIPTION text TRACE recompiled_trace PTRACE interpreter_trace
+#            EQUIP generated|none
 #            [SUFFIX suffix BOOT_INPUT buttons BOOT_FRAMES frames [BOOT_RAM16 address=value ...]])
 # Defines one edition's targets and tests, and labels its tests with the edition id (ctest -L usa, -L jp). The tests
 # that only need the interpreter (pce_trace) are always defined and exit with 77 without the disc; the generated C,
@@ -56,13 +96,29 @@ endfunction()
 # before M2).
 # BOOT_INPUT: the boot smoke test <id>_boot<suffix> (tools/trace/run_boot_test.py: the disc boots with its BIOS and
 # reaches the game; BOOT_RAM16 = values of the work RAM at the last frame, read from that disc).
+# PROFILE: the edition's profile (ys_profile_<id>, an OBJECT library: exactly one per executable). EXE: the player's
+# executable; DESCRIPTION: its Windows FileDescription (cmake/platform_*.cmake, platform_app_executable). TRACE /
+# PTRACE: the trace tools with the recompiled code / with the interpreter only (pce_trace: the PCERecomp tool with
+# the Ys extension). EQUIP: Adol's frames generated from the disc (games/<dir>/generated/equip) or none
+# (runtime/app/equip_none.c: no visual equipment).
 # An edition without a disc map yet (no GAME_DIR/disc.toml: the JP one until Phase 3C) has no generated C and none of
-# the tests below the boot one. The target and test names below it are still the USA edition's (per-edition names:
-# later steps of Phase 3B), so a disc map in another edition is a configuration error for now.
+# the tests below the boot one: only its player EXE, built on the interpreter alone (no PCE_RECOMP), with or without
+# the disc (it needs none to build). The test and library names below it (recomp_*_ys, ys_recomp, equip_frames, ...)
+# are still the USA edition's (per-edition names: when another edition gets a disc map, Phase 3C), so a disc map in
+# another edition is a configuration error for now.
 function(ys_edition)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "ID;CUE;BIOS;GAME_DIR;SUFFIX;BOOT_INPUT;BOOT_FRAMES" "BOOT_RAM16")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG ""
+        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES" "BOOT_RAM16")
     if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_ID OR NOT ARG_GAME_DIR)
         message(FATAL_ERROR "ys_edition: ID and GAME_DIR are needed; unknown arguments: '${ARG_UNPARSED_ARGUMENTS}'")
+    endif()
+    foreach(arg PROFILE EXE DESCRIPTION TRACE PTRACE EQUIP)
+        if(NOT ARG_${arg})
+            message(FATAL_ERROR "ys_edition(${ARG_ID}): ${arg} is needed")
+        endif()
+    endforeach()
+    if(NOT ARG_EQUIP MATCHES "^(generated|none)$")
+        message(FATAL_ERROR "ys_edition(${ARG_ID}): EQUIP is generated or none, not '${ARG_EQUIP}'")
     endif()
     set(YS_CUE "${ARG_CUE}")
     set(SYSCARD2 "${ARG_BIOS}")
@@ -73,7 +129,9 @@ function(ys_edition)
     set(YS_BIOS_VAR "YS_${id_upper}_BIOS")
     get_property(tests_before DIRECTORY PROPERTY TESTS)
 
-    # Boot smoke test: the disc with its real BIOS, the button script, and the game reached (no image compared)
+    # Boot smoke test: the disc with its real BIOS, the button script, and the game reached (no image compared).
+    # pce_trace without any Ys option (none of the profile is read): an edition's own PTRACE comes later
+    # (review_jp/04_phase3b_plan.md, B1-3)
     if(PYTHON_EXE AND ARG_BOOT_INPUT)
         set(boot_ram "")
         foreach(v ${ARG_BOOT_RAM16})
@@ -85,9 +143,13 @@ function(ys_edition)
         set_tests_properties(${ARG_ID}_boot${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     if(NOT EXISTS "${YS_GAME_DIR}/disc.toml")
-        message(STATUS "Edition ${ARG_ID}: no disc map (${YS_GAME_DIR}/disc.toml); only its boot test is defined")
+        message(STATUS "Edition ${ARG_ID}: no disc map (${YS_GAME_DIR}/disc.toml); ${ARG_EXE} on the interpreter only")
+        ys_edition_player_interpreter()
         ys_edition_label(${ARG_ID} ${tests_before})
         return()
+    endif()
+    if(NOT ARG_EQUIP STREQUAL "generated")
+        message(FATAL_ERROR "ys_edition(${ARG_ID}): with a disc map, EQUIP is generated (equip_frames)")
     endif()
     if(NOT ARG_ID STREQUAL "usa")
         message(FATAL_ERROR "ys_edition: edition '${ARG_ID}' has a disc map, but the targets and tests below still have the USA edition's names")
@@ -102,11 +164,11 @@ function(ys_edition)
     if(PYTHON_EXE)
         add_test(NAME trace_ys_boot COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_trace_test.py"
             "${GG_TRACE}"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" 3000000 "${CMAKE_BINARY_DIR}/ys_output"
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" 3000000 "${CMAKE_BINARY_DIR}/ys_output"
             --bios "${SYSCARD2}" --name boot)
         add_test(NAME trace_ys_run COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_trace_test.py"
             "${GG_TRACE}"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" 8000000 "${CMAKE_BINARY_DIR}/ys_output"
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" 8000000 "${CMAKE_BINARY_DIR}/ys_output"
             --bios "${SYSCARD2}" --input "${YS_INPUT}" --from-frame 299 --name run)
         # Whole sessions (tools/trace/run_session_test.py): Geargrafx and ours at the same time, the image of
         # every frame and all the sound (PSG + CD music + ADPCM) identical. The Geargrafx output is
@@ -114,31 +176,31 @@ function(ys_edition)
         # Boot: "PUSH RUN BUTTON!" screen, RUN, disc load and the Ys logo (frame 1200).
         add_test(NAME session_ys_boot COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_session_test.py"
             "${GG_TRACE}"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_boot"
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_boot"
             1200 --bios "${SYSCARD2}" --input "${YS_INPUT}")
         # Into the game (tests/input/ys_game.txt): intro, copyright, new game, Esteria harbor (9000 frames).
         set(YS_JOGO_INPUT "${CMAKE_SOURCE_DIR}/tests/input/ys_game.txt")
         add_test(NAME session_ys_game COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_session_test.py"
             "${GG_TRACE}"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_jogo"
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_jogo"
             9000 --bios "${SYSCARD2}" --input "${YS_JOGO_INPUT}")
         # Save: starting with the save memory tests/input/ys_save.brm, "Continue" on the menu and the location
         # screen with "1: Minea Town".
         add_test(NAME session_ys_save COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_session_test.py"
             "${GG_TRACE}"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_save"
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/session_save"
             6600 --bios "${SYSCARD2}" --input "${CMAKE_SOURCE_DIR}/tests/input/ys_save.txt"
             --bram "${CMAKE_SOURCE_DIR}/tests/input/ys_save.brm")
         # The sound of the sessions above is compared with the Geargrafx fade (--gg-fader). The default rule is Mednafen's:
         # turning the fade on again does not bring the music back (tests/input/ys_goddess.txt; see runtime/cd/cdrom.h).
         add_test(NAME fade_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_fade_test.py"
-            $<TARGET_FILE:pce_trace> "${SYSCARD2}" "${YS_CUE}" "${CMAKE_SOURCE_DIR}/tests/input/ys_goddess.txt"
+            $<TARGET_FILE:${ARG_PTRACE}> "${SYSCARD2}" "${YS_CUE}" "${CMAKE_SOURCE_DIR}/tests/input/ys_goddess.txt"
             "${CMAKE_BINARY_DIR}/ys_output/fade")
         # Coverage v2: the code Ys loads from the disc into RAM, with the origin of each
         # instruction (position on the disc), checked against the CD image — same bytes, valid opcodes,
         # calls and jumps going to the target written in the disc's code.
         add_test(NAME coverage_ys COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_coverage_test.py"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${YS_JOGO_INPUT}" 9000
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${YS_JOGO_INPUT}" 9000
             "${CMAKE_BINARY_DIR}/ys_output/cobertura/roteiro.txt" --bios "${SYSCARD2}")
         # All of the Ys code found through the disc map, without sessions; what the coverage sessions
         # executed must be in the analysis (the limit = what is still missing: 10 instructions of program $20;
@@ -155,10 +217,10 @@ function(ys_edition)
         set_tests_properties(recomp_disc_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The game boots without the BIOS file (synthetic BIOS + BIOS routines in C)
         add_test(NAME nobios_ys COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_nobios_test.py"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/sem_bios" 2500)
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/sem_bios" 2500)
         # Without the BIOS, Gaban's cabin (ad_cplay: ADPCM straight from the CD) shows up and the voice plays
         add_test(NAME nobios_cabin_ys COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_nobios_test.py"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/sem_bios_cabana" 3624
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/ys_output/sem_bios_cabana" 3624
             --input "${YS_GAME_DIR}/sessions/session_20261022_000602.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261022_000602.brm" --adpcm 2)
         # Every call to the C routines equal to the real BIOS, in the user's short session
@@ -168,17 +230,17 @@ function(ys_edition)
         # routines, has the same image as with the real BIOS in every frame from 4249 on (includes the window switch
         # of the portrait conversation, at frame 8716)
         add_test(NAME hle_timing_ys COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_hle_timing_test.py"
-            $<TARGET_FILE:pce_trace> "${SYSCARD2}" "${YS_CUE}"
+            $<TARGET_FILE:${ARG_PTRACE}> "${SYSCARD2}" "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261020_221359.txt" 2881-4248 11195
             "${CMAKE_BINARY_DIR}/ys_output/hle_tempo")
         # Preview of the equipment on Adol (his 24 frames taken from the disc; blade, shield arm and each
         # piece checked; the page built in layers equal to the direct drawing in all 559 combinations)
         add_test(NAME equip_preview_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_preview.py"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${SYSCARD2}" "${CMAKE_BINARY_DIR}/ys_output/equip_preview.html")
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${SYSCARD2}" "${CMAKE_BINARY_DIR}/ys_output/equip_preview.html")
         set_tests_properties(equip_preview_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_preview: OK")
         # The ice reflection rule equal to the disc's frames; the preview for choosing the pieces
         add_test(NAME equip_ice_preview_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_ice_preview.py"
-            $<TARGET_FILE:pce_trace> "${YS_CUE}" "${SYSCARD2}" "${CMAKE_BINARY_DIR}/ys_output/equip_ice_preview.html")
+            $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}" "${SYSCARD2}" "${CMAKE_BINARY_DIR}/ys_output/equip_ice_preview.html")
         set_tests_properties(equip_ice_preview_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_ice_preview: OK")
         set_tests_properties(trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
             coverage_ys nobios_ys nobios_cabin_ys bios_c_ys hle_timing_ys equip_preview_ys equip_ice_preview_ys
@@ -221,7 +283,7 @@ function(ys_edition)
         set(EQUIP_FRAMES_C "${YS_GAME_DIR}/generated/equip/equip_frames.c")
         add_custom_command(
             OUTPUT "${EQUIP_FRAMES_C}"
-            COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_frames.py" $<TARGET_FILE:pce_trace> "${YS_CUE}"
+            COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_frames.py" $<TARGET_FILE:${ARG_PTRACE}> "${YS_CUE}"
                     "${SYSCARD2}" "${EQUIP_FRAMES_C}"
             DEPENDS "${CMAKE_SOURCE_DIR}/tools/equip/equip_frames.py" "${CMAKE_SOURCE_DIR}/tools/equip/equip_preview.py"
                     "${CMAKE_SOURCE_DIR}/tools/equip/equip_ice_preview.py" "${YS_GAME_DIR}/sessions/session_20261023_000904.txt"
@@ -230,28 +292,28 @@ function(ys_edition)
             VERBATIM)
         add_library(equip_frames STATIC "${EQUIP_FRAMES_C}")
         target_include_directories(equip_frames PRIVATE runtime)
-        add_dependencies(equip_frames pce_trace)
+        add_dependencies(equip_frames ${ARG_PTRACE})
         # The C drawing (equip.c) equal to the Python rules (equip_art.py) in every frame and piece
         add_executable(equip_check tools/equip/equip_check.c runtime/app/equip.c runtime/app/ys_fade.c)
-        target_link_libraries(equip_check PRIVATE pce_core equip_frames ys_profile_usa)
+        target_link_libraries(equip_check PRIVATE pce_core equip_frames ${ARG_PROFILE})
         add_test(NAME equip_c_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_c_test.py"
             $<TARGET_FILE:equip_check> "${CMAKE_BINARY_DIR}/ys_output/equip_check.bin")
         set_tests_properties(equip_c_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_c_test: OK")
-        pce_trace_executable(ys_trace tools/trace/ys_trace_ext.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
         runtime/app/equip.c
         runtime/app/gpu_draw.c
         runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
-        target_compile_definitions(ys_trace PRIVATE PCE_RECOMP)
-        target_link_libraries(ys_trace PRIVATE ys_recomp equip_frames ys_profile_usa SDL3::SDL3-static)
+        target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
+        target_link_libraries(${ARG_TRACE} PRIVATE ys_recomp equip_frames ${ARG_PROFILE} SDL3::SDL3-static)
 
         # The game for the player. Without arguments: asks for the bin/cue folder the first time and keeps the
         # configuration and the save next to the .exe (YsRecomp.ini, saves/). Accepts pce_runtime's arguments.
-        add_executable(YsRecomp runtime/main.c)
-        platform_app_executable(YsRecomp)
-        target_compile_definitions(YsRecomp PRIVATE PCE_RECOMP PCE_APP_YS)
+        add_executable(${ARG_EXE} runtime/main.c)
+        platform_app_executable(${ARG_EXE} DESCRIPTION "${ARG_DESCRIPTION}")
+        target_compile_definitions(${ARG_EXE} PRIVATE PCE_RECOMP PCE_APP_YS)
         # Launcher: without launcher/ next to the .exe, the images in docs/
-        target_compile_definitions(YsRecomp PRIVATE "PCE_DOCS_DIR=\"${CMAKE_SOURCE_DIR}/docs\"")
-        target_link_libraries(YsRecomp PRIVATE ys_recomp pce_app pce_input equip_frames trace_profiler ys_profile_usa
+        target_compile_definitions(${ARG_EXE} PRIVATE "PCE_DOCS_DIR=\"${CMAKE_SOURCE_DIR}/docs\"")
+        target_link_libraries(${ARG_EXE} PRIVATE ys_recomp pce_app pce_input equip_frames trace_profiler ${ARG_PROFILE}
             SDL3::SDL3-static)
 
         # The folder of the ys_trace images below. ys_trace does not create it, and a picture it cannot write makes it
@@ -262,109 +324,109 @@ function(ys_edition)
         # Lockstep (recompiled vs interpreter, compared on every instruction and every frame: CPU, RAM, VRAM,
         # sprites, VDC, palette, image, sound, CD RAM, save and ADPCM RAM) in the session up to the harbor. Together with
         # session_ys_game (interpreter = Geargrafx), proves that the recompiled code is also equal to Geargrafx.
-        add_test(NAME recomp_lockstep_ys COMMAND ys_trace --frame --lockstep --input "${YS_JOGO_INPUT}"
+        add_test(NAME recomp_lockstep_ys COMMAND ${ARG_TRACE} --frame --lockstep --input "${YS_JOGO_INPUT}"
             --bios "${SYSCARD2}" "${YS_CUE}" 9000 "${CMAKE_BINARY_DIR}/recomp_ys/lockstep.ppm")
         # The same without the BIOS (C routines, as the player runs it), in a user session that starts from a save
         # and goes through the load menu
         set(YS_NOBIOS_SESSION "${YS_GAME_DIR}/sessions/session_20261018_184410")
-        add_test(NAME recomp_lockstep_ys_nobios COMMAND ys_trace --frame --lockstep --input "${YS_NOBIOS_SESSION}.txt"
+        add_test(NAME recomp_lockstep_ys_nobios COMMAND ${ARG_TRACE} --frame --lockstep --input "${YS_NOBIOS_SESSION}.txt"
             --bram "${YS_NOBIOS_SESSION}.brm" "${YS_CUE}" 4348 "${CMAKE_BINARY_DIR}/recomp_ys/lockstep_nobios.ppm")
         set_tests_properties(recomp_lockstep_ys_nobios PROPERTIES PASS_REGULAR_EXPRESSION "LOCKSTEP OK")
         # Instant dialog (app/ys_dialog.h). The user's session from the start of Ys I (Sara speaking, slow text,
         # frames 7401-8200): without the option, waits per letter; with "# dialog 0 1", none, and the lockstep equal with the
         # option in both; YsRecomp writes the configured option into the recorded session.
         add_test(NAME dialog_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_dialog_test.py"
-            $<TARGET_FILE:ys_trace> $<TARGET_FILE:YsRecomp> "${YS_CUE}" "${SYSCARD2}"
+            $<TARGET_FILE:${ARG_TRACE}> $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${SYSCARD2}"
             "${YS_GAME_DIR}/sessions/session_20261017_161018.txt" 8300 "${CMAKE_BINARY_DIR}/recomp_ys/dialogo")
         set_tests_properties(dialog_ys PROPERTIES PASS_REGULAR_EXPRESSION "dialog_ys: OK")
         # How the player starts it: no game arguments, only the configuration (here a test one, --config,
         # pointing at the roms/ folder); the save goes to the configuration's folder.
         add_test(NAME app_start_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_start_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/inicio")
+            $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/inicio")
         set_tests_properties(app_start_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The start menu before the game (keys pressed automatically), the Ys sound effects recorded by the hidden
         # console the first time and read from launcher_sfx.bin the second time.
         add_test(NAME app_launcher_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_launcher_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/launcher_ys")
+            $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/launcher_ys")
         set_tests_properties(app_launcher_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The player package (only YsRecomp.exe + README.txt, .exe with an icon and not needing the
         # Visual C++ Redistributable) extracted to a temporary folder outside the project reaches the game.
         # (the script per OS: cmake/platform_*.cmake, PLATFORM_PACKAGE_TEST)
         add_test(NAME app_package_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/${PLATFORM_PACKAGE_TEST}"
-            $<TARGET_FILE:YsRecomp> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/package")
+            $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}" "${CMAKE_BINARY_DIR}/app_output/package")
         set_tests_properties(app_package_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The game runs on its own thread; with the window stuck for 2 s (as when dragging
         # or maximizing), the sound must not cut out and the game must not stop.
         add_test(NAME app_stall_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_stall_test.py"
-            $<TARGET_FILE:YsRecomp> 600 2000 -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/parada.brm")
+            $<TARGET_FILE:${ARG_EXE}> 600 2000 -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/parada.brm")
         set_tests_properties(app_stall_ys PROPERTIES SKIP_RETURN_CODE 77)
         # F12 writes into the recorded session the frame on screen (a defect seen by the player)
         add_test(NAME app_mark_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_mark_test.py"
-            $<TARGET_FILE:YsRecomp> "${CMAKE_BINARY_DIR}/app_output/marca" 420 300 -- "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${CMAKE_BINARY_DIR}/app_output/marca" 420 300 -- "${YS_CUE}"
             --save "${CMAKE_BINARY_DIR}/app_output/marca.brm")
         # Window and audio device stalled together for 2 s (Bluetooth headset or controller connecting): the game
         # follows the clock instead of waiting for the audio device.
         add_test(NAME app_stall_device_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_stall_test.py"
-            $<TARGET_FILE:YsRecomp> 600 2000 device -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/parada_disp.brm")
+            $<TARGET_FILE:${ARG_EXE}> 600 2000 device -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/parada_disp.brm")
         set_tests_properties(app_stall_device_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The audio device stopping for 60 ms every 5 s (as with the GPU fully loaded at 180 Hz): the sound queue
         # returns to its target without overflowing (before: a dropout every ~10 s in the lava cave)
         add_test(NAME app_hiccup_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_hiccup_test.py"
-            $<TARGET_FILE:YsRecomp> 1800 60 -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/soluco.brm")
+            $<TARGET_FILE:${ARG_EXE}> 1800 60 -- "${YS_CUE}" --save "${CMAKE_BINARY_DIR}/app_output/soluco.brm")
         set_tests_properties(app_hiccup_ys PROPERTIES SKIP_RETURN_CODE 77)
         # Opening and closing the options menu mid-session does not change the game (same state at the end)
         # and the chosen volume goes into the configuration (--turbo: without waiting for the clock).
         add_test(NAME app_menu_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_menu_test.py"
-            $<TARGET_FILE:YsRecomp> 1800 1200 "${CMAKE_BINARY_DIR}/app_output/menu_ys" --
+            $<TARGET_FILE:${ARG_EXE}> 1800 1200 "${CMAKE_BINARY_DIR}/app_output/menu_ys" --
             --bios "${SYSCARD2}" "${YS_CUE}" --input "${YS_JOGO_INPUT}" --turbo)
         # Under the options menu, the last image shown (with the equipment on Adol), not the console's raw frame.
         # The chip music keeps playing with the options menu open (without the BIOS; a sound effect at frame 2803)
         add_test(NAME app_menu_chip_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_menu_chip_test.py"
-            $<TARGET_FILE:YsRecomp> 2830 2804 "${CMAKE_BINARY_DIR}/app_output/menu_chip" --
+            $<TARGET_FILE:${ARG_EXE}> 2830 2804 "${CMAKE_BINARY_DIR}/app_output/menu_chip" --
             "${YS_CUE}" --input "${YS_GAME_DIR}/sessions/session_20261018_184410.txt"
             --save "${YS_GAME_DIR}/sessions/session_20261018_184410.brm")
         add_test(NAME app_menu_image_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_menu_under_test.py"
-            $<TARGET_FILE:YsRecomp> 5100 5000 "${CMAKE_BINARY_DIR}/app_output/menu_imagem" --
+            $<TARGET_FILE:${ARG_EXE}> 5100 5000 "${CMAKE_BINARY_DIR}/app_output/menu_imagem" --
             --bios "${SYSCARD2}" "${YS_CUE}" --input "${YS_GAME_DIR}/sessions/session_20261024_160656.txt"
             --save "${YS_GAME_DIR}/sessions/session_20261024_160656.brm")
         # Skipping the intro (simulated Enter on 3 screens): stops at the first frame of each next screen and the
         # console state at the end is the same as watching it all.
         add_test(NAME app_intro_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_intro_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}" "${CMAKE_BINARY_DIR}/app_output/abertura")
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${CMAKE_BINARY_DIR}/app_output/abertura")
         set_tests_properties(app_intro_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The options menu does not open during the intro; image and CRT brightness on the path without smooth motion
         add_test(NAME app_menu_intro_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_menu_opening_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}" "${YS_GAME_DIR}/sessions/session_20261102_212804.txt"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${YS_GAME_DIR}/sessions/session_20261102_212804.txt"
             "${YS_GAME_DIR}/sessions/session_20261102_212804.brm" "${CMAKE_BINARY_DIR}/app_output/menu_abertura")
         set_tests_properties(app_menu_intro_ys PROPERTIES SKIP_RETURN_CODE 77)
         # Performance: the start of the user's sessions equal, frame by frame, to the reference recorded
         # before the optimizations (build/perf_ref/hle, run_perf_check.py --save; without it, skipped).
         add_test(NAME perf_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_perf_check.py"
-            --check "${CMAKE_BINARY_DIR}/perf_ref/hle" --exe $<TARGET_FILE:ys_trace> --cue "${YS_CUE}" --frames 4000)
+            --check "${CMAKE_BINARY_DIR}/perf_ref/hle" --exe $<TARGET_FILE:${ARG_TRACE}> --cue "${YS_CUE}" --frames 4000)
         set_tests_properties(perf_ys PROPERTIES SKIP_RETURN_CODE 77)
         # Border crop off, "full" (with smooth motion) and "frame" (without): same console state at
         # the end and images really cropped, in a user session (without the BIOS; --turbo).
         add_test(NAME app_crop_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_crop_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261017_183502.txt"
             "${YS_GAME_DIR}/sessions/session_20261017_183502.brm" 3400 "${CMAKE_BINARY_DIR}/app_output/recorte")
         set_tests_properties(app_crop_ys PROPERTIES SKIP_RETURN_CODE 77)
         # On the torn frame with the shrunk window, the map stays without the window's sprites (the pink equipment
         # frames came out large outside it); in real time, with the user's .ini at 960x540
         add_test(NAME app_torn_window_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_torn_ring_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261031_000404.txt"
             "${YS_GAME_DIR}/sessions/session_20261031_000404.brm" "${CMAKE_BINARY_DIR}/app_output/janela_rasgada")
         set_tests_properties(app_torn_window_ys PROPERTIES SKIP_RETURN_CODE 77)
         # When loading a save and when changing area, the screen edge does not flash on the black screen (the border the game copies
         # for the next scroll, brought forward by the torn-frame fix); in real time, with fill at 16:9
         add_test(NAME app_load_no_border_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_load_frame_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261104_192718.txt"
             "${YS_GAME_DIR}/sessions/session_20261104_192718.brm" "${CMAKE_BINARY_DIR}/app_output/carregar_moldura")
         set_tests_properties(app_load_no_border_ys PROPERTIES SKIP_RETURN_CODE 77)
         # The layout switches of the same session, read from the game: there is no tear inside a window to fix there
-        add_test(NAME layout_switches_ys COMMAND ys_trace --frame --game-fixes
+        add_test(NAME layout_switches_ys COMMAND ${ARG_TRACE} --frame --game-fixes
             --input "${YS_GAME_DIR}/sessions/session_20261104_192718.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261104_192718.brm"
             "${YS_CUE}" 4100 "${CMAKE_BINARY_DIR}/recomp_ys/trocas_layout.ppm")
@@ -373,7 +435,7 @@ function(ys_edition)
         # Adol walks without stops in the Ys II sewer, through the window path: the game redraws the floor while the image is
         # being output at the step decision, and the garbage frame (since removed) froze the image there (19 stops in those frames)
         add_test(NAME app_rhythm_sewer_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_walk_rhythm_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261103_224821.txt"
             "${YS_GAME_DIR}/sessions/session_20261103_224821.brm" 9031 10098 915 1.6
             "${CMAKE_BINARY_DIR}/app_output/ritmo_esgoto")
@@ -381,7 +443,7 @@ function(ys_edition)
         # The new frame prepared on its own thread (while the previous one's images are on screen) comes out equal to
         # the one prepared by the window (--prep-inline), frame by frame (--prep-hashes), with the menu opened and closed midway
         add_test(NAME app_prep_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_prep_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261031_000404.txt"
             "${YS_GAME_DIR}/sessions/session_20261031_000404.brm" 3845 2000
             "${CMAKE_BINARY_DIR}/app_output/preparo")
@@ -389,7 +451,7 @@ function(ys_edition)
         # The frame with a half-drawn window in conversations (window switch, 8716; window closing, 9471); in the session
         # recorded with the BIOS, replayed with the C routines. Their tear stays only inside the game's windows: they are
         # fixed (new window whole; the closing one, whole as it was), with no tear left inside them
-        add_test(NAME torn_window_ys COMMAND ys_trace --frame --game-fixes
+        add_test(NAME torn_window_ys COMMAND ${ARG_TRACE} --frame --game-fixes
             --input "${YS_GAME_DIR}/sessions/session_20261020_221359.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261020_221359.brm"
             "${YS_CUE}" 9500 "${CMAKE_BINARY_DIR}/recomp_ys/janela_rasgada.ppm")
@@ -397,7 +459,7 @@ function(ys_edition)
             PASS_REGULAR_EXPRESSION "torn inside the windows: 48, fixed 37, with a tear inside afterwards: 0:[0-9 ]* 8716 [0-9 ]*9471")
         # In the dark cave of Ys II the game redraws the floor near Adol while the image is being output, on every step: the
         # garbage frame (since removed) caused a stutter. In the back-and-forth 4575-5280, no stops
-        add_test(NAME rhythm_cave_ys COMMAND ys_trace --frame --smooth-frames 4545 735 - --walk-rhythm 4575 5280
+        add_test(NAME rhythm_cave_ys COMMAND ${ARG_TRACE} --frame --smooth-frames 4545 735 - --walk-rhythm 4575 5280
             --input "${YS_GAME_DIR}/sessions/session_20261024_190512.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_190512.brm"
             "${YS_CUE}" 5317 "${CMAKE_BINARY_DIR}/recomp_ys/ritmo_caverna.ppm")
@@ -405,7 +467,7 @@ function(ys_edition)
         # On the save screen (20618-) the game puts the whole image in a single scroll, with the map elsewhere in the background
         # map: around the shrunk window, the map from before it with the earlier scroll must match the current one (before, 83
         # frames did not match, and a snapshot with frozen characters was shown)
-        add_test(NAME save_window_ring_ys COMMAND ys_trace --frame --game-fixes --crop-log
+        add_test(NAME save_window_ring_ys COMMAND ${ARG_TRACE} --frame --game-fixes --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261103_232204.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261103_232204.brm"
             "${YS_CUE}" 20700 "${CMAKE_BINARY_DIR}/recomp_ys/janela_save_anel.ppm")
@@ -415,7 +477,7 @@ function(ys_edition)
         # and the VDC already draws lines of the next one: the line log must not lose them (before: image jumping 8
         # lines and sliding back in 9097-9119, with the "late" scroll switch fixed for nothing). With
         # smooth motion reading the game engine (replacing the old smooth_save_ys)
-        add_test(NAME motion_save_ys COMMAND ys_trace --frame --smooth-check
+        add_test(NAME motion_save_ys COMMAND ${ARG_TRACE} --frame --smooth-check
             --input "${YS_GAME_DIR}/sessions/session_20261021_214858.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261021_214858.brm"
             "${YS_CUE}" 9600 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_save.ppm")
@@ -425,7 +487,7 @@ function(ys_edition)
         # The old CD track is only muted in the game routine that plays a song with a fade on (GAME OVER: 62076;
         # 59944: fade just started); the volume coming back with the same song (22167) is not. (Merging with motion_light_ys, from
         # the same session, was 5x slower than the two separately)
-        add_test(NAME cd_pop_ys COMMAND ys_trace --frame --game-fixes --volumes 100,100,100,100,100
+        add_test(NAME cd_pop_ys COMMAND ${ARG_TRACE} --frame --game-fixes --volumes 100,100,100,100,100
             --input "${YS_GAME_DIR}/sessions/session_20261021_214858.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261021_214858.brm"
             "${YS_CUE}" 62200 "${CMAKE_BINARY_DIR}/recomp_ys/cd_pop.ppm")
@@ -433,7 +495,7 @@ function(ys_edition)
         # At the end of Ys I (session without the BIOS), the whole screen brightens to white: the crop follows the 6
         # steps of the flash, the fill HUD comes from the panel with the flash undone (without ENEMY) and turns off at white.
         # The steps read from the game (--fades: the flash loop, app/ys_fade.c), at the same frames
-        add_test(NAME crop_flash_ys COMMAND ys_trace --frame --crop-log --fades --crop-shot fill black
+        add_test(NAME crop_flash_ys COMMAND ${ARG_TRACE} --frame --crop-log --fades --crop-shot fill black
             "${CMAKE_BINARY_DIR}/recomp_ys/clarao_fill.ppm"
             --input "${YS_GAME_DIR}/sessions/session_20261023_000904.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_000904.brm"
@@ -442,7 +504,7 @@ function(ys_edition)
             "fades: frame 81331 level 7 brightening 1 .*frame 81331 flash 1 of 7\n.*fades: frame 81349 level 7 brightening 4 .*frame 81349 flash 4 of 7\n(.*\n)*--crop-shot: HUD, pan -?[0-9]+, flash 4\n")
         # In the tower (session without the BIOS), "Adol gets the Glasses" passes under the woman's face (sprites in
         # front of the background; that is the game): the window stays in front, and smooth motion redraws it the same
-        add_test(NAME item_window_ys COMMAND ys_trace --frame --game-fixes --smooth-check --crop-shot fill black
+        add_test(NAME item_window_ys COMMAND ${ARG_TRACE} --frame --game-fixes --smooth-check --crop-shot fill black
             "${CMAKE_BINARY_DIR}/recomp_ys/janela_item_fill.ppm"
             --input "${YS_GAME_DIR}/sessions/session_20261023_203049.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_203049.brm"
@@ -456,7 +518,7 @@ function(ys_edition)
         # In the same run: the portrait closes (5686) and the game darkens the screen in steps: the scene only ends with the
         # image fully black (5708, darkened 7); before it ended at step 2 (5688) and the switch to the fill band looked
         # like a zoom
-        add_test(NAME equipment_ys COMMAND ys_trace --frame --game-fixes --crop-log
+        add_test(NAME equipment_ys COMMAND ${ARG_TRACE} --frame --game-fixes --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261023_230635.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_230635.brm"
             "${YS_CUE}" 7801 "${CMAKE_BINARY_DIR}/recomp_ys/equipamento.ppm")
@@ -467,7 +529,7 @@ function(ys_edition)
             "item window in front: 354 frames \\(1st: 6047\\)\n.*6399 of 6400 frames redrawn equal")
         # The image assembled on the GPU with the window layers, equal to the CPU one (merging with
         # item_window_ys was slower: --smooth-check with 4 images per frame over the whole session)
-        add_test(NAME gpu_window_ys COMMAND ys_trace --frame --game-fixes --gpu --smooth-frames 6000 400 -
+        add_test(NAME gpu_window_ys COMMAND ${ARG_TRACE} --frame --game-fixes --gpu --smooth-frames 6000 400 -
             --input "${YS_GAME_DIR}/sessions/session_20261023_203049.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_203049.brm"
             "${YS_CUE}" 6400 "${CMAKE_BINARY_DIR}/recomp_ys/placa_janela.ppm")
@@ -477,7 +539,7 @@ function(ys_edition)
         # (Research) who writes to the background map (pce_trace --bat-writers, Vdc.write_hook hook that only observes);
         # in the Ys II session (without the BIOS), the border of the game's window system ($81:607E, docs/ys_notes.md) is drawn at
         # frames 3863 (portrait scene), 3997-3998 and 4177 (conversation window, the first one saving the background)
-        add_test(NAME game_windows_ys COMMAND pce_trace --frame
+        add_test(NAME game_windows_ys COMMAND ${ARG_PTRACE} --frame
             --bat-writers "${CMAKE_BINARY_DIR}/janelas_jogo.txt" --bat-routine 81:607E
             --input "${YS_GAME_DIR}/sessions/session_20261023_230635.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_230635.brm"
@@ -493,7 +555,7 @@ function(ys_edition)
         # ($01), start of Ys I ($28: the old way left 26 frames cropped like the load screen) and the game ($08); where the
         # image has the border's shape, the game says the same; the 4 without the shape are the load screen being erased; no
         # black frame with the HUD band lit
-        add_test(NAME windows_ys1 COMMAND pce_trace --frame --windows - --crop-log
+        add_test(NAME windows_ys1 COMMAND ${ARG_PTRACE} --frame --windows - --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261017_161018.txt" --bios "${SYSCARD2}"
             "${YS_CUE}" 9564 "${CMAKE_BINARY_DIR}/windows_ys1.ppm")
         set_tests_properties(windows_ys1 PROPERTIES PASS_REGULAR_EXPRESSION
@@ -502,7 +564,7 @@ function(ys_edition)
         # (tools/trace/hud_old.c), with the save screen ("Which to save?", save numbers in palette 5, frames 3850-4200):
         # equal in every lit frame except 1 (4249: the game moves the numbers back to palette 15 after the image); the
         # different ones are the entry into the game with the screen darkened (white stops being white: the old way missed the bars)
-        add_test(NAME panel_ys COMMAND pce_trace --frame --crop-log
+        add_test(NAME panel_ys COMMAND ${ARG_PTRACE} --frame --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261020_221359.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261020_221359.brm" --bios "${SYSCARD2}"
             "${YS_CUE}" 11195 "${CMAKE_BINARY_DIR}/panel_ys.ppm")
@@ -511,13 +573,13 @@ function(ys_edition)
         # HUD on the save screen. When listing the saves the game passes them through the player's EXP ($2ABB) for a few frames: NEXT
         # comes from the EXP written in the panel and does not flicker (Ys I: 197, by RAM 912; Ys II: 2110, by RAM 52087). With the cursor on a
         # save, NEXT, the maximum and the bar are that save's ($2C4A, $2C48); the bar color read from the palette is the image's
-        add_test(NAME hud_save_ys COMMAND ys_trace --frame --panel-log
+        add_test(NAME hud_save_ys COMMAND ${ARG_TRACE} --frame --panel-log
             --input "${YS_GAME_DIR}/sessions/session_20261020_221359.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261020_221359.brm" --bios "${SYSCARD2}"
             "${YS_CUE}" 4060 "${CMAKE_BINARY_DIR}/recomp_ys/hud_save.ppm")
         set_tests_properties(hud_save_ys PROPERTIES PASS_REGULAR_EXPRESSION
             "panel 3811: .*NEXT 197 \\(from RAM 912\\) color FFB600 image FFB600.*panel 4056:[^\n]*H\\.P 024/065 [^\n]*hud-save 1 [^\n]*NEXT 112 ")
-        add_test(NAME hud_save_ys2 COMMAND ys_trace --frame --panel-log
+        add_test(NAME hud_save_ys2 COMMAND ${ARG_TRACE} --frame --panel-log
             --input "${YS_GAME_DIR}/sessions/session_20261103_213911.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261103_213911.brm"
             "${YS_CUE}" 25905 "${CMAKE_BINARY_DIR}/recomp_ys/hud_save2.ppm")
@@ -528,13 +590,13 @@ function(ys_edition)
         # lines late; session of 10/25: the ring's return in the middle of the map is late (border lines in the middle of the map,
         # frame 4195; the earlier fix, by the shape of the lines, missed it). Apart from the late switches, the console always shows
         # what the game wanted (only not checked with the screen blanked)
-        add_test(NAME scroll_ys COMMAND ys_trace --frame --scroll-log -
+        add_test(NAME scroll_ys COMMAND ${ARG_TRACE} --frame --scroll-log -
             --input "${YS_GAME_DIR}/sessions/session_20261020_205639.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261020_205639.brm"
             "${YS_CUE}" 6584 "${CMAKE_BINARY_DIR}/recomp_ys/rolagem.ppm")
         set_tests_properties(scroll_ys PROPERTIES PASS_REGULAR_EXPRESSION
             "scroll: 3567 frames with the game's changes, 176 with a late change. 212 fixed \\(1st: 4686. 212 on the map, 0 at the bottom\\). not matching the game: 80 with the screen blanked, 0 with it lit")
-        add_test(NAME scroll_back_ys COMMAND ys_trace --frame --scroll-log -
+        add_test(NAME scroll_back_ys COMMAND ${ARG_TRACE} --frame --scroll-log -
             --input "${YS_GAME_DIR}/sessions/session_20261025_154039.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261025_154039.brm"
             "${YS_CUE}" 4200 "${CMAKE_BINARY_DIR}/recomp_ys/rolagem_volta.ppm")
@@ -551,7 +613,7 @@ function(ys_edition)
         # windows through the hooks equal to $3E and the game's stack in every frame, and their sprites inside.
         # The bordered screen by the game's program (load menu $01, Ys II game $30), equal to the shape in the image
         # (the 6 without the shape: the load screen being erased and the border being drawn on entry)
-        add_test(NAME windows_crop_ys COMMAND pce_trace --frame --crop-log --windows -
+        add_test(NAME windows_crop_ys COMMAND ${ARG_PTRACE} --frame --crop-log --windows -
             --input "${YS_GAME_DIR}/sessions/session_20261031_000404.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261031_000404.brm"
             "${YS_CUE}" 8500 "${CMAKE_BINARY_DIR}/janelas_recorte.ppm")
@@ -562,7 +624,7 @@ function(ys_edition)
         # reassembled every frame): outside the engine only the scroll moves and the sprites stay still, no piece out of place
         # (the old way: 1 with more than 1000 odd pixels). In the 9 frames where the game changes VRAM while the image is being output, the
         # redraw does not reproduce them and they go as they came (582 of 591: below the 99% of the whole-session rule)
-        add_test(NAME motion_intro2_ys COMMAND ys_trace --frame --smooth-frames 91540 560 -
+        add_test(NAME motion_intro2_ys COMMAND ${ARG_TRACE} --frame --smooth-frames 91540 560 -
             --input "${YS_GAME_DIR}/sessions/session_20261023_000904.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261023_000904.brm"
             "${YS_CUE}" 92100 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_abertura2.ppm")
@@ -572,7 +634,7 @@ function(ys_edition)
         # in every gameplay frame, each sprite is at its character's position + the drawing's piece, the table
         # drawn is that of the list the VDC copied and only the 4 corners of the border have no owner. Counts the late
         # frames (the logic overran the frame: the screen repeats the previous list). Ys II (cave, without the BIOS) and Ys I
-        add_test(NAME actors_ys COMMAND ys_trace --frame --actors -
+        add_test(NAME actors_ys COMMAND ${ARG_TRACE} --frame --actors -
             --input "${YS_GAME_DIR}/sessions/session_20261024_084643.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_084643.brm"
             "${YS_CUE}" 12904 "${CMAKE_BINARY_DIR}/recomp_ys/atores.ppm")
@@ -580,7 +642,7 @@ function(ys_edition)
             "9495 with the engine list \\(0 with the table different from the copied list\\). 28784 character sprites, 72068 without owner. 0 out of the character position.*\n.*\n.*\nactors: 173 late frames")
         # (In the same run): the game's fade read through the hooks (--fades, app/ys_fade.c), with the real BIOS copying the
         # colors: the 7 steps of 4 frames from the first (the old way, by the image, missed the first ones)
-        add_test(NAME actors_ys1 COMMAND ys_trace --frame --actors - --fades --bios "${SYSCARD2}"
+        add_test(NAME actors_ys1 COMMAND ${ARG_TRACE} --frame --actors - --fades --bios "${SYSCARD2}"
             --input "${YS_GAME_DIR}/sessions/session_20261017_183502.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261017_183502.brm"
             "${YS_CUE}" 5959 "${CMAKE_BINARY_DIR}/recomp_ys/atores1.ppm")
@@ -590,7 +652,7 @@ function(ys_edition)
         # (In the same run): the image assembled on the GPU, read back: at f = 1 equal to the frame; with 4
         # pixels per pixel, equal to the CPU one (the 42 different: the game rewriting the floor while the image is output and the
         # strip at the map edge with sprites)
-        add_test(NAME motion_cave_fast_ys COMMAND ys_trace --frame --gpu --smooth-frames 5600 800 -
+        add_test(NAME motion_cave_fast_ys COMMAND ${ARG_TRACE} --frame --gpu --smooth-frames 5600 800 -
             --input "${YS_GAME_DIR}/sessions/session_20261024_084643.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_084643.brm"
             "${YS_CUE}" 6400 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_caverna_fast.ppm")
@@ -601,15 +663,15 @@ function(ys_edition)
         # 3282 or more)
         # Map stopped at the edge with Adol walking on screen, FAST in the field and the Ys I mine with the screen
         # scrolling (the light stuck to Adol moves with B's map): 0 stutters, 0 light out of place
-        add_test(NAME motion_cave_ys COMMAND ys_trace --frame --smooth-frames 61470 60 -
+        add_test(NAME motion_cave_ys COMMAND ${ARG_TRACE} --frame --smooth-frames 61470 60 -
             --input "${YS_GAME_DIR}/sessions/session_20261024_004620.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_004620.brm"
             "${YS_CUE}" 61530 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_caverna.ppm")
-        add_test(NAME motion_fast_ys COMMAND ys_trace --frame --smooth-frames 11560 260 -
+        add_test(NAME motion_fast_ys COMMAND ${ARG_TRACE} --frame --smooth-frames 11560 260 -
             --input "${YS_GAME_DIR}/sessions/session_20261024_000647.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_000647.brm"
             "${YS_CUE}" 11820 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_fast.ppm")
-        add_test(NAME motion_light_ys COMMAND ys_trace --frame --smooth-frames 43050 3 -
+        add_test(NAME motion_light_ys COMMAND ${ARG_TRACE} --frame --smooth-frames 43050 3 -
             --input "${YS_GAME_DIR}/sessions/session_20261021_214858.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261021_214858.brm"
             "${YS_CUE}" 43053 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_luz.ppm")
@@ -618,11 +680,11 @@ function(ys_edition)
             FAIL_REGULAR_EXPRESSION "FAILED")
         # A whole Ys I session (field, with the engine list in almost every gameplay frame) and the temple
         # (map scrolled to the end; the top border sits in the map at lines 256+): border and panel always those of the frame
-        add_test(NAME motion_ys COMMAND ys_trace --frame --smooth-check
+        add_test(NAME motion_ys COMMAND ${ARG_TRACE} --frame --smooth-check
             --input "${YS_GAME_DIR}/sessions/session_20261017_183502.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261017_183502.brm"
             "${YS_CUE}" 5900 "${CMAKE_BINARY_DIR}/recomp_ys/movimento.ppm")
-        add_test(NAME motion_temple_ys COMMAND ys_trace --frame --smooth-check
+        add_test(NAME motion_temple_ys COMMAND ${ARG_TRACE} --frame --smooth-check
             --input "${YS_GAME_DIR}/sessions/session_20261020_071633.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261020_071633.brm"
             "${YS_CUE}" 6217 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_templo.ppm")
@@ -634,7 +696,7 @@ function(ys_edition)
         # Adol under the bushes and roofs of the Ys II village; in the images between frames the masks
         # by the game's rule (app/ys_masks.h) at the step he is on; he never sticks out of them more than out of the game's (the GPU
         # equal to the CPU with them). The rejections are masks above the top edge of the screen
-        add_test(NAME gpu_roof_ys COMMAND ys_trace --frame --gpu --smooth-frames 4150 80 -
+        add_test(NAME gpu_roof_ys COMMAND ${ARG_TRACE} --frame --gpu --smooth-frames 4150 80 -
             --input "${YS_GAME_DIR}/sessions/session_20261025_003515.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261025_003515.brm"
             "${YS_CUE}" 4230 "${CMAKE_BINARY_DIR}/recomp_ys/placa_telhado.ppm")
@@ -644,10 +706,10 @@ function(ys_edition)
         # Equipment on Adol (sword, shield and armor) in the frame and in the smooth-motion drawings, on the GPU and the
         # CPU: Adol recognized and replaced in every map frame; Ys I with Short Sword, Small Shield and Chain
         # Mail (session with the BIOS) and Ys II in the cave (Long Sword, Wood Shield, Chain Mail)
-        add_test(NAME equip_ys1 COMMAND ys_trace --frame --gpu --equip --smooth-frames 43900 200 -
+        add_test(NAME equip_ys1 COMMAND ${ARG_TRACE} --frame --gpu --equip --smooth-frames 43900 200 -
             --input "${YS_GAME_DIR}/sessions/session_20261017_153505.txt" --bios "${SYSCARD2}"
             "${YS_CUE}" 44100 "${CMAKE_BINARY_DIR}/recomp_ys/equip_ys1.ppm")
-        add_test(NAME equip_ys2 COMMAND ys_trace --frame --gpu --equip --smooth-frames 4900 200 -
+        add_test(NAME equip_ys2 COMMAND ${ARG_TRACE} --frame --gpu --equip --smooth-frames 4900 200 -
             --input "${YS_GAME_DIR}/sessions/session_20261024_160656.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_160656.brm" --bios "${SYSCARD2}"
             "${YS_CUE}" 5100 "${CMAKE_BINARY_DIR}/recomp_ys/equip_ys2.ppm")
@@ -662,7 +724,7 @@ function(ys_edition)
         set(EQ_PARTIDAS "${YS_GAME_DIR}/sessions")
         macro(equip_case NOME PARTIDA DE QUADROS ESPERADO)
             math(EXPR _ate "${DE} + ${QUADROS}")
-            add_test(NAME ${NOME} COMMAND ys_trace --frame --fades --equip --smooth-frames ${DE} ${QUADROS} -
+            add_test(NAME ${NOME} COMMAND ${ARG_TRACE} --frame --fades --equip --smooth-frames ${DE} ${QUADROS} -
                 --input "${EQ_PARTIDAS}/session_${PARTIDA}.txt" --bram "${EQ_PARTIDAS}/session_${PARTIDA}.brm"
                 "${YS_CUE}" ${_ate} "${CMAKE_BINARY_DIR}/recomp_ys/${NOME}.ppm")
             set_tests_properties(${NOME} PROPERTIES PASS_REGULAR_EXPRESSION "${ESPERADO}" FAIL_REGULAR_EXPRESSION "FAILED")
@@ -685,7 +747,7 @@ function(ys_edition)
         # drawn with the conversation window. The reward through the hooks of the hit routine (app/ys_reward.h), on the frame
         # of the kill (1 earlier than the old way, which saw EXP rise in the next list), at the same place; no event reward there.
         # (No ";" in the expressions: CMake splits them into several and one match is enough; at one point 23 tests passed that way.)
-        add_test(NAME battle_ys2 COMMAND ys_trace --frame --battle --smooth-frames 3000 0 -
+        add_test(NAME battle_ys2 COMMAND ${ARG_TRACE} --frame --battle --smooth-frames 3000 0 -
             --input "${YS_GAME_DIR}/sessions/session_20261024_084643.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261024_084643.brm"
             "${YS_CUE}" 8300 "${CMAKE_BINARY_DIR}/recomp_ys/battle_ys2.ppm")
@@ -696,7 +758,7 @@ function(ys_edition)
         # gives the same numbers in 60 s instead of ~400 s)
         # Walking right on FAST, the strip at the left edge of the map comes from A's map (at f = 0 = A), on the GPU
         # and the CPU
-        add_test(NAME motion_edge_ys COMMAND ys_trace --frame --gpu --smooth-frames 4104 300 -
+        add_test(NAME motion_edge_ys COMMAND ${ARG_TRACE} --frame --gpu --smooth-frames 4104 300 -
             --input "${YS_GAME_DIR}/sessions/session_20261025_080341.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261025_080341.brm"
             "${YS_CUE}" 4404 "${CMAKE_BINARY_DIR}/recomp_ys/movimento_beira.ppm")
@@ -706,7 +768,7 @@ function(ys_edition)
         # Walking right behind the roof, between A and B (and at f = 1 with constant speed) Adol's back
         # edge (the shadow) stuck out of the game's masks; the rule's masks at the step he is on hide it, in every
         # image, on the GPU and the CPU (the same 9444 pixels as the original fix)
-        add_test(NAME gpu_behind_roof_ys COMMAND ys_trace --frame --gpu --smooth-frames 3580 100 -
+        add_test(NAME gpu_behind_roof_ys COMMAND ${ARG_TRACE} --frame --gpu --smooth-frames 3580 100 -
             --input "${YS_GAME_DIR}/sessions/session_20261025_160756.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261025_160756.brm"
             "${YS_CUE}" 3680 "${CMAKE_BINARY_DIR}/recomp_ys/atras_telhado.ppm")
@@ -717,7 +779,7 @@ function(ys_edition)
         # reproduce the masks, built by the game with the previously lit floor) come in with the pixels the game drew; at
         # frame 4096 the mask of the step already decided in B covers the enemy's head (without it, the head showed in the dark):
         # the images match those with the game's masks
-        add_test(NAME masks_mine_ys COMMAND ys_trace --frame --gpu --smooth-frames 4085 20 -
+        add_test(NAME masks_mine_ys COMMAND ${ARG_TRACE} --frame --gpu --smooth-frames 4085 20 -
             --input "${YS_GAME_DIR}/sessions/session_20261102_212804.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261102_212804.brm"
             "${YS_CUE}" 4105 "${CMAKE_BINARY_DIR}/recomp_ys/mascaras_mina.ppm")
@@ -727,7 +789,7 @@ function(ys_edition)
         # Conversation in the Ys I village in fill (same session): around the shrunk window, the masks the game
         # built with the window's filled tiles are redone by the rule with the map from before it (the villager behind the
         # roof, frame 8640, stays hidden as without the window)
-        add_test(NAME masks_window_ys COMMAND ys_trace --frame --game-fixes --crop-log --crop-shot fill shadow
+        add_test(NAME masks_window_ys COMMAND ${ARG_TRACE} --frame --game-fixes --crop-log --crop-shot fill shadow
             "${CMAKE_BINARY_DIR}/recomp_ys/mascaras_janela_fill.ppm"
             --input "${YS_GAME_DIR}/sessions/session_20261102_212804.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261102_212804.brm"
@@ -738,14 +800,14 @@ function(ys_edition)
         # shrunk window, the image equals the one from before it. The game character that punches through the light mask in the window's tiles
         # (state $50) goes away with it; with it, 888 pixels of the circle became a square corner
         add_test(NAME light_window_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/check_light_window.py"
-            $<TARGET_FILE:ys_trace> "${YS_GAME_DIR}/sessions/session_20261103_194815" "${YS_CUE}"
+            $<TARGET_FILE:${ARG_TRACE}> "${YS_GAME_DIR}/sessions/session_20261103_194815" "${YS_CUE}"
             "${CMAKE_BINARY_DIR}/recomp_ys/luz_janela" 10397:10420)
         # Ys I mine in fill with the menu opening (user session of 2026-11-03): on the late frame that could not
         # switch lists, the masks touching the window are redone with the list the console showed (without them, the
         # enemies flickered in the dark); in real time, with the real frame preparation
         # Zoom when leaving the save screen in fill (user session of 2026-11-03, two saves): the menu window stays in
         # its place in the 2 frames where the logic camera returns before the scroll, and the crop does not become a scene
-        add_test(NAME zoom_save_ys COMMAND ys_trace --frame --crop-log
+        add_test(NAME zoom_save_ys COMMAND ${ARG_TRACE} --frame --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261103_213911.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261103_213911.brm"
             "${YS_CUE}" 26560 "${CMAKE_BINARY_DIR}/recomp_ys/zoom_save.ppm")
@@ -754,7 +816,7 @@ function(ys_edition)
             FAIL_REGULAR_EXPRESSION "columns 9-287")
         # Zoom at GAME OVER when pressing RUN in fill (user session of 2026-11-03): the text stays lit with the map's level
         # at black; the scene only ends with a truly black image, at the end of the text's fade
-        add_test(NAME zoom_gameover_ys COMMAND ys_trace --frame --crop-log
+        add_test(NAME zoom_gameover_ys COMMAND ${ARG_TRACE} --frame --crop-log
             --input "${YS_GAME_DIR}/sessions/session_20261103_224821.txt"
             --bram "${YS_GAME_DIR}/sessions/session_20261103_224821.brm"
             "${YS_CUE}" 7530 "${CMAKE_BINARY_DIR}/recomp_ys/zoom_gameover.ppm")
@@ -762,7 +824,7 @@ function(ys_edition)
             PASS_REGULAR_EXPRESSION "frame 7520 scene ends"
             FAIL_REGULAR_EXPRESSION "frame 4448 scene ends;frame 7489 scene ends")
         add_test(NAME app_ring_list_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_ring_shown_list_test.py"
-            $<TARGET_FILE:YsRecomp> "${YS_CUE}"
+            $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}"
             "${YS_GAME_DIR}/sessions/session_20261103_203809.txt"
             "${YS_GAME_DIR}/sessions/session_20261103_203809.brm" "${CMAKE_BINARY_DIR}/app_output/anel_lista"
             4835 4762,4827)

@@ -80,6 +80,7 @@
 #endif
 #ifdef PCE_APP_YS
 #include "app/config.h"
+#include "app/ys_features.h"
 #include "app/disc_id.h"
 #include "app/fade.h"
 #include "app/ys_fade.h"
@@ -252,6 +253,28 @@ static int app_find_game(const char *config_path, char *cue, size_t cue_size, ch
     snprintf(save, save_size, "%.*ssaves/%.*s.brm", dir_len, config_path,
              (int)(dot ? dot - base : (long)strlen(base)), base);
     return 0;
+}
+
+/* The options of the features the linked profile cannot run (app/ys_features.h) are kept off, whatever the settings
+ * or the menu say; with every part of the profile there (the USA edition) nothing changes */
+static void app_features_clamp(VideoSettings *v, int *skip_intro)
+{
+    if (!ys_feature_available(YS_FEATURE_SMOOTH_MOTION))
+        v->smooth_motion = 0;
+    if (!ys_feature_available(YS_FEATURE_CROP))
+        v->crop = CROP_OFF;
+    if (!ys_feature_available(YS_FEATURE_SMOOTH_FADES))
+        v->smooth_fades = 0;
+    if (!ys_feature_available(YS_FEATURE_EQUIPMENT))
+        v->equipment = 0;
+    if (!ys_feature_available(YS_FEATURE_INSTANT_DIALOG))
+        v->instant_dialog = 0;
+    if (!ys_feature_available(YS_FEATURE_REWARD_POPUPS))
+        v->reward_popups = 0;
+    if (!ys_feature_available(YS_FEATURE_ENEMY_BARS))
+        v->enemy_bars = 0;
+    if (skip_intro && !ys_feature_available(YS_FEATURE_INTRO_SKIP))
+        *skip_intro = 0;
 }
 
 /* Options stored in the settings (volumes, intro_to_menu with default 0, keys and buttons, display); adds
@@ -2067,7 +2090,7 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
     int capturing = 0;
     if (launcher_sfx_load(sfx_path, &snd) == 0)
         printf("Launcher: efeitos do Ys lidos de %s.\n", sfx_path);
-    else
+    else if (ys_feature_available(YS_FEATURE_LAUNCHER_SFX))
         capturing = launcher_capture_start(&cap, cue, launcher_sfx_numbers, 3) == 0;
 
     uint32_t *img = malloc((size_t)LAUNCHER_IMG_W * LAUNCHER_IMG_H * sizeof(uint32_t)), *txt[2] = { NULL, NULL };
@@ -2201,11 +2224,13 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
         if (res & MENU_CHANGED_SETTING) {
             *o->skip_intro = menu->skip_intro;
             *o->pause_bg = menu->pause_bg;
+            app_features_clamp(&s->video, o->skip_intro);
         }
         if (res & MENU_CHANGED_VIDEO) {
             int resize = menu->video.window_scale != s->video.window_scale;
             int same = video_same_display(&menu->video, &s->video);
             s->video = menu->video;
+            app_features_clamp(&s->video, NULL);
             if (!same)
                 screen_apply(s, resize);
         }
@@ -2458,6 +2483,12 @@ static void frame_timing_report(const FrameTiming *t, float hz, int expected_ref
 
 int main(int argc, char **argv)
 {
+    /* --version: the program and the edition of the profile it was linked with (nothing else is started) */
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--version") == 0) {
+            printf("%s edition %s\n", g_ys_profile.identity->app_id, g_ys_profile.identity->edition_id);
+            return 0;
+        }
     const char *rom_path = NULL;
     long max_frames = -1;
     int turbo = 0; /* --turbo */
@@ -2602,6 +2633,14 @@ int main(int argc, char **argv)
     host_paths_init(g_ys_profile.identity->app_id);
 
 #ifdef PCE_APP_YS
+    /* An edition that needs the real System Card (YsBiosPolicy.required): only with --bios for now; choosing the file
+     * in the player comes with review_jp/04_phase3b_plan.md, 3B-5 */
+    if (g_ys_profile.bios->required && !bios_path) {
+        printf("%s needs the System Card (BIOS) file. For now, run: %s --bios <System Card file> <.cue file>\n",
+               g_ys_profile.identity->disc_name, g_ys_profile.identity->app_id);
+        return 1;
+    }
+    app_features_clamp(&g_screen.video, &skip_intro); /* the defaults and --intro-to-menu */
     if (!rom_path && !bios_path) {
         /* Player version: game folder from the settings (or chosen now) */
         if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -2642,6 +2681,7 @@ int main(int argc, char **argv)
         if (config_path) {
             int record_sessions = 0;
             app_load_settings(config_path, &vol, &skip_intro, &pause_bg, &input_map, &g_screen.video, &record_sessions);
+            app_features_clamp(&g_screen.video, &skip_intro);
             int dir_len = 0;
             for (int i = 0; config_path[i]; i++)
                 if (config_path[i] == '/' || config_path[i] == '\\')
@@ -2688,6 +2728,8 @@ int main(int argc, char **argv)
             g_pce.recomp_lookup = recomp_lookup;
             printf("Running the recompiled code.\n");
         }
+#elif defined(PCE_APP_YS)
+        printf("Interpreter only (no recompiled code in this build).\n");
 #endif
         (void)interpret_only;
         if (lockstep_on) {
@@ -3116,6 +3158,7 @@ int main(int argc, char **argv)
         if (menu_result & MENU_CHANGED_SETTING) {
             skip_intro = menu.skip_intro; /* takes effect the next time the game starts */
             pause_bg = menu.pause_bg;
+            app_features_clamp(&g_screen.video, &skip_intro);
         }
         if (menu_result & (MENU_CLOSED | MENU_QUIT)) {
             if (config_path && (memcmp(&vol, &menu_start_vol, sizeof(vol)) != 0 || skip_intro != menu_start_skip ||
@@ -3166,6 +3209,7 @@ int main(int argc, char **argv)
             int resize = menu.video.window_scale != g_screen.video.window_scale;
             int same = video_same_display(&menu.video, &g_screen.video);
             g_screen.video = menu.video; /* takes effect now (image options: on the next drawing) */
+            app_features_clamp(&g_screen.video, NULL);
             if (!same)
                 screen_apply(&g_screen, resize);
         }

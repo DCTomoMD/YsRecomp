@@ -57,6 +57,8 @@ void ys_reward_init(YsReward *r)
 
 void ys_reward_hook(YsReward *r, Pce *pce)
 {
+    if (!g_ys_profile.reward || !g_ys_profile.common) /* NULL in the profile: no reward hooks */
+        return;
     int h = which_hook(pce);
     if (h < 0)
         return;

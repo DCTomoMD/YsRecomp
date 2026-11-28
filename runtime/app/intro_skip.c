@@ -4,6 +4,7 @@
 
 void intro_init(IntroSkip *s, int enabled, int to_menu)
 {
+    enabled = enabled && g_ys_profile.intro_skip; /* NULL in the profile: never skips */
     s->enabled = enabled;
     s->active = enabled;
     s->to_menu = enabled && to_menu;

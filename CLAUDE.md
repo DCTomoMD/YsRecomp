@@ -268,8 +268,12 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）を持ち、ほかはすべて NULL。今は試験 `profile_ysjp`（`profile_check_jp`、
-  quick・jp）だけがリンクする。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ（`check_layers.py` の規則 8）。
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
+  （`check_layers.py` の規則 8）。
+- 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
+  が使えない機能の設定を 0 にする。各モジュールの入口も自分の部分が NULL なら何もしないで返す（二重の守り）。新しく profile
+  を読むコードを足すときは、表と入口の守りの両方を足す（`app_boot_ysjp` が、守りが抜けると落ちることを確かめる）。
 - サブ構造体：`identity`・`disc`・`music`・`screen`・`scroll`・`reward`・`windows`・`intro`・`dialog`・`fade`・`common`
   （2 つ以上のモジュールが読む RAM）・`engine`・`panel`・`equip`・`menu_font`・`launcher_sfx`・`intro_skip`・`trace`
   （`tools/trace/` だけが読む値）。RAM は CPU から見た番地（`0x2C41` の形）。2 バイト目以降は「先頭 + n」で読む。
@@ -327,17 +331,26 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   必須で、CMake が付ける。ないと音の比較が失敗する）。
 - macOS の設定は `cmake/platform_macos.cmake`：arm64 だけ、`-ffp-contract=off`（Windows と同じ浮動小数点の結果）、生成 C の
   同時のコンパイルを 4 本まで（job pool）、SDL3 の非推奨 API の警告は SDL3 だけで抑える、`.app` の組み立て（`Info.plist` は
-  `runtime/host/mac/Info.plist.in`、`.icns` は `make_icon.py --iconset` と `iconutil`、`codesign --sign -`）。
+  `runtime/host/mac/Info.plist.in`、`.icns` は `make_icon.py --iconset` と `iconutil`、`codesign --sign -`。bundle ID は
+  `YS_MACOS_BUNDLE_PREFIX`（既定 `local.ysrecomp`）＋ターゲット名）。Windows の `.rc` は `runtime/host/win/app.rc.in` から
+  構成のときに `build/rc/<ターゲット>.rc` を作る（3B-3、`platform_app_executable(target DESCRIPTION …)`）。
 - host 層の macOS の実装は `runtime/host/mac/paths_mac.c`（書き込み先）だけ。vblank の時刻・GPU 時間・優先度は null のまま
   （R11、R12、M1-3。M3 の範囲外）。
 - OS の差は `cmake/platform_{windows,macos}.cmake` と `runtime/host/{win,mac,null,common}` に置く。
   層の規則は試験 `host_layers`（`tools/check_layers.py`、quick）が確かめる。
 - 版の差は `cmake/ys_edition.cmake` の `ys_edition()` と `tools/editions.py` に置く。版の試験にはラベル（`usa`）が付く。
   `build.ps1 -Edition usa|jp|all` / `scripts/build.sh --edition ...`（既定 `all`）は、ほかの版の試験を `-LE` で除く
-  （`-L` を 2 つ並べると AND になり、版のない共通の試験が外れるため）。`jp`（3B-1）は、ディスクの地図
-  （`games/ys_jp/disc.toml`）がまだないので、生成 C も実行ファイルもなく、試験は起動の煙試験 `jp_boot_ysjp`（`console`。
-  `tools/trace/run_boot_test.py`：System Card 3.0 で日本版が起動して新しいゲームまで進む）だけ。`--package --edition jp` は
-  「まだない」で終わる（`all` は北米版だけを作る）。`ys_edition()` の中のターゲット名・試験名はまだ北米版のもの。
+  （`-L` を 2 つ並べると AND になり、版のない共通の試験が外れるため）。`ys_edition()` の引数（3B-3）：`PROFILE`・`EXE`・
+  `DESCRIPTION`（Windows の FileDescription）・`TRACE`・`PTRACE`・`EQUIP generated|none`。`jp` は、ディスクの地図
+  （`games/ys_jp/disc.toml`）がまだないので生成 C がなく、`YsIandII_JP` をインタプリタだけで作る（ROM がなくても毎回。
+  `PCE_APP_YS` で `PCE_RECOMP` なし、`equip_none.c`）。開発で動かすのは `--bios <syscard3.pce> <cue>` だけで、`--bios` が
+  ないと「System Card が要る」の文で終了コード 1（BIOS を選ぶ流れは 3B-5）。試験は `jp_boot_ysjp`（`console`。
+  `tools/trace/run_boot_test.py`：Ys のオプションなしの `pce_trace` で、System Card 3.0 で日本版が起動して新しいゲームまで
+  進む）、`app_version_ysjp`・`app_bios_required_ysjp`（quick、ROM 不要）、`app_boot_ysjp`（`console`。
+  `tools/app/run_app_boot_test.py`：`YsIandII_JP` が本物のディスクで 6000 フレームを落ちずに走る）、`profile_ysjp`。
+  `--version` はどの実行ファイルでも `<app_id> edition <edition_id>`。`--package --edition jp` は「まだない」で終わる
+  （`all` は北米版だけを作る）。ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、
+  `equip_frames`）はまだ北米版のもの（版ごとの名前は 3C）。
 
 ### CI（GitHub Actions、Windows x64）
 - `.github/workflows/windows-ci.yml`：試験対象のコミットと基準（`06b62c6`）を同じ runner でビルドし、ROM 不要の試験を

@@ -64,6 +64,8 @@ void fade_palette(FadePalette *p, RedrawFrame *f, const YsFadeFrame *yf, int on)
         return; /* f->rgb keeps the console's colors (redraw_capture) */
     memcpy(f->rgb, rgb, sizeof(rgb));
     /* The equipment's direct colors: each level of Adol's sprite palette as it is on screen */
+    if (!g_ys_profile.equip) /* NULL in the profile: no equipment colors */
+        return;
     uint8_t seen[3][8] = { { 0 } };
     int adol = g_ys_profile.equip->adol_pal;
     for (int i = 256 + adol * 16 + 1; i < 256 + (adol + 1) * 16; i++)
