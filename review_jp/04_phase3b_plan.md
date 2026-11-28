@@ -804,7 +804,7 @@ push 後の CI（ROM なし）では、試験が 38 → 40 本、実際に動い
 | ID | 内容 | 段 |
 |---|---|---|
 | B4-1 | `disc check` は表の上では「使える」（`disc` がある）が、`disc_id.c` は `title` NULL を扱えない（B2-2）。B2-2 を直すときに、`--features` の出力と実際の動きが合うことを確かめる | 3B-5／3B-6 |
-| B4-2 | `YsIandII_JP` の本物の窓での灰色のメニューは、人の目で未確認（13.5）。macOS ではユーザーが `--bios` で動かして見る。Windows は 13.6 の W7 | 後日の確認 |
+| B4-2 | macOS では解決（2026-11-28、ユーザーが `--bios` で `YsIandII_JP.app` を動かし、Image のページで Crop border・HUD background・Visual equipment が灰色の `OFF`、ほかの項目は今までどおりなのを目で確認。スクリーンショットはリポジトリに入れない）。Windows は 13.6 の W7 | Windows は後日の確認 |
 | B4-3 | Windows での 3B-4 の確認（13.6） | 後日の実機 [W]（CI でも W1・W4 の一部は分かる） |
 | B3-3、B2-2 | 12.7 のとおり | 3B-5／3B-6 |
 | B1-2、B1-3、B3-4、B3-5 | 12.7 のとおり | 3C |
