@@ -78,6 +78,7 @@ include_directories(runtime)
 add_library(pce_app STATIC
     runtime/app/config.c
     runtime/app/disc_id.c
+    runtime/app/bios_file.c
     runtime/app/volume.c
     runtime/app/menu.c
     runtime/app/menu_font.c
@@ -224,11 +225,11 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
 # touch the console or the recompiler. Tests of the same session run together in a single run.
 set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
-    app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp
+    app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp app_bios_flow_ysjp
     app_menu_disabled app_features_ys app_features_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
-    panel_ys jp_boot_ysjp app_boot_ysjp)
+    panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

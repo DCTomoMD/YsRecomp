@@ -73,7 +73,13 @@ endfunction()
 # The player of an edition without generated C: runtime/main.c with PCE_APP_YS and without PCE_RECOMP (every
 # instruction on the interpreter, like pce_runtime), the edition's profile and its equipment. Its tests:
 #   app_version<suffix>  (no disc) --version gives "<EXE> edition <ID>": the executable links its edition's profile;
-#   app_bios_required<suffix>  (no disc) without --bios it stops with the profile's message (bios->required);
+#   app_bios_required<suffix>  (no disc) a .cue on the command line without --bios stops with the development
+#                        message (bios->required; the .cue is not read);
+#   app_bios_flow<suffix> (no disc) the player version's System Card step with made-up files: no bios_file, a missing
+#                        or empty file, another CRC32 (warning, then the made-up .cue is refused by the disc check)
+#                        (tools/app/run_bios_flow_test.py, Phase 3B-5);
+#   app_bios_player<suffix> (disc and BIOS, 77 without them) the player version with the real System Card and disc in
+#                        the settings: CRC32 as expected, the disc found, N frames on the interpreter;
 #   app_features<suffix> (no disc) --features lists FEATURES_OFF (ys_edition_features_test);
 #   app_boot<suffix>     (disc and BIOS, 77 without them) the disc with its real BIOS for BOOT_FRAMES frames with
 #                        BOOT_INPUT (turbo, no window, no sound): the program runs to the end on the interpreter, with
@@ -94,12 +100,21 @@ macro(ys_edition_player_interpreter)
         --version)
     set_tests_properties(app_version${ARG_SUFFIX} PROPERTIES
         PASS_REGULAR_EXPRESSION "^${ARG_EXE} edition ${ARG_ID}\r?\n$")
-    # Without --bios, an edition whose profile requires the real System Card stops with its message (choosing the
-    # file in the player: Phase 3B-5); no disc needed (it stops before reading one)
+    # Development (a .cue on the command line) without --bios: an edition whose profile requires the real System Card
+    # stops with its message; no disc needed (it stops before reading the .cue). The player version (no arguments)
+    # takes the file from the settings or asks for it: app_bios_flow (Phase 3B-5)
     add_test(NAME app_bios_required${ARG_SUFFIX} COMMAND ${CMAKE_COMMAND} -E env "${user_env}"
-        $<TARGET_FILE:${ARG_EXE}>)
+        $<TARGET_FILE:${ARG_EXE}> "${CMAKE_BINARY_DIR}/app_output/no_disc_${ARG_ID}.cue")
     set_tests_properties(app_bios_required${ARG_SUFFIX} PROPERTIES
-        PASS_REGULAR_EXPRESSION "needs the System Card \\(BIOS\\) file\\. For now, run: ${ARG_EXE} --bios")
+        PASS_REGULAR_EXPRESSION "needs the System Card \\(BIOS\\) file\\. Run: ${ARG_EXE} --bios")
+    if(PYTHON_EXE)
+        add_test(NAME app_bios_flow${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_bios_flow_test.py"
+            $<TARGET_FILE:${ARG_EXE}> "${CMAKE_BINARY_DIR}/app_output/bios_flow_${ARG_ID}")
+        add_test(NAME app_bios_player${ARG_SUFFIX} COMMAND ${PYTHON_EXE}
+            "${CMAKE_SOURCE_DIR}/tools/app/run_bios_flow_test.py" $<TARGET_FILE:${ARG_EXE}>
+            "${CMAKE_BINARY_DIR}/app_output/bios_player_${ARG_ID}" --disc "${YS_CUE}" --bios "${SYSCARD2}" --frames 600)
+        set_tests_properties(app_bios_player${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
     ys_edition_features_test(NAME app_features${ARG_SUFFIX} EXE ${ARG_EXE} ID ${ARG_ID} USER_ENV "${user_env}"
         OFF ${ARG_FEATURES_OFF})
     if(PYTHON_EXE AND ARG_BOOT_INPUT)

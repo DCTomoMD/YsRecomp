@@ -347,11 +347,16 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   （`-L` を 2 つ並べると AND になり、版のない共通の試験が外れるため）。`ys_edition()` の引数（3B-3）：`PROFILE`・`EXE`・
   `DESCRIPTION`（Windows の FileDescription）・`TRACE`・`PTRACE`・`EQUIP generated|none`。`jp` は、ディスクの地図
   （`games/ys_jp/disc.toml`）がまだないので生成 C がなく、`YsIandII_JP` をインタプリタだけで作る（ROM がなくても毎回。
-  `PCE_APP_YS` で `PCE_RECOMP` なし、`equip_none.c`）。開発で動かすのは `--bios <syscard3.pce> <cue>` だけで、`--bios` が
-  ないと「System Card が要る」の文で終了コード 1（BIOS を選ぶ流れは 3B-5）。試験は `jp_boot_ysjp`（`console`。
+  `PCE_APP_YS` で `PCE_RECOMP` なし、`equip_none.c`）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで
+  動かすと、ini（`~/Library/Application Support/YsIandII_JP/YsIandII_JP.ini`）の `bios_file` → なければファイル選択 →
+  ゲームのフォルダの順に確かめる（BIOS が先）。CRC32 が profile と違えば警告して続ける（ログは毎回、窓はそのとき選んだ
+  ときだけ）。開発（`.cue` を引数で渡す）は `--bios <syscard3.pce> <cue>` だけで、`--bios` がないと文を出して終了コード 1
+  （ini は読まない）。開発のセーブは上流と同じ相対パス `saves/`（作業フォルダの下）。試験は `jp_boot_ysjp`（`console`。
   `tools/trace/run_boot_test.py`：Ys のオプションなしの `pce_trace` で、System Card 3.0 で日本版が起動して新しいゲームまで
-  進む）、`app_version_ysjp`・`app_bios_required_ysjp`（quick、ROM 不要）、`app_boot_ysjp`（`console`。
-  `tools/app/run_app_boot_test.py`：`YsIandII_JP` が本物のディスクで 6000 フレームを落ちずに走る）、`profile_ysjp`。
+  進む）、`app_version_ysjp`・`app_bios_required_ysjp`・`app_bios_flow_ysjp`（quick、ROM 不要。最後は
+  `tools/app/run_bios_flow_test.py`：合成の CUE と BIOS で、BIOS の文・警告・ディスクの拒否の文）、`app_boot_ysjp`・
+  `app_bios_player_ysjp`（`console`。`tools/app/run_app_boot_test.py`：`YsIandII_JP` が本物のディスクで 6000 フレームを
+  落ちずに走る。後者はプレイヤーの流れで本物の BIOS とディスクを ini から読む）、`profile_ysjp`。
   `--version` はどの実行ファイルでも `<app_id> edition <edition_id>`。`--package --edition jp` は「まだない」で終わる
   （`all` は北米版だけを作る）。ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、
   `equip_frames`）はまだ北米版のもの（版ごとの名前は 3C）。

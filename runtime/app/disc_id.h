@@ -31,8 +31,12 @@ typedef struct DiscFingerprint {
     int track_count;
     uint32_t toc_crc;   /* CRC32 of (type, start, sectors) of each track */
     uint32_t data_crc;  /* CRC32 of the user data of the 1st data track */
-    int is_ys;          /* the profile's title found in its sector of the data track */
+    int is_ys;          /* the profile's title found in its sector of the data track (no title in the profile: the
+                           TOC CRC or the data CRC is the profile's) */
 } DiscFingerprint;
+
+/* CRC32 in parts (start with crc = 0); also the System Card file's (app/bios_file.c) */
+uint32_t disc_crc32(uint32_t crc, const uint8_t *p, size_t n);
 
 /* Opens the .cue and measures the image. 0 = ok; -1 = did not open (msg says why). */
 int disc_fingerprint(const char *cue_path, DiscFingerprint *fp, char *msg, size_t msg_size);

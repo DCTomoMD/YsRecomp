@@ -810,3 +810,173 @@ push 後の CI（ROM なし）では、試験が 38 → 40 本、実際に動い
 | B1-2、B1-3、B3-4、B3-5 | 12.7 のとおり | 3C |
 | B3-1、B1-1、B1-5、B2-1 | 12.7 のとおり | 後日の実機 [W] |
 | B1-4 | 10.5 のとおり | 3B-7 |
+
+---
+
+## 14. 3B-5 の結果（2026-11-28、macOS arm64）：BIOS 必須の流れ（ini の `bios_file`、ファイルの選択、CRC の照合）
+
+B3-3・B2-2・B4-1 を閉じる段。北米版の動作と試験の定義は変えていない（14.5）。
+
+### 14.1 始める前に確かめたこと：`--bios` で動かしたときのセーブの場所 [C]
+
+ユーザーの報告（2026-11-28）：`YsIandII_JP --bios …` のログに `Save loaded from saves/Ys I & II (Japan).brm` と出たが、
+`~/Library/Application Support/YsRecomp/saves/` に日本版の `.brm` がない。
+
+- 原因：開発の流れ（`.cue` を引数で渡す）は ini を読まず、セーブの既定は**相対パス** `saves/<cue の名前>.brm`
+  （`runtime/main.c` の「The game's save (CD save memory)」の箇所。`main.c` の頭の説明の `--save FILE` のとおり）。
+  相対パスなので、**動かしたときの作業フォルダ**の下に書かれる。
+- 実際の場所：`/Users/KNT/Dev/YsRecomp/YsRecomp-JP/saves/Ys I & II (Japan).brm`（2048 バイト、11-28 12:49）。同じフォルダに
+  北米版の `Ys Book I & II (USA).brm`（11-23）もある。`saves/` は `.gitignore` の 43 行目で除外されていて、Git には入らない。
+- これは上流の仕様で、北米版も同じ。プレイヤーの流れ（引数なし）だけが ini と同じフォルダ（`host_user_dir()`）に書く。
+  日本版のそのフォルダは `~/Library/Application Support/YsIandII_JP/`（`app_id` ごと。北米版の `YsRecomp/` とは別）。
+- 扱い（ユーザーの決定、Q5-4）：**変えずに文書に残す**（3B-5 の範囲外。変えると北米版の開発の流れも変わる）。CLAUDE.md にも書いた。
+
+### 14.2 決めたこと（2026-11-28、ユーザーの回答。すべて推奨案）
+
+| ID | 問い | 決定 |
+|---|---|---|
+| Q5-1 | プレイヤーの流れで、BIOS とゲームのフォルダのどちらを先に確かめるか | **BIOS が先**。ini の `bios_file` → なければダイアログ → ゲームのフォルダ（今までどおり）。BIOS の試験が ROM なしでできる |
+| Q5-2 | CRC32 が profile と違うときの見せ方（Q5：警告して続ける） | **ログは毎回 1 行、メッセージの窓はダイアログでそのファイルを選んだときだけ**（起動のたびには出さない） |
+| Q5-3 | 開発の流れ（`.cue` を引数、`--bios` なし） | **今のまま文で止める**（終了コード 1、ini は読まない）。文だけ「`--bios` を付けるか、引数なしで起動して選ぶ」に替えた |
+| Q5-4 | 開発の流れのセーブが作業フォルダの `saves/` に書かれる件 | **変えずに文書に残す**（14.1） |
+
+### 14.3 変更の内容
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/app/bios_file.{h,c}`（新規） | `bios_check_file(path, policy, &crc, msg)`：ファイル全体を `u8_fopen` で読み、CRC32 を計算して `YsBiosPolicy` と比べる。結果は `BIOS_OK`・`BIOS_CRC_DIFF`（警告の文）・`BIOS_UNREADABLE`・`BIOS_BAD_SIZE`（空か、`pce_load_rom_memory` が受け付ける最大（0x80 バンク＋見出し 512 バイト）より大きい）。BIOS の中身は何も持たない。比べるのは大きさと CRC32 だけ |
+| `runtime/app/disc_id.{h,c}` | B2-2：`title` が NULL なら文字の検索をせず、`is_ys` を「TOC の CRC かデータの CRC が profile と同じ」で決める。`disc` が NULL なら `disc_check_cue` は何も読まずに「This edition does not accept any disc yet.」で返す（二重の守り）。`title` がない版の「Ys ではない」の文は、別の版や壊れた吸い出しと区別できないことを書いた文にした。`disc_crc32()` を公開（BIOS の CRC に使う。計算は今までと同じ） |
+| `runtime/main.c` | `choose_bios_file()`（SDL3 の `SDL_FILEDIALOG_OPENFILE`、フィルタは `.pce` と全ファイル。フォルダ選択と同じ形）、`app_find_bios()`（`app_find_game()` と同じ形：ini の `bios_file` → 使えなければ理由を出してダイアログ → 選んだら ini に保存。試験（`PCE_HIDDEN_WINDOW=1`）ではダイアログを出さずに -1）。プレイヤーの流れで `bios->required` のとき、`app_find_game()` の前に呼び、選ばなければ `No System Card chosen: quitting.`（終了コード 0。フォルダを選ばないときと同じ）。開発の流れで `--bios` があるときも同じ照合をログにだけ出す（`required` の版だけ。北米版は今までどおり何も出さない） |
+| `cmake/ys_edition.cmake` | `app_bios_required<suffix>`：引数に（存在しない）`.cue` を渡す形に替え、正規表現を新しい文に（`For now, run:` → `Run:`）。日本版の試験で、北米版の試験ではない。`app_bios_flow<suffix>`（ROM 不要）と `app_bios_player<suffix>`（ディスクと BIOS、なければ 77）を足した |
+| `tools/app/run_bios_flow_test.py`（新規） | 14.4 の試験 |
+| `CMakeLists.txt` | `bios_file.c` を `pce_app` に。`app_bios_flow_ysjp` を quick に、`app_bios_player_ysjp` を console に |
+| `CLAUDE.md` | 日本版の流れ（BIOS 必須の流れ、開発の流れ、セーブの場所、試験）の段落を書き替えた |
+
+決めた文（コードの英語の文。ログに出る形）：
+
+| 場合 | 文 |
+|---|---|
+| ini に `bios_file` がない | `No System Card (BIOS) file is set in the settings (bios_file).` |
+| ファイルがない・読めない | `System Card <パス>: This System Card file is missing or could not be read:` と次の行に `<パス>` |
+| 空・大きすぎる | `System Card <パス>: <名前> is not a System Card file (it is empty).`（または `it is larger than any System Card`） |
+| 選ばずに終わる | `No System Card chosen: quitting.` |
+| CRC32 が違う | `Warning: <名前> is not the System Card file this edition was tested with` と `(CRC32 <値>; expected <profile の値>). The game will start with it anyway.` |
+| CRC32 が同じ | `System Card <名前>: CRC32 <値>, as expected.` |
+| 照合しない profile（`check_crc = 0`。今は該当なし） | `System Card <名前>: CRC32 <値>, not checked.` |
+| 開発の流れで `--bios` なし | `<disc_name> needs the System Card (BIOS) file. Run: <app_id> --bios <System Card file> <.cue file>, or run <app_id> with no arguments to choose the file.` |
+| 窓（ダイアログの前） | 上の理由に続けて `<disc_name> needs the System Card (BIOS) file. Please choose it (a .pce file).`。ini の値が使えなくなったときは頭に `The System Card file saved in the settings can no longer be used.` |
+
+- 試験の期待値に BIOS とディスクに由来する値は入れていない。CRC32 の期待値は、試験が自分で作ったファイル（またはユーザーの
+  ファイル）から Python で計算する。profile の値（`6D9A73EF`）は `[0-9A-F]{8}` で受ける。
+
+### 14.4 試験
+
+`tools/app/run_bios_flow_test.py`。窓なし・音なし（`PCE_HIDDEN_WINDOW=1`、`SDL_AUDIO_DRIVER=dummy`）、利用者のデータは出力フォルダ
+（`PCE_USER_DIR`）。使うファイルは試験が作る：データのトラック 1 本（0 のセクタ 16 個）の `.cue` と、決まったバイトの並びの
+8192 バイトの「System Card」。ディスクや BIOS に由来するものはない。
+
+| 試験 | 場合 | 確かめること |
+|---|---|---|
+| `app_bios_flow_ysjp`（quick、ROM 不要） | no-bios | ini に `game_folder`（合成の CUE）だけ。BIOS の文で止まり、**フォルダを見ない**（BIOS が先）。終了コード 0 |
+| | missing | `bios_file` が存在しないファイル。パスを含む文で止まる |
+| | empty | `bios_file` が空のファイル。`is not a System Card file (it is empty).` で止まる |
+| | other-crc | `bios_file` が合成のファイル。CRC32（試験が計算）と期待値の警告のあと、合成の CUE が「Ys I & II ではない」の文で拒否され（B2-2：`title` が NULL の profile）、`No folder chosen: quitting.` |
+| | dev | 合成の CUE を引数で渡し `--bios` なし。開発の文で終了コード 1 |
+| | （全部） | ini が書き替わらない。`saves/` が作られない |
+| `app_bios_player_ysjp`（console、ディスクと BIOS、なければ 77） | real | ini に本物の `bios_file` と `game_folder`。`CRC32 …, as expected.`、警告なし、ディスクが見つかり、インタプリタで 600 フレーム（`--turbo`）を最後まで、セーブは ini の隣の `saves/`、`game_folder` と `bios_file` は変わらない |
+| `app_bios_required_ysjp`（quick、ROM 不要。定義を替えた） | | 存在しない `.cue` を引数で渡して `--bios` なし：新しい開発の文 |
+
+わざと壊すと失敗すること [C]：`disc_id.c` の `title` NULL の判定を外すと、`app_bios_flow_ysjp` の other-crc が**落ちる**
+（終了コード -11、`strlen(NULL)`。B2-2 が本当にあったことの確認でもある）。元に戻すと合格。
+
+### 14.5 北米版の試験の定義が前と同じこと（macOS、[C]）
+
+13.4 と同じ方法（基準 `dfc868c`（HEAD）を `git archive` で、作業ツリーを別のフォルダに写し、同じビルドフォルダの場所で 4 通りに
+構成して、`ctest --show-only=json-v1` を試験の名前ごとに比べた）。
+
+| 構成 | before | after | 差 |
+|---|---|---|---|
+| 北米版あり・日本版あり | 108 本 | 110 本 | 増えたのは `app_bios_flow_ysjp`・`app_bios_player_ysjp`。定義が変わったのは `app_bios_required_ysjp`（引数に `.cue`、正規表現）だけ。消えた試験 0、順番も同じ |
+| 北米版あり・日本版なし | 108 本 | 110 本 | 同じ |
+| 北米版なし・日本版あり | 40 本 | 42 本 | 同じ |
+| 両方なし | 40 本 | 42 本 | 同じ |
+
+- ラベル（両方あり）：`quick` 28 → 29、`console` 19 → 20、`jp` 6 → 8。`usa` 82、`recomp` 49、`history` 10、`package` 2 は同じ。
+- T1（`tools/profile_values.py HEAD`）：数は 0 件が出て 0 件が入った（profile は変えていない）。新しい数はバッファの大きさ
+  （1024、2600、256）、HuCard の上限（0x80、512、8192）、0・1・2・10 だけで、ディスク由来の値はない。**差が 1 件**：
+  開発の文 `… For now, run: …` がコードから消えた（14.3 で文を替えたため。わざとの変更で、profile へ移した値ではない。
+  文字列には `--allow` がないので、差のまま記録する）。
+
+### 14.6 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告なし |
+| quick（`scripts/build.sh --test`） | 29 本すべて合格（北米版の `app_disc_id`・`app_start_ys`・`app_launcher` を含む） |
+| `-L jp` | 8 本すべて合格（`jp_boot_ysjp`、`app_boot_ysjp`、`app_bios_player_ysjp` を含む） |
+| 手で：`YsIandII_JP` を引数なし、窓なしで | 無効な機能の 11 行のあと `No System Card (BIOS) file is set in the settings (bios_file).`、`No System Card chosen: quitting.`、終了コード 0 |
+| 未確認 | **ダイアログを人の手で 1 回**（窓あり。14.8 の M1）。`-TestAll` は動かしていない（コンソールと再コンパイラには触れていない。`main.c` の変更は `bios->required` の版だけを通る） |
+
+### 14.7 Windows の実機での確認手順（保留：後日まとめて行う。13.6 と同じ形）
+
+before は `dfc868c`、after はブランチの先頭（3B-5 のコミットを含む）。サブモジュールは変えていない。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before
+git fetch; git checkout dfc868c; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b5_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b5_before_names.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b5_before_testall.txt
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b5_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 110
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b5_after_names.txt
+Compare-Object (Get-Content b5_before_names.txt) (Get-Content b5_after_names.txt)
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b5_after_testall.txt
+ctest --test-dir build -C Release -R "app_bios_" -V *> b5_after_new.txt
+.\build.ps1 -Test -Edition usa *> b5_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b5_after_ed_jp_quick.txt
+git status --short
+Select-String -Path b5_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|FAILED|ok \[" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b5_results.txt
+```
+
+| ID | 確かめること | 合格の条件 |
+|---|---|---|
+| W1 | ビルド | `b5_after_build.txt` に `warning` の行がない（新しい `bios_file.c` と `main.c` の `SDL_DialogFileFilter`） |
+| W2 | 試験の本数と名前 | before 108、after 110。`Compare-Object` は `app_bios_flow_ysjp`・`app_bios_player_ysjp`（`=>`）の 2 行だけ |
+| W3 | 全試験（history 以外） | before 98 本、after 100 本。新しい 2 本以外の合格・skip・失敗が前後で同じ |
+| W4 | 新しい試験と替えた試験 | `b5_after_new.txt` で `app_bios_required_ysjp`・`app_bios_flow_ysjp`（`ok [no-bios]`〜`ok [dev]` の 5 行）・`app_bios_player_ysjp`（`ok [real]`）が合格。Windows のパス（`\`、空白、`&`）でも正規表現が合う |
+| W5 | `-Edition` | `-Test -Edition usa`：24 本（前と同じ）。`-Test -Edition jp`：24 本（23 → 24） |
+| W6 | ダイアログ（手で 1 回） | `build\Release\YsIandII_JP.exe`（引数なし）：無効な機能の行のあと「System Card のファイルが設定にない」の窓 → OK → ファイルを選ぶダイアログ（`.pce` のフィルタ）。`syscard3.pce` を選ぶと窓は出ずに、次にゲームのフォルダのダイアログ。日本版のフォルダを選ぶとランチャー → ゲーム。`build\Release\YsIandII_JP.ini` に `bios_file=` が書かれる。もう一度動かすとダイアログは出ない |
+| W7 | 作業ツリー | `git status --short` に `??` のログ以外が出ない |
+
+貼っていただくもの：`b5_results.txt`、`git status --short`、W6 で見たこと。
+push 後の CI（ROM なし）では、試験が 40 → 42 本、実際に動いて合格するものが 1 本増え（`app_bios_flow_ysjp`）、77 の skip が
+1 本増える（`app_bios_player_ysjp`）はず [A]。
+
+### 14.8 macOS で手で確かめていただくこと
+
+| ID | 手順 | 見えるはずのもの |
+|---|---|---|
+| M1 | `scripts/build.sh` のあと、Finder で `build/Release/YsIandII_JP.app` を開く（または `open build/Release/YsIandII_JP.app`） | 「No System Card (BIOS) file is set in the settings (bios_file).」と「… needs the System Card (BIOS) file. Please choose it (a .pce file).」の窓 → OK → ファイルを選ぶダイアログ。`roms/bios/syscard3.pce` を選ぶと、窓は出ずにゲームのフォルダのダイアログ。`roms/jp` を選ぶとランチャー → 「Ys I & II」を選んで System Card の画面 → ゲーム（日本版でランチャーを通るのは今回が初めてで、ここは [A]。窓なしの試験は `--frames` でランチャーを飛ばしている） |
+| M2 | もう一度 `.app` を開く | ダイアログは出ずにランチャー。`~/Library/Application Support/YsIandII_JP/YsIandII_JP.ini` に `bios_file=` と `game_folder=`。終わると同じフォルダの `saves/Ys I & II (Japan).brm` |
+| M3 | （任意）M1 で `syscard3.pce` ではなく、別の `.pce`（北米版の System Card など）を選ぶ | CRC32 の警告の窓（`… is not the System Card file this edition was tested with …`）が 1 回出て、そのまま続く。2 回目の起動では窓は出ない（ログにだけ出る）。試したら ini の `bios_file` を直すか ini を消す |
+
+### 14.9 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B5-1 | ダイアログを人の手で 1 回（14.8 の M1〜M3。Windows は 14.7 の W6） | ユーザーの確認待ち |
+| B5-2 | Windows での 3B-5 の確認（14.7） | 後日の実機 [W]（CI でも W1・W4 の一部は分かる） |
+| B5-3 | 見つけたこと [C]：`app_bios_player_ysjp` で 600 フレーム動かしたあとの日本版の ini に、既定値の `crop=fill`・`smooth_motion=1`・`smooth_fades=1`・`visual_equipment=1`・`instant_dialog=1` が書かれている（`app_load_settings` が既定値を書き足す。機能そのものは `app_features_clamp` が切っている）。B3-2 の「ini にも 0 が書かれる」はメニューで変えたときの話で、メニューを開かないと既定値のまま残る。動きに害はないが、日本版の ini の値が実際と違って見える。直すかどうかは 3C（部分を入れる段）か 3B-8 で決める | 3B-8／3C |
+| B5-4 | 開発の流れのセーブは作業フォルダの `saves/`（14.1、上流の仕様。北米版も同じ）。変えないと決めた（Q5-4） | 記録のみ |
+| B5-5 | ランチャー（Ys I & II・III・IV の表紙）は日本版でもそのまま出る（`launcher_sfx` が NULL なので効果音はない）。表紙と文言を版ごとに分けるか（`01` の 7 章、P4）は 3B-7 で | 3B-7 |
+| B3-3、B2-2、B4-1 | **閉じた**（14.3、14.4）。B4-1：`--features` が「disc check は使える」と出すのと実際の動きが、`title` NULL でも合う（other-crc の場合で `disc_check_cue` が落ちずに拒否の文を出す） | — |
+| B1-2、B1-3、B3-4、B3-5 | 12.7 のとおり | 3C |
+| B4-2（Windows）、B4-3、B3-1、B1-1、B1-5、B2-1 | 13.7、12.7 のとおり | 後日の実機 [W] |
+| B1-4 | 10.5 のとおり | 3B-7 |

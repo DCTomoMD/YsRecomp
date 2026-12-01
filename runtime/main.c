@@ -81,6 +81,7 @@
 #ifdef PCE_APP_YS
 #include "app/config.h"
 #include "app/ys_features.h"
+#include "app/bios_file.h"
 #include "app/disc_id.h"
 #include "app/fade.h"
 #include "app/ys_fade.h"
@@ -199,6 +200,86 @@ static int choose_folder(const char *start, char *folder, size_t size)
     if (!g_dialog_folder[0])
         return -1;
     snprintf(folder, size, "%s", g_dialog_folder);
+    return 0;
+}
+
+/* Answer of the "choose file" dialog (System Card): the same way as the folder's */
+static void SDLCALL file_chosen(void *userdata, const char *const *list, int filter)
+{
+    folder_chosen(userdata, list, filter);
+}
+
+/* Opens the dialog to choose the System Card file. 0 = chosen (file), -1 = cancelled. */
+static int choose_bios_file(const char *start, char *file, size_t size)
+{
+    static const SDL_DialogFileFilter filters[] = { { "System Card (.pce)", "pce" }, { "All files", "*" } };
+    SDL_PropertiesID props = SDL_CreateProperties();
+    char title[256];
+    snprintf(title, sizeof(title), "Choose the System Card (BIOS) file for %s", g_ys_profile.identity->disc_name);
+    SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
+    SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, (void *)filters);
+    SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 2);
+    if (start && start[0])
+        SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_LOCATION_STRING, start);
+    SDL_SetAtomicInt(&g_dialog_done, 0);
+    SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, file_chosen, NULL, props);
+    while (!SDL_GetAtomicInt(&g_dialog_done)) {
+        SDL_PumpEvents();
+        SDL_Delay(10);
+    }
+    SDL_DestroyProperties(props);
+    if (!g_dialog_folder[0])
+        return -1;
+    snprintf(file, size, "%s", g_dialog_folder);
+    return 0;
+}
+
+/* Player version of an edition that needs the real System Card (g_ys_profile.bios->required; review_jp/01, chapter 6):
+ * the file saved in the settings (bios_file); if there is none or it cannot be used, asks for one (and explains what
+ * was wrong). A CRC32 other than the profile's is a warning (review_jp/04, Q5): always in the log, and in a message box
+ * only when the file was just chosen. Saves the chosen file. 0 = ready (bios); -1 = the player gave up. */
+static int app_find_bios(const char *config_path, char *bios, size_t bios_size)
+{
+    static Config cfg;
+    config_load(&cfg, config_path);
+    char file[1024], msg[1024];
+    snprintf(file, sizeof(file), "%s", config_get(&cfg, "bios_file", ""));
+    int from_config = file[0] != 0, chosen_now = 0;
+    for (;;) {
+        if (file[0]) {
+            uint32_t crc;
+            BiosCheck r = bios_check_file(file, g_ys_profile.bios, &crc, msg, sizeof(msg));
+            if (r == BIOS_OK || r == BIOS_CRC_DIFF) {
+                printf("%s%s\n", r == BIOS_CRC_DIFF ? "Warning: " : "", msg);
+                if (r == BIOS_CRC_DIFF && chosen_now && !hidden_window())
+                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, WINDOW_TITLE, msg, NULL);
+                break;
+            }
+            printf("System Card %s: %s\n", file, msg);
+        } else {
+            snprintf(msg, sizeof(msg), "No System Card (BIOS) file is set in the settings (bios_file).");
+            printf("%s\n", msg);
+        }
+        if (hidden_window())
+            return -1; /* test: no choose-file dialog */
+        char text[2600];
+        snprintf(text, sizeof(text), "%s%s\n\n%s needs the System Card (BIOS) file.\nPlease choose it (a .pce file).",
+                 from_config ? "The System Card file saved in the settings can no longer be used.\n\n" : "", msg,
+                 g_ys_profile.identity->disc_name);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, WINDOW_TITLE, text, NULL);
+        from_config = 0;
+        if (choose_bios_file(file, file, sizeof(file)) != 0)
+            return -1;
+        chosen_now = 1;
+    }
+    if (strcmp(config_get(&cfg, "bios_file", ""), file) != 0) {
+        config_set(&cfg, "bios_file", file);
+        if (config_save(&cfg, config_path) == 0)
+            printf("System Card file saved to %s.\n", config_path);
+        else
+            printf("Could not write the settings to %s\n", config_path);
+    }
+    snprintf(bios, bios_size, "%s", file);
     return 0;
 }
 
@@ -2566,7 +2647,7 @@ int main(int argc, char **argv)
     const char *prep_hashes = NULL;   /* --prep-hashes FILE */
     int menu_hidden = getenv("PCE_MENU_HIDDEN") != NULL; /* test: only the image under the menu */
     const char *config_path = NULL;
-    static char app_config[1024], app_cue[1024], app_save[1024], app_record[1024];
+    static char app_config[1024], app_cue[1024], app_save[1024], app_record[1024], app_bios[1024];
     int launcher_on = -1; /* launcher: -1 = only in the player version */
     const char *launcher_test = NULL, *launcher_wav_dir = NULL;
 #endif
@@ -2669,12 +2750,20 @@ int main(int argc, char **argv)
 
 #ifdef PCE_APP_YS
     ys_profile_report(); /* the features this edition keeps off, one line each (none in the USA edition) */
-    /* An edition that needs the real System Card (YsBiosPolicy.required): only with --bios for now; choosing the file
-     * in the player comes with review_jp/04_phase3b_plan.md, 3B-5 */
-    if (g_ys_profile.bios->required && !bios_path) {
-        printf("%s needs the System Card (BIOS) file. For now, run: %s --bios <System Card file> <.cue file>\n",
-               g_ys_profile.identity->disc_name, g_ys_profile.identity->app_id);
+    /* An edition that needs the real System Card (YsBiosPolicy.required): the player version (no arguments) takes it
+     * from the settings or asks for it (app_find_bios); development (a .cue on the command line) needs --bios */
+    if (g_ys_profile.bios->required && rom_path && !bios_path) {
+        printf("%s needs the System Card (BIOS) file. Run: %s --bios <System Card file> <.cue file>, or run %s "
+               "with no arguments to choose the file.\n",
+               g_ys_profile.identity->disc_name, g_ys_profile.identity->app_id, g_ys_profile.identity->app_id);
         return 1;
+    }
+    if (g_ys_profile.bios->required && bios_path) {
+        /* development (--bios): the same check as the player's, in the log only */
+        uint32_t crc;
+        char msg[1024];
+        BiosCheck r = bios_check_file(bios_path, g_ys_profile.bios, &crc, msg, sizeof(msg));
+        printf("%s%s\n", r == BIOS_OK ? "" : "Warning: ", msg);
     }
     app_features_clamp(&g_screen.video, &skip_intro); /* the defaults and --intro-to-menu */
     if (!rom_path && !bios_path) {
@@ -2687,6 +2776,15 @@ int main(int argc, char **argv)
             const char *exe_dir = host_user_dir();
             snprintf(app_config, sizeof(app_config), "%s%s", exe_dir ? exe_dir : "", g_ys_profile.identity->ini_name);
             config_path = app_config;
+        }
+        if (g_ys_profile.bios->required) {
+            /* first the System Card, then the disc: without it the game cannot start at all */
+            if (app_find_bios(config_path, app_bios, sizeof(app_bios)) != 0) {
+                printf("No System Card chosen: quitting.\n");
+                SDL_Quit();
+                return 0;
+            }
+            bios_path = app_bios;
         }
         if (app_find_game(config_path, app_cue, sizeof(app_cue), app_save, sizeof(app_save)) != 0) {
             printf("No folder chosen: quitting.\n");

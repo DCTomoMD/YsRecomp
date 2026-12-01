@@ -34,6 +34,12 @@ static uint32_t crc_update(uint32_t crc, const uint8_t *p, size_t n)
     return ~crc;
 }
 
+uint32_t disc_crc32(uint32_t crc, const uint8_t *p, size_t n)
+{
+    crc_init();
+    return crc_update(crc, p, n);
+}
+
 static void put32(uint8_t *p, uint32_t v)
 {
     p[0] = (uint8_t)v;
@@ -98,13 +104,18 @@ int disc_fingerprint(const char *cue_path, DiscFingerprint *fp, char *msg, size_
             if (cd_read_sector(img, lba, sector) != 0)
                 memset(sector, 0, sizeof(sector)); /* sector outside the file: the CRC will not match */
             fp->data_crc = crc_update(fp->data_crc, sector, sizeof(sector));
-            if (lba == t->start_lba + (uint32_t)d->title_sector) {
+            if (d && d->title && lba == t->start_lba + (uint32_t)d->title_sector) {
                 size_t len = strlen(d->title);
                 for (size_t k = 0; k + len <= sizeof(sector) && !fp->is_ys; k++)
                     fp->is_ys = memcmp(sector + k, d->title, len) == 0;
             }
         }
     }
+    /* No title in the profile: the disc is told by its numbers only (a copy with neither the tracks nor the data of
+     * the supported one cannot be told apart from another game) */
+    const YsDiscIdentity *d = g_ys_profile.disc;
+    if (d && !d->title)
+        fp->is_ys = fp->toc_crc == d->toc_crc || fp->data_crc == d->data_crc;
     cd_close(img);
     free(img);
     return 0;
@@ -114,10 +125,20 @@ DiscCheck disc_check_cue(const char *cue_path, char *msg, size_t msg_size)
 {
     DiscFingerprint fp;
     const YsDiscIdentity *d = g_ys_profile.disc;
+    if (!d) { /* the profile accepts no disc (ys_features.c: "disc check" off) */
+        snprintf(msg, msg_size, "This edition does not accept any disc yet.");
+        return DISC_NOT_YS;
+    }
     if (disc_fingerprint(cue_path, &fp, msg, msg_size) != 0)
         return DISC_OPEN_FAILED;
     if (!fp.is_ys) {
-        snprintf(msg, msg_size, "%s is not %s.", file_name(cue_path), d->game_name);
+        if (d->title)
+            snprintf(msg, msg_size, "%s is not %s.", file_name(cue_path), d->game_name);
+        else
+            snprintf(msg, msg_size,
+                     "%s is not %s, or it is a copy with other tracks and other data than the supported one\n"
+                     "(%s; Redump format: one .cue and %d .bin files).",
+                     file_name(cue_path), d->game_name, d->version_name, d->track_count);
         return DISC_NOT_YS;
     }
     if (fp.track_count != d->track_count) {
