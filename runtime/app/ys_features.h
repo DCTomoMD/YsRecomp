@@ -29,6 +29,13 @@ typedef enum YsFeature {
 typedef enum YsBehaviour {
     YS_BEHAVIOUR_OPENING_MENU_LOCK, /* the options menu does not open during the game's opening (app/ys_screen.c,
                                        ys_screen_in_opening; main.c, g_emu.opening) */
+    /* The fixes of the game's image defects that run without an option (main.c, prep_run; review_jp/
+     * 05_jp_disabled_features.md, B6-3): each needs what the game's hooks recorded in the frame, so without the part
+     * the frame carries nothing and the fix does nothing */
+    YS_BEHAVIOUR_TORN_WINDOW_FIX,   /* app/game_fixes.c, fix_torn_window: the game's windows (YsWinFrame) */
+    YS_BEHAVIOUR_LATE_SCROLL_FIX,   /* app/game_fixes.c, fix_scroll: the scroll the game wanted (YsScrollFrame) */
+    YS_BEHAVIOUR_LATE_FRAME_FIX,    /* app/motion.c, motion_fix_late: the engine's sprite list (YsFrameList) */
+    YS_BEHAVIOUR_WINDOW_FRONT_FIX,  /* app/game_fixes.c, fix_window: the game's windows (YsWinFrame) */
     YS_BEHAVIOUR_COUNT
 } YsBehaviour;
 

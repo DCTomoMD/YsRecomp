@@ -80,6 +80,17 @@ int config_set(Config *cfg, const char *key, const char *value)
     return 0;
 }
 
+int config_remove(Config *cfg, const char *key)
+{
+    for (int i = 0; i < cfg->count; i++)
+        if (strcmp(cfg->entries[i].key, key) == 0) {
+            memmove(&cfg->entries[i], &cfg->entries[i + 1], (size_t)(cfg->count - i - 1) * sizeof(cfg->entries[0]));
+            cfg->count--;
+            return 1;
+        }
+    return 0;
+}
+
 int config_get_int(const Config *cfg, const char *key, int def, int min, int max)
 {
     const char *v = config_get(cfg, key, NULL);

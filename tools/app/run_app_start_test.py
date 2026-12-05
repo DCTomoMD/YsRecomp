@@ -9,6 +9,9 @@ Creates a test configuration (YsRecomp.ini) pointing at the disc folder, runs
 --edition jp (Phase 3B-7, test app_start_ysjp): the player of the JP edition (YsIandII_JP.ini), with the System Card
 file in the configuration too (--bios: that edition needs the real BIOS, bios_file). It has no recompiled code yet, so
 it checks the "Interpreter only" line instead, and that the configuration keeps bios_file.
+Phase 3B-8 (B5-3): the settings keys of the features the player says are disabled at start ("feature '<name>'
+disabled" lines) are not written to the configuration (their default would not be what the game does); with every
+feature available (usa) there is nothing to check.
 
 Usage: run_app_start_test.py [--edition usa|jp] [--bios FILE] PLAYER DISC_FOLDER WORK_FOLDER
 Without the disc in the folder (or, for jp, the BIOS file): exit code 77 (skipped).
@@ -16,6 +19,7 @@ Without the disc in the folder (or, for jp, the BIOS file): exit code 77 (skippe
 import argparse
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +30,12 @@ import editions  # noqa: E402
 # Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
 CODE_LINE = {"usa": ("Running the recompiled code", "did not run the recompiled code"),
              "jp": ("Interpreter only", "did not say it runs on the interpreter only")}
+
+# The settings keys of the features that have one (runtime/main.c, k_feature_keys), by the name in the start log
+FEATURE_KEYS = {"smooth motion": ("smooth_motion",), "crop": ("crop", "hud_background"),
+                "smooth fades": ("smooth_fades",), "visual equipment": ("visual_equipment",),
+                "instant dialog": ("instant_dialog",), "reward popups": ("reward_popups",),
+                "enemy bars": ("enemy_hp_bars",), "intro skip": ("intro_to_menu",)}
 
 
 def main():
@@ -85,6 +95,16 @@ def main():
             if key not in text.splitlines():
                 print(f"FAILED: the configuration does not have {key}")
                 ok = False
+        # B5-3: no key for a disabled feature (the test's ini had none)
+        keys = {line.split("=", 1)[0] for line in text.splitlines() if "=" in line}
+        disabled = re.findall(r"^profile \w+: feature '([^']+)' disabled", r.stdout, re.M)
+        for name in disabled:
+            for key in FEATURE_KEYS.get(name, ()):
+                if key in keys:
+                    print(f"FAILED: the configuration has {key}, but the feature '{name}' is disabled")
+                    ok = False
+        if disabled:
+            print(f"OK: no settings key for the {len(disabled)} disabled features")
     print("OK: the game opened from the folder stored in the configuration." if ok else "FAILED")
     return 0 if ok else 1
 

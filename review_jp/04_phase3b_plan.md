@@ -1309,4 +1309,165 @@ push 後の CI（ROM なし）では、試験が 45 → 49 本、実際に動い
   日本版の呼び出しに `--product YsIandII_JP` を渡す。確かめ方はゆるめていない（版の名前で同じ確認をする）。
   確かめたこと（macOS、合成の `.res` と `.ico`）：ProductName が `YsIandII_JP` の `.res` は `--product YsIandII_JP` で
   `check_rc: OK`（終了 0）、既定のままでは `version information without the product name YsRecomp`（終了 1）[C]。
-- Windows：次の push の CI で rc.exe の段の全体が通ることを確かめる（**確認待ち**）。
+- Windows：次の push の CI で rc.exe の段の全体が通ることを確かめる（**確認待ち**）。→ `b5d35e9` の CI で通った（17.6）。
+
+---
+
+## 17. 3B-8 の結果（2026-12-06、macOS arm64）：まとめ（E1〜E8）、無効な機能の表、B5-3、B6-3
+
+Phase 3B の最後の段。無効な機能と働きの表（`05_jp_disabled_features.md`）を作り、B6-3 の洗い出しで見つかった働きを
+ログに出すようにした。B5-3（ini の既定値）を直した。北米版の試験の定義（名前・コマンド・期待値）は変えていない（17.4）。
+
+### 17.1 決めたこと（2026-12-06、ユーザーの回答。すべて推奨案）
+
+| ID | 問い | 決定 |
+|---|---|---|
+| Q8-1 | B5-3：日本版の ini に、使えない機能の既定値（`smooth_motion=1` など）が書き足される | **書き足さない**。使えない機能の項目は、ini になければ足さない。すでにある値は消さない。3C で部分が入れば、次の起動で既定値が入る。北米版は何も変わらない。メニューで変えたときに 0 を書くのは今のまま |
+| Q8-2 | B6-3：設定の項目がないのに、profile が NULL だと黙って止まる働きが見つかったら | **`YsBehaviour` に足す**（ログと `--features` に出し、`BEHAVIOURS_OFF` に足す）。働きのコードは変えない。12 の機能の件数と、北米版の期待値は変えない |
+| Q8-3 | B6-2：ほかの版のディスクを渡したときの文 | **今のまま、記録だけ**（版を案内するには、ほかの版の指紋を持つ設計の変更が要る。必要なら Phase 4 で相談） |
+| Q8-4 | Windows の確認手順の before | **3B 全体を 1 回で**（before は `8a1033d`）。3A の 14.4 を同じ日に先に行う。段ごとの手順は詳しい版として残す |
+
+### 17.2 変更の内容
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/app/config.{h,c}` | `config_remove`（キーを消す。ほかの順番は変えない） |
+| `runtime/main.c` | `k_feature_keys`（設定の項目を持つ 8 つの機能 → ini のキー 9 個。`crop` は `crop` と `hud_background`）。`app_load_settings` は、読み込む前になかったキーのうち、使えない機能のものを書き足さない（B5-3） |
+| `runtime/app/ys_features.{h,c}` | `YsBehaviour` に 4 つ：`torn window fix`（windows）、`late scroll split fix`（scroll）、`late frame fix`（engine、common）、`item window in front of the portrait`（windows）。B6-3 の洗い出し（17.3） |
+| `CMakeLists.txt` | 日本版の `BEHAVIOURS_OFF` に上の 4 行（`app_features_ysjp` の期待値。日本版の試験だけ） |
+| `tools/app/run_app_start_test.py` | 起動時のログに出た無効な機能の設定のキーが、ini にないことを確かめる。北米版は無効な機能がないので、確かめることがない（期待値は前と同じ） |
+| `review_jp/05_jp_disabled_features.md`（新規） | 無効な機能 12 と働き 5 の表、ログとの一致の確かめ方、B6-3 の洗い出し、部分を足すときの手順（E7） |
+| `CLAUDE.md` | profile 層の節（働き 5 つ、無効な機能の表、ini）、確認待ちの一覧（17.7）、`review_jp/` の `05_` が 2 つあること |
+
+### 17.3 B6-3 の洗い出し（[C]：コードを読んだ）
+
+- `g_ys_profile.<部分>` を読むコード（`runtime/`、`tools/trace/`、`tests/`）をすべて拾い、呼ばれ方を 1 つずつ見た（表は `05_jp_disabled_features.md` の 5 章）。
+- 設定の項目なしに働いて、部分が NULL だと黙って止まるものは、B5-6 のほかに 4 つ。どれも `prep_run`（`main.c`）の画像の直しで、
+  フックが記録した値（ウィンドウ・スクロール・エンジンの一覧）を入力にする。日本版ではフックが何も記録しないので、最初の判定で
+  0 を返す（直さない）。北米版と同じ欠陥が日本版の画像に出るかどうかは [U]（部分を入れる 3C で確かめる）。
+- オープニングの早送りのキー（`intro_skip.c`）も設定の項目を持たない。ただし `intro skip` の機能と同じ部分で止まり、その行で
+  分かるので、働きには足さなかった（05 の 2 章に書いた）。
+- トレースツール（`ys_trace_ext.c`、`ys_actors.c`）はプレイヤーではない。日本版のトレースツールはまだないので、範囲外（B1-3、B6-1）。
+
+### 17.4 試験
+
+| 試験 | 変わったこと |
+|---|---|
+| `app_features_ysjp`（quick、日本版） | 期待値に働き 4 行（定義が変わったのはこの試験だけ） |
+| `app_start_ysjp`（quick、日本版） | 同じ定義。スクリプトに B5-3 の確かめ：`OK: no settings key for the 11 disabled features` |
+| `app_start_ys`（quick、北米版） | 同じ定義・同じ期待値。スクリプトは替えたが、北米版では新しい確かめは何もしない |
+
+わざと壊すと失敗すること [C]：
+- `main.c` の `config_remove` を外すと、`app_start_ysjp` が `FAILED: the configuration has smooth_motion, but the feature 'smooth motion' is disabled` などで失敗する。
+- `CMakeLists.txt` の `BEHAVIOURS_OFF` から `late frame fix=engine` を消すと、`app_features_ysjp` が失敗する（一覧は完全一致）。
+- 元に戻すとすべて合格。
+
+### 17.5 試験の定義（macOS、[C]）
+
+16.4 と同じ方法（before を `git archive` で、作業ツリーを同じフォルダに写し、4 通りに構成して、
+`ctest --show-only=json-v1` のコマンドと属性を、試験の名前ごとに比べた）。
+
+| 構成 | 3B-7（`b5d35e9`）→ 今 | 3B の前（`8a1033d`）→ 今 |
+|---|---|---|
+| 北米版あり・日本版あり | 117 → 117。変わった定義は `app_features_ysjp` だけ。増減 0、順番も同じ | 100 → 117。増えた 17 本は 17.8 の W2 の名前。**消えた試験 0、北米版の 100 本で定義が変わったもの 0**、順番も同じ |
+| 北米版あり・日本版なし | 117 → 117、同じ | 100 → 117、同じ |
+| 北米版なし・日本版あり | 49 → 49、同じ | 33 → 49（16 本。`app_features_ys` は北米版のディスクが要る） |
+| 両方なし | 49 → 49、同じ | 33 → 49、同じ |
+
+- ラベル（両方あり）：`quick` 33、`console` 21、`recomp` 49、`history` 10、`package` 4、`usa` 82、`jp` 14（3B-7 と同じ）。
+- 定義は同じでも、3B の間に中身を替えたスクリプトを呼ぶ北米版の試験がある（16.4 の 5 本と、17.4 の `app_start_ys`）。どれも合格（17.6）。
+
+### 17.6 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告なし |
+| `--test`（quick） | 33 本合格 |
+| `--test-all`（history 以外） | 107 本：合格 105、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）、**失敗 1（`app_prep_ys`）** |
+| `app_prep_ys` の失敗の切り分け | 1 本だけで 3 回動かしても失敗。**ランタイムを 3B-7（HEAD）のものに戻したビルドでも同じく失敗**したので、3B-8 の変更が原因ではない [C]。記録は「フレームに 50 ms」「準備が間に合わない」が続く。同じ時間に、この作業とは関係のないユーザーの Python のプロセス（`tools/eval_read.py`、CPU 約 120%）とリモートデスクトップが動いていた。時間の乱れが原因と考えている [A]（M3-5-1 の「まれに失敗する」と同じ種類）。**機械が空いているときに、もう一度確かめる必要がある**（17.9 の B8-1） |
+| `--package`（`--edition all`） | `package` の 4 本が合格。`dist/YsRecomp.zip`（19752 KB）と `dist/YsIandII_JP.zip`（6420 KB） |
+| E8 | PCERecomp（`76ab827`、変更なし）に `\bYs\b|ys_|app/|Adol` はない（`always_inline` の誤検出だけ）。`host_layers`（規則 1〜8）は合格。`runtime/app` と `main.c` で版の名前を比べるのは `session_edition.c` だけ（規則 7 の例外） |
+| Windows CI（`b5d35e9`、run 47556376127） | 成功。試験の比べ `ctest_report: OK`（49 本：合格 24、skip 24（77）、失敗 1 は既知の `cpu_huc6280`）。rc.exe の段は 3 つの `check_rc: OK`（16.9 の確認待ちが閉じた） |
+
+### 17.7 終了条件（E1〜E8）
+
+| # | 条件 | macOS | Windows |
+|---|---|---|---|
+| E1 | `YsIandII_JP` がビルドできる（ROM がない構成でも） | [C]（17.6）。ROM なしの構成でも定義される（17.5 の「両方なし」） | CI で `YsIandII_JP` を含むビルドと `.rc` は成功 [C]。実機の確認は 17.8 の W1 で待ち |
+| E2 | 起動時に版と無効な機能を 1 行ずつ出す。メニューで灰色 | [C]（`app_features_ysjp`、`app_menu_disabled`、手で 3B-4） | 待ち（W4、W9） |
+| E3 | 実 BIOS が要る（ini → ファイル選択 → 文） | [C]（3B-5 の試験と、ユーザーの手での確認 B5-1） | 待ち（W4、W9） |
+| E4 | ディスクの扱い（Q1：受け付けて、ほかは文で拒否） | [C]（`app_disc_ysjp`、`app_disc_other_ysjp`） | 待ち（W4） |
+| E5 | 北米版の試験の本数・名前・結果が 3B の前と同じ | 本数・名前・定義は [C]（17.5）。結果は 107 本のうち合格 105・skip 1（`perf_ys`、前と同じ）で、`app_prep_ys` が負荷のある環境で失敗（3B-7 のビルドでも同じ）。**空いた機械での再確認が要る** | 待ち（W2、W3、W5、W6） |
+| E6 | 日本版の ROM 不要の試験が合格。ROM があれば起動の煙試験も | [C]（`jp` の 14 本すべて合格） | CI で ROM 不要の分は [C]。実機は待ち（W4） |
+| E7 | 無効な機能の表がログと一致する | [C]（`05_jp_disabled_features.md` の 2・3 章 = `FEATURES_OFF`・`BEHAVIOURS_OFF` = `app_features_ysjp` の完全一致） | 待ち（W8） |
+| E8 | PCERecomp に Ys のものがない。版の分岐が散らばっていない | [C]（17.6） | 同じソース |
+
+→ **3B は macOS で終わった。ただし E5 の `app_prep_ys` は、空いた機械での再確認が残っている。Windows の実機での確認はすべて待ち。**
+
+### 17.8 Windows の実機での確認手順（3B 全体を 1 回で。保留：後日まとめて行う）
+
+- 決めたこと（Q8-4）：before は `8a1033d`（3B-1 の直前。3B-0 は試験を足していない）、after はブランチの先頭（3B-8 のコミットを
+  含む）。サブモジュールはどちらも `76ab827`。
+- **先に 3A の確認（`05_phase3a_plan.md` の 14.4）を同じ日に行う。** 3A で差が出たら、3B の確認は 3A を直してから行う。
+- 3B で差が出たときは、段ごとの手順（10.4、11.7、12.6、13.6、14.7、15.6、16.6）でどの段かを探す。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before (3B-1 の直前)
+git fetch; git checkout 8a1033d; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b8_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b8_before_names.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b8_before_testall.txt
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b8_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 117
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b8_after_names.txt
+Compare-Object (Get-Content b8_before_names.txt) (Get-Content b8_after_names.txt) | Out-String | Set-Content b8_names_diff.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b8_after_testall.txt
+ctest --test-dir build -C Release -L jp -V *> b8_after_jp.txt
+ctest --test-dir build -C Release -R "^(app_features_ys|app_start_ys|tools_edition_args|host_layers)$" -V *> b8_after_usa_checks.txt
+.\build.ps1 -Test -Edition usa *> b8_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b8_after_ed_jp_quick.txt
+.\build.ps1 -TestAll -Edition usa *> b8_after_ed_usa_all.txt
+.\build.ps1 -TestAll -Edition jp *> b8_after_ed_jp_all.txt
+.\build.ps1 -Package *> b8_after_pkg_all.txt
+Get-ChildItem dist | Select-Object Name, Length | Out-String | Set-Content b8_after_dist.txt
+build\Release\YsIandII_JP.exe --version *> b8_after_version.txt
+build\Release\YsIandII_JP.exe --features *>> b8_after_version.txt
+build\Release\YsRecomp.exe --features *>> b8_after_version.txt
+git status --short
+Select-String -Path b8_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|FAILED|OK:|OK |Package:|Zip:|edition|disabled|YsIandII_JP|YsRecomp" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b8_results.txt
+```
+
+| ID | 確かめること（E） | 合格の条件 |
+|---|---|---|
+| W1 | ビルド（E1） | `b8_after_build.txt` に `warning` の行がない。`build\Release\YsIandII_JP.exe` ができる。構成の表示に `YS_JP_CUE: …/roms/jp/Ys I & II (Japan).cue (SHA-1 bdb25f76…)` と `YS_JP_BIOS: …/roms/bios/syscard3.pce (SHA-1 79f5ff55…)` |
+| W2 | 試験の本数と名前（E5） | before 100、after 117。`b8_names_diff.txt` は 17 行で、すべて `=>`（after にだけある）：`jp_boot_ysjp`、`profile_ysjp`、`app_version_ysjp`、`app_bios_required_ysjp`、`app_boot_ysjp`、`app_features_ys`、`app_features_ysjp`、`app_menu_disabled`、`app_bios_flow_ysjp`、`app_bios_player_ysjp`、`app_disc_ysjp`、`app_disc_other_ysjp`、`app_session_ysjp`、`tools_edition_args`、`app_start_ysjp`、`app_launcher_ysjp`、`app_package_ysjp`。`<=` の行がない（北米版の試験は消えていない） |
+| W3 | 全試験（history 以外。E5、E6） | before 90 本、after 107 本。before にもある 90 本の合格・skip・失敗が前後で同じ（skip は `perf_ys`）。新しい 17 本は合格（日本版のディスクか BIOS がなければ、ROM の要るものは 77 で skip。skip は合格ではないので、日本版を置いて行う） |
+| W4 | 日本版の試験（E2、E3、E4、E6、E7） | `b8_after_jp.txt`：14 本合格。とくに `app_features_ysjp`（無効な機能 11 行と働き 5 行）、`app_bios_flow_ysjp`（BIOS の文と警告）、`app_disc_ysjp`（拒否の文 4 通り）、`app_start_ysjp` の `OK: no settings key for the 11 disabled features` |
+| W5 | 北米版の確かめ（E5） | `b8_after_usa_checks.txt`：`app_features_ys` が `profile usa: 0 of 12 features disabled` だけ、`app_start_ys`・`tools_edition_args`・`host_layers` が合格 |
+| W6 | `-Edition`（E5） | `-Test -Edition usa`：25 本、`-Test -Edition jp`：28 本、`-Test`（既定 all）：33 本。`-TestAll -Edition usa`：93 本、`-TestAll -Edition jp`：35 本。どれも失敗 0 |
+| W7 | パッケージ | `dist\YsRecomp\`・`dist\YsRecomp.zip` と `dist\YsIandII_JP\`（`YsIandII_JP.exe`、`README.txt`、`launcher\`）・`dist\YsIandII_JP.zip`。`dist\YsRecomp\` の ini・`saves\`・`sessions\` は残る |
+| W8 | 版と一覧 | `b8_after_version.txt`：`YsIandII_JP edition jp`、日本版の 16 行と `profile jp: 11 of 12 features disabled`、北米版の `profile usa: 0 of 12 features disabled` |
+| W9 | 手で 1 回（E2、E3） | `dist\YsIandII_JP\YsIandII_JP.exe` をダブルクリック（ini がなければ）→ BIOS がない窓 → ファイルの選択で `syscard3.pce` → フォルダの選択で日本版のフォルダ → ランチャー（最初の表紙の文が `YS I & II` / `RELEASED JP 1989`、効果音なし）→ System Card の画面 → ゲーム。Esc の設定画面で、無効な 8 項目が灰色の `Off`。エクスプローラーで `.exe` にアイコンがある。`dist\YsIandII_JP\README.txt` がメモ帳で化けずに読める |
+| W10 | ini（B5-3） | W9 のあと、`dist\YsIandII_JP\YsIandII_JP.ini` に `smooth_motion`・`crop`・`hud_background`・`smooth_fades`・`visual_equipment`・`instant_dialog`・`reward_popups`・`enemy_hp_bars`・`intro_to_menu` の行がない（設定画面で何か変えて閉じた場合は、それらが 0 で書かれる） |
+| W11 | 作業ツリー | `git status --short` に `??` のログ以外が出ない |
+
+貼っていただくもの：`b8_results.txt`、`b8_names_diff.txt`、`b8_after_dist.txt`、`git status --short`。
+
+### 17.9 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B8-1 | `app_prep_ys` が、この作業の間ずっと失敗した（17.6）。3B-7 のランタイムでも同じなので、3B-8 の変更が原因ではない [C]。機械の負荷が原因と考えている [A]。重いプロセスのないときに `ctest --test-dir build -C Release -R "^app_prep_ys$"` を 2〜3 回動かして、合格に戻るかを確かめる。戻らなければ、3B のどこかの段の変更を疑い、段ごとに切り分ける | 次の会話の最初 |
+| B8-2 | Windows の実機での 3B 全体の確認（17.8）と、3A の 14.4 | 後日の実機 [W] |
+| B8-3 | 4 つの画像の直しが日本版で要るか（北米版と同じ欠陥が日本版にも出るか）は [U]。部分（windows、scroll、engine、common）を入れたら、`BEHAVIOURS_OFF` から消し、05 の 3 章を替える | 3C |
+| B6-2 | 記録だけ（Q8-3） | 必要なら Phase 4 |
+| B5-3、B6-3 | **閉じた**（17.1、17.3） | — |
+| B6-1、B1-2、B1-3、B3-4、B3-5、B5-6 | 15.8、12.7、14.9 のとおり | 3C |
+| B7-2、B7-3、B7-4、B5-4 | 16.8、14.9 のとおり | 記録のみ／Phase 4 |
+| Windows の確認（B5-1、B5-2、B6-4、B7-1、B4-2、B3-1、B1-1、B1-5、B2-1） | 17.8 にまとめた | 後日の実機 [W] |

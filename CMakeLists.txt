@@ -220,6 +220,9 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
     BEHAVIOURS_OFF "options menu closed during the opening=screen"
+    # Phase 3B-8 (B6-3): the image fixes that run without an option
+    "torn window fix=windows" "late scroll split fix=scroll" "late frame fix=engine"
+    "item window in front of the portrait=windows"
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
     OTHER_CUE "${YS_USA_CUE}")
 

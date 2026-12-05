@@ -188,7 +188,8 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
 - Windows での検証は、ユーザーが後日 Windows の実機でまとめて行う（2026-11-28 の方針。それまでは macOS の実機で
   開発を先に進める）。各段では Windows で実行するコマンドと期待結果を文書に残し、「Windows で確認待ち」の一覧に足して、
   止まらずに次の承認を待つ。Windows で確かめていないことを「Windows で確認済み」と書かない。
-  確認待ちの一覧：review_jp/05 の 14.4（3A 全体）と、3B 以降の各段の結果の節。push すれば CI（Windows x64、ROM の
+  確認待ちの一覧：`review_jp/05_phase3a_plan.md` の 14.4（3A 全体）と、`review_jp/04_phase3b_plan.md` の 17 章
+  （3B 全体を 1 回で。段ごとの手順 10.4〜16.6 は、差が出たときに原因の段を探す詳しい版）。push すれば CI（Windows x64、ROM の
   要らない試験だけ）が動くので、その結果があれば報告に書く。
   実機での確認は区切り（3B の終わりなど）でまとめて行うのを勧める。遅らせるほど、壊れた段を探す手間が増える。
 - Python は `.venv/bin/python` を使う（tomllib のため 3.11 以上が必要。上流は 3.14 を前提）。
@@ -258,7 +259,8 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
 ## ディレクトリ
 - roms/usa, roms/jp, roms/bios：ユーザー所有のディスク（読み取り専用、Git 管理外）
 - local_analysis/：個人的な解析結果やハッシュ値（Git 管理外）
-- review_jp/：日本版対応の文書（Phase 0〜4）。00_repository_inventory.md が基礎資料
+- review_jp/：日本版対応の文書（Phase 0〜4）。00_repository_inventory.md が基礎資料。`05_` で始まる文書が 2 つある
+  （`05_phase3a_plan.md` と、日本版で無効な機能と働きの表 `05_jp_disabled_features.md`）。ファイル名で参照する
 - review_portability/：移植・共通化の文書（M0 以降）
 - review_fable/、review_fable_final/：Fable の監査報告（Opus は上書きしない）
 - review_opus/：Fable の指摘の再検証と修正の記録
@@ -278,9 +280,16 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   その一覧と件数を出して終わる（試験 `app_features_ysjp`・`app_features_ys`。期待する一覧は `ys_edition()` の `FEATURES_OFF`）。
   設定の項目のない PC 側の働きで profile を読むもの（3B-6、B5-6）は、12 の機能とは別の表 `YsBehaviour`（同じ `ys_features.c`）
   に置き、`profile jp: behaviour '<名前>' disabled (<部分> UNKNOWN)` の行で出す（件数の「N of 12」には数えない。期待する一覧は
-  `BEHAVIOURS_OFF`）。今は「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）だけ。
+  `BEHAVIOURS_OFF`）。今は 5 つ：「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）と、設定なしで働く画像の
+  直し 4 つ（3B-8、B6-3 の洗い出し：`fix_torn_window`・`fix_scroll`・`motion_fix_late`・`fix_window`）。
+  無効な機能と働きの表（作業規則 v2 の 10 の文書の側）：`review_jp/05_jp_disabled_features.md`。ログと一致することは
+  `app_features_ysjp`（完全一致）が確かめる。ini（3B-8、B5-3）：使えない機能の項目は、ini になければ書き足さない（`main.c` の
+  `k_feature_keys`。すでにある値は消さない。メニューで変えたときは 0 を書く）。`app_start_ysjp` が確かめる。
   オプションメニューでは無効な項目が灰色の `Off` で、矢印が飛ばす（`main.c` の `app_menu_unavailable` → `menu_set_unavailable`、
   試験 `app_menu_disabled`）。profile に部分を足したら、`FEATURES_OFF` からその機能を消す。
+- Phase 3B（日本版の骨格：`YsIandII_JP`、実 BIOS 必須、機能はすべて無効）は 2026-12-06 に macOS で終わった
+  （`review_jp/04_phase3b_plan.md` の 17 章。E1〜E8 の表は 17.7）。残り：`app_prep_ys` の空いた機械での再確認（B8-1）と
+  Windows の実機の確認（17.8）。次は Phase 3C（`games/ys_jp/disc.toml`、生成 C、部分を入れて機能を有効にする）。
 - サブ構造体：`identity`・`disc`・`music`・`screen`・`scroll`・`reward`・`windows`・`intro`・`dialog`・`fade`・`common`
   （2 つ以上のモジュールが読む RAM）・`engine`・`panel`・`equip`・`menu_font`・`launcher_sfx`・`intro_skip`・`trace`
   （`tools/trace/` だけが読む値）。RAM は CPU から見た番地（`0x2C41` の形）。2 バイト目以降は「先頭 + n」で読む。

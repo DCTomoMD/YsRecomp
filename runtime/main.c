@@ -382,13 +382,31 @@ static unsigned app_menu_unavailable(void)
     return m;
 }
 
+/* The settings keys of the features that have one (app/ys_features.h) */
+static const struct {
+    YsFeature feature;
+    const char *key;
+} k_feature_keys[] = {
+    { YS_FEATURE_SMOOTH_MOTION, "smooth_motion" },     { YS_FEATURE_CROP, "crop" },
+    { YS_FEATURE_CROP, "hud_background" },             { YS_FEATURE_SMOOTH_FADES, "smooth_fades" },
+    { YS_FEATURE_EQUIPMENT, "visual_equipment" },      { YS_FEATURE_INSTANT_DIALOG, "instant_dialog" },
+    { YS_FEATURE_REWARD_POPUPS, "reward_popups" },     { YS_FEATURE_ENEMY_BARS, "enemy_hp_bars" },
+    { YS_FEATURE_INTRO_SKIP, "intro_to_menu" },
+};
+#define FEATURE_KEYS ((int)(sizeof(k_feature_keys) / sizeof(k_feature_keys[0])))
+
 /* Options stored in the settings (volumes, intro_to_menu with default 0, keys and buttons, display); adds
- * the missing ones to the file. */
+ * the missing ones to the file, except those of the features the linked profile cannot run
+ * (review_jp/04_phase3b_plan.md, B5-3: their default would not be what the game does; they get their default once the
+ * profile has the part). A value already in the file stays; app_features_clamp keeps the feature off either way. */
 static void app_load_settings(const char *config_path, AudioVolumes *vol, int *skip_intro, int *pause_bg,
                               InputMap *input, VideoSettings *video, int *record_sessions)
 {
     static Config cfg;
     config_load(&cfg, config_path);
+    int had_key[FEATURE_KEYS];
+    for (int i = 0; i < FEATURE_KEYS; i++)
+        had_key[i] = config_get(&cfg, k_feature_keys[i].key, NULL) != NULL;
     int added = volume_load(&cfg, vol);
     added |= input_load(&cfg, input);
     added |= video_load(&cfg, video);
@@ -410,6 +428,9 @@ static void app_load_settings(const char *config_path, AudioVolumes *vol, int *s
         config_set_int(&cfg, "record_sessions", *record_sessions);
         added = 1;
     }
+    for (int i = 0; i < FEATURE_KEYS; i++)
+        if (!had_key[i] && !ys_feature_available(k_feature_keys[i].feature))
+            config_remove(&cfg, k_feature_keys[i].key);
     if (added && config_save(&cfg, config_path) != 0)
         printf("Could not write the settings to %s\n", config_path);
 }

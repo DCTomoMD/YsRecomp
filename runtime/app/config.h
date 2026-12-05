@@ -31,6 +31,9 @@ const char *config_get(const Config *cfg, const char *key, const char *def);
 /* Creates or replaces. -1 if the key/value does not fit or there is no more room. */
 int config_set(Config *cfg, const char *key, const char *value);
 
+/* Removes the key (the order of the others stays). 1 = removed, 0 = it was not there. */
+int config_remove(Config *cfg, const char *key);
+
 /* Integer value of the key, clamped to [min, max]; def if the key does not exist or is not a number. */
 int config_get_int(const Config *cfg, const char *key, int def, int min, int max);
 /* Writes an integer. */
