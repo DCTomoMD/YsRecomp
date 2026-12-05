@@ -3,7 +3,10 @@ every image of the .ico byte for byte (rc found the icon the .rc names) and the 
 With --compare, the resources must also be the same as in another .res (e.g. the one compiled before moving the
 .rc and the .ico: same icon, same version block).
 
-Usage: python tools/ci/check_rc.py --res FILE.res --ico FILE.ico [--compare OTHER.res]
+--product is the executable's name its version information must hold (the .rc's ProductName: the target name,
+cmake/ys_edition.cmake; YsRecomp by default, YsIandII_JP for the JP edition since Phase 3B-3).
+
+Usage: python tools/ci/check_rc.py --res FILE.res --ico FILE.ico [--product NAME] [--compare OTHER.res]
 Prints "check_rc: OK" when everything matches.
 """
 import argparse
@@ -64,6 +67,7 @@ def main():
     ap.add_argument("--res", required=True)
     ap.add_argument("--ico", required=True)
     ap.add_argument("--compare", help="another .res that must hold the same resources")
+    ap.add_argument("--product", default="YsRecomp", help="product name in the version information")
     args = ap.parse_args()
 
     errors = []
@@ -87,8 +91,8 @@ def main():
                 errors.append(f"image {i} (resource {icon_id}) differs from the .ico")
     if not any(r[0] == RT_VERSION for r in res):
         errors.append("no version information")
-    elif "YsRecomp".encode("utf-16-le") not in next(r[3] for r in res if r[0] == RT_VERSION):
-        errors.append("version information without the product name")
+    elif args.product.encode("utf-16-le") not in next(r[3] for r in res if r[0] == RT_VERSION):
+        errors.append(f"version information without the product name {args.product}")
     if args.compare:
         other = read_res(args.compare)
         if [(t, n, l, hashlib.sha256(b).digest()) for t, n, l, b in res] != \

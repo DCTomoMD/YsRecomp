@@ -198,7 +198,7 @@ jobs:
               --ico "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.ico" --compare "$env:CI_OUT\base_ysrecomp.res"
           if ($LASTEXITCODE -ne 0) { throw 'Resources of the commit under test wrong or different from the baseline' }
           python "$env:GITHUB_WORKSPACE\head\tools\ci\check_rc.py" --res "$env:CI_OUT\head_jp_ysrecomp.res" `
-              --ico "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.ico"
+              --ico "$env:GITHUB_WORKSPACE\head\runtime\host\win\ysrecomp.ico" --product YsIandII_JP
           if ($LASTEXITCODE -ne 0) { throw 'Resources of YsIandII_JP wrong' }
           'Resources: `build\rc\YsRecomp.rc` (from `runtime/host/win/app.rc.in`) compiles, holds the .ico and is the same as before M1; `build\rc\YsIandII_JP.rc` compiles and holds the .ico' >> $env:GITHUB_STEP_SUMMARY
 

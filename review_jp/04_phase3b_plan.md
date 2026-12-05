@@ -1300,3 +1300,13 @@ push 後の CI（ROM なし）では、試験が 45 → 49 本、実際に動い
   （16.4 と同じ方法、before = `e038fb1`）：117→117、117→117、49→49、49→49、変わった定義 0、順番も同じ [C]。
   `scripts/build.sh --test`：33 本合格 [C]。
 - Windows：次の push の CI で rc.exe の段が通ることを確かめる（**確認待ち**。通れば `YsIandII_JP.rc` の段も初めて動く）。
+- 直しを push した `521906a` の CI（run 47554646316）：試験の比べは前と同じく合格（49 本、合格 24、skip 24、失敗 1 は
+  `cpu_huc6280`）。rc.exe は 3 つの `.rc` をすべてコンパイルでき、北米版の 2 つの確認（`.ico` と、基準の `.res` との比べ）
+  は合格 [C]。**`YsIandII_JP.rc` の確認が失敗**：`check_rc: version information without the product name`。
+  `tools/ci/check_rc.py` が製品名を `YsRecomp` に固定していたため（日本版の ProductName は 3B-3 から `YsIandII_JP`）。
+  北米版の `.rc` で先に止まっていたので、この段が動いたのは初めて。
+- 2 つ目の直し：`check_rc.py` に `--product NAME`（既定 `YsRecomp`。北米版の 2 つの呼び出しは前と同じ）を足し、workflow の
+  日本版の呼び出しに `--product YsIandII_JP` を渡す。確かめ方はゆるめていない（版の名前で同じ確認をする）。
+  確かめたこと（macOS、合成の `.res` と `.ico`）：ProductName が `YsIandII_JP` の `.res` は `--product YsIandII_JP` で
+  `check_rc: OK`（終了 0）、既定のままでは `version information without the product name YsRecomp`（終了 1）[C]。
+- Windows：次の push の CI で rc.exe の段の全体が通ることを確かめる（**確認待ち**）。
