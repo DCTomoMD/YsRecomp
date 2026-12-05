@@ -344,6 +344,11 @@ function(ys_edition)
     # coverage in games/ys/coverage only checks: test recomp_disc_ys). The C is generated in games/ys/generated/c
     # (not versioned) and redone when the map or the generator changes. Functions that run from RAM check their
     # bytes before executing (signature; huc6280_recomp.h). Without the BIOS and the CD, none of this exists.
+    # The player's .rc is still written then (Windows only: cmake/platform_windows.cmake), so that CI can compile it
+    # with rc.exe without the disc (.github/workflows/windows-ci.yml; missing since Phase 3B-3, review_jp 16.9)
+    if(NOT (PYTHON_EXE AND EXISTS "${YS_CUE}" AND EXISTS "${SYSCARD2}") AND COMMAND platform_app_resources)
+        platform_app_resources(${ARG_EXE} "${ARG_DESCRIPTION}" rc_without_disc)
+    endif()
     if(PYTHON_EXE AND EXISTS "${YS_CUE}" AND EXISTS "${SYSCARD2}")
         set(YS_GEN_DIR "${YS_GAME_DIR}/generated/c")
         set(YS_GEN_FILES "${YS_GEN_DIR}/rc_table.c")

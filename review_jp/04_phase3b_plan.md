@@ -1281,3 +1281,22 @@ push 後の CI（ROM なし）では、試験が 45 → 49 本、実際に動い
 | B7-4 | `app_package_ysjp`・`app_launcher_ysjp` は `package` のラベル。`--test-all` には入るが、`-Test` には入らない（北米版と同じ扱い） | 記録のみ |
 | B1-4、B5-5 | **閉じた**（16.1、16.2） | — |
 | B6-1〜B6-4、B5-1（Windows）、B5-2、B5-3、B5-4、B5-6 | 15.8、14.9 のとおり | 15.8、14.9 のとおり |
+
+### 16.9 CI の結果と、3B-3 からの見落としの直し（2026-12-06）
+
+- push した `e038fb1`（3B-3〜3B-7 を初めて CI に通した）の Windows CI（run 47551660505）：**試験の比べは合格**
+  （`ctest_report: OK`。head 49 本のうち合格 24、skip 24（77）、失敗 1 は既知の `cpu_huc6280`。新しい失敗・消えた試験・
+  合格から skip に変わったものはない。基準 `06b62c6` は 31 本）。`tools_edition_args` は合格、`app_start_ysjp`・
+  `app_launcher_ysjp`・`app_package_ysjp` は日本版のディスクがないので 77 [C]。
+- **失敗した段**：「Compile the player's resources (.rc and .ico) with rc.exe」が
+  `RC1110: could not open ...\head\build\rc\YsRecomp.rc` で止まった [C]。原因：3B-3 で CI は `build\rc\YsRecomp.rc` を
+  コンパイルするようにしたが、北米版の `.rc` を書く `platform_app_executable` は、ディスクと BIOS があるときの枝
+  （`ys_edition()` の再コンパイルの節）でしか呼ばれない。CI にはディスクがないので、ファイルができなかった
+  （3B-3〜3B-6 は CI を通していなかったので、今まで出なかった）。3B-7 の変更が原因ではない。
+- **直し**：`cmake/ys_edition.cmake` で、ディスクか BIOS がないときも、`platform_app_resources` があれば（Windows だけ）
+  `build/rc/<実行ファイル>.rc` を書く。実行ファイルは作らない。macOS は何も変わらない。
+- 確かめたこと（macOS）：Windows の `platform_app_resources` だけを `CMAKE_PROJECT_INCLUDE` で差し込み、ディスクなしで構成
+  すると `rc/YsRecomp.rc` ができ、FileDescription・OriginalFilename・ICON が北米版の値 [C]。試験の定義の 4 通りの比べ
+  （16.4 と同じ方法、before = `e038fb1`）：117→117、117→117、49→49、49→49、変わった定義 0、順番も同じ [C]。
+  `scripts/build.sh --test`：33 本合格 [C]。
+- Windows：次の push の CI で rc.exe の段が通ることを確かめる（**確認待ち**。通れば `YsIandII_JP.rc` の段も初めて動く）。
