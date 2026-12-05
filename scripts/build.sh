@@ -5,12 +5,13 @@
 #        scripts/build.sh --test-all   -> build and run every test except the "history" group, several at a time
 #        scripts/build.sh --test-hist  -> build and run the "history" group
 #        scripts/build.sh --package    -> build, test the package ("package" group) and assemble the player package
-#                                         in dist/ (YsRecomp/ with YsRecomp.app + README.txt, and YsRecomp.zip)
+#                                         in dist/ (YsRecomp/ with YsRecomp.app + README.txt, and YsRecomp.zip;
+#                                         jp: YsIandII_JP/ with YsIandII_JP.app + README.txt, and YsIandII_JP.zip)
 #        --verbose                     -> show everything (full build and test output)
 #        --target NAME                 -> build only that target (repeatable; e.g. --target app_tests)
 #        --edition usa|jp|all          -> edition of the game (default all); the other editions' tests are left out
-#                                         (common tests always run). jp: only its boot test so far, no package
-#                                         (--package --edition jp stops; with all, usa only). As build.ps1 -Edition
+#                                         (common tests always run); --package builds the chosen editions'
+#                                         packages (all: usa and jp). As build.ps1 -Edition
 # Without --verbose, only build warnings and errors and the test summary are shown. To see a failed test's output:
 #   ctest --test-dir build -C Release -R <name> --output-on-failure
 # Generator: Ninja Multi-Config, so the executables go to build/Release/ as on Windows (tools/build_paths.py).
@@ -36,8 +37,8 @@ while [ $# -gt 0 ]; do
 done
 
 # Editions (tools/editions.py; the ctest label of each one's tests). PACKAGED: the ones with a player to package
-# (jp: later steps of Phase 3B).
-AVAILABLE="usa jp"; PACKAGED="usa"
+# (jp since Phase 3B-7).
+AVAILABLE="usa jp"; PACKAGED="usa jp"
 case "$EDITION" in
     all) EDITIONS="$AVAILABLE" ;;
     usa|jp) EDITIONS="$EDITION" ;;
@@ -117,7 +118,9 @@ if [ "$PACKAGE" = 1 ]; then
     fi
     py=python3; [ -x .venv/bin/python ] && py=.venv/bin/python
     for ed in $PACKAGES; do
-        "$py" tools/package/make_package.py --edition "$ed" build/Release/YsRecomp.app/Contents/MacOS/YsRecomp dist ||
+        # The edition's player (tools/editions.py: YsRecomp, YsIandII_JP)
+        exe=$("$py" -c "import sys; sys.path.insert(0, 'tools'); import editions; print(editions.get('$ed').exe)")
+        "$py" tools/package/make_package.py --edition "$ed" "build/Release/$exe.app/Contents/MacOS/$exe" dist ||
             { echo "Package assembly failed" >&2; exit 1; }
     done
 fi

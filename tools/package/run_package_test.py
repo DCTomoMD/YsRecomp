@@ -9,9 +9,15 @@ folder picker window would block the test) and runs the .exe with no game argume
   - with record_sessions=1, the recorded session goes to sessions/ next to the .exe.
 Also checks that building the package again keeps YsRecomp.ini, saves/, sessions/ and menu_font.bin.
 
-Usage: run_package_test.py YsRecomp.exe DISC_FOLDER WORK_FOLDER
-Without the disc in the folder: checks only the package and exits with 77 (skipped).
+--edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
+package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
+It runs on the interpreter only ("Interpreter only" line, no recompiled code yet) and makes no menu_font.bin or
+launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
+
+Usage: run_package_test.py [--edition usa|jp] [--bios FILE] YsRecomp.exe DISC_FOLDER WORK_FOLDER
+Without the disc in the folder (or, for jp, the BIOS file): checks only the package and exits with 77 (skipped).
 """
+import argparse
 import glob
 import os
 import shutil
@@ -22,25 +28,38 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_package  # noqa: E402
+import editions  # noqa: E402  (tools/, put on the path by make_package)
+
+# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
+CODE_LINE = {"usa": "Running the recompiled code", "jp": "Interpreter only"}
 
 
 def main():
-    exe, game_dir, work = sys.argv[1:4]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("exe")
+    ap.add_argument("game_dir")
+    ap.add_argument("work")
+    editions.add_argument(ap)
+    ap.add_argument("--bios", help="System Card file written to the settings (bios_file; needed by jp)")
+    a = ap.parse_args()
+    exe, game_dir, work = a.exe, a.game_dir, a.work
+    p = make_package.Package(a.edition)
+    name = p.exe
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    r = make_package.make(exe, work)
+    r = make_package.make(exe, work, a.edition)
     if not r:
         print("FAILED: the package was not built")
         return 1
     folder, zip_path = r
     images = make_package.launcher_images()
-    expected = sorted(list(make_package.FILES) + (["launcher"] if images else []))
+    expected = sorted(list(p.files) + (["launcher"] if images else []))
     if sorted(os.listdir(folder)) != expected:
         print(f"FAILED: the package folder has {sorted(os.listdir(folder))}, expected {expected}")
         return 1
     with zipfile.ZipFile(zip_path) as z:
         names = sorted(z.namelist())
-    want = sorted([f"YsRecomp/{n}" for n in make_package.FILES] + [f"YsRecomp/launcher/{n}" for n in images])
+    want = sorted([f"{name}/{n}" for n in p.files] + [f"{name}/launcher/{n}" for n in images])
     if names != want:
         print(f"FAILED: the zip has {names}")
         return 1
@@ -49,27 +68,32 @@ def main():
     for sub in ("saves", "sessions", "stale"):
         os.makedirs(os.path.join(folder, sub))
         open(os.path.join(folder, sub, "x"), "w").close()
-    for name in ("YsRecomp.ini", "menu_font.bin", "launcher_sfx.bin", "stale.txt"):
-        open(os.path.join(folder, name), "w").close()
-    make_package.make(exe, work)
+    for f_name in (f"{name}.ini", "menu_font.bin", "launcher_sfx.bin", "stale.txt"):
+        open(os.path.join(folder, f_name), "w").close()
+    make_package.make(exe, work, a.edition)
     kept = sorted(os.listdir(folder))
-    if kept != sorted(expected + list(make_package.KEEP)):
+    if kept != sorted(expected + list(p.keep)):
         print(f"FAILED: after building again, the folder has {kept}")
         return 1
-    print("OK: building again keeps the player's YsRecomp.ini, saves/, sessions/, menu_font.bin and launcher_sfx.bin")
+    print(f"OK: building again keeps the player's {', '.join(p.keep)} (and nothing else)")
 
     if not glob.glob(os.path.join(game_dir, "*.cue")):
         print(f"No .cue in {game_dir}: running-package test skipped.")
+        return 77
+    if a.edition != "usa" and not (a.bios and os.path.isfile(a.bios)):
+        print(f"No System Card file ({a.bios}): running-package test skipped.")
         return 77
     clean = tempfile.mkdtemp(prefix="ysrecomp_package_")
     try:
         with zipfile.ZipFile(zip_path) as z:
             z.extractall(clean)
-        game = os.path.join(clean, "YsRecomp")
-        ini = os.path.join(game, "YsRecomp.ini")
+        game = os.path.join(clean, name)
+        ini = os.path.join(game, f"{name}.ini")
         with open(ini, "w", encoding="utf-8") as f:
             f.write(f"fullscreen=0\nrecord_sessions=1\ngame_folder={os.path.abspath(game_dir)}\n")
-        r = subprocess.run([os.path.join(game, "YsRecomp.exe"), "--frames", "600", "--turbo"], cwd=game,
+            if a.bios:
+                f.write(f"bios_file={os.path.abspath(a.bios)}\n")
+        r = subprocess.run([os.path.join(game, f"{name}.exe"), "--frames", "600", "--turbo"], cwd=game,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         out = r.stdout + r.stderr
         ok = True
@@ -77,7 +101,7 @@ def main():
             print(out[-3000:])
             print(f"FAILED: exited with code {r.returncode}")
             ok = False
-        for line in ("Running the recompiled code", "Window closed after 600 frames"):
+        for line in (CODE_LINE[a.edition], "Window closed after 600 frames"):
             if line not in out:
                 print(f"FAILED: '{line}' missing from the output")
                 ok = False

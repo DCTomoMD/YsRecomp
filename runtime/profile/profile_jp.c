@@ -12,6 +12,9 @@ static const YsIdentity k_identity = {
     .ini_name = "YsIandII_JP.ini",
     .window_title = "Ys I & II (Japan)",
     .disc_name = "Ys I & II (Japan)",
+    /* Launcher (3B-7, Q7-1): ASCII, the Japanese release only (1989-12-21, the date already in app/launcher.c) */
+    .launcher_name = "Ys I & II",
+    .launcher_date = "JP 1989",
 };
 
 /* Redump format (.cue + 43 .bin), measured on the user's disc with `app_tests --fingerprint <cue>`

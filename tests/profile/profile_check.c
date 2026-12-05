@@ -72,13 +72,23 @@ int main(int argc, char **argv)
             printf("profile_check: FAILED: edition %s, expected %s\n", text(id->edition_id), argv[1]);
             fails++;
         }
-        const char *names[] = { id->app_id, id->ini_name, id->window_title, id->disc_name };
+        const char *names[] = { id->app_id, id->ini_name, id->window_title, id->disc_name, id->launcher_name,
+                                id->launcher_date };
         for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
             if (!names[i] || !names[i][0]) {
                 printf("profile_check: FAILED: an identity text is empty\n");
                 fails++;
                 break;
             }
+        /* The launcher draws its texts with the 8x8 font: printable ASCII only (Phase 3B-7) */
+        const char *launcher[] = { id->launcher_name, id->launcher_date };
+        for (size_t i = 0; i < 2; i++)
+            for (const char *c = launcher[i]; c && *c; c++)
+                if (*c < 0x20 || *c > 0x7E) {
+                    printf("profile_check: FAILED: launcher text \"%s\" is not printable ASCII\n", launcher[i]);
+                    fails++;
+                    break;
+                }
     }
     const YsBiosPolicy *bios = g_ys_profile.bios;
     if (bios) {

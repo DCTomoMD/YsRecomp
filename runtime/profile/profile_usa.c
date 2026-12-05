@@ -10,6 +10,8 @@ static const YsIdentity k_identity = {
     .ini_name = "YsRecomp.ini",
     .window_title = "Ys Book I & II",
     .disc_name = "Ys Book I & II (USA)",
+    .launcher_name = "Ys Book I & II",
+    .launcher_date = "JP 1989  US 1990",
 };
 
 /* Redump format (.cue + 43 .bin), measured on the user's disc with `app_tests --fingerprint <cue>`. */

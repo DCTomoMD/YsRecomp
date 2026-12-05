@@ -100,7 +100,15 @@ endfunction()
 #                        (tools/app/run_session_edition_test.py, Phase 3B-6);
 #   app_boot<suffix>     (disc and BIOS, 77 without them) the disc with its real BIOS for BOOT_FRAMES frames with
 #                        BOOT_INPUT (turbo, no window, no sound): the program runs to the end on the interpreter, with
-#                        the features of the profile's NULL parts kept off (tools/app/run_app_boot_test.py).
+#                        the features of the profile's NULL parts kept off (tools/app/run_app_boot_test.py);
+#   app_start<suffix>    (disc and BIOS, 77 without them) as app_start_ys: the player opens from a test configuration
+#                        (game_folder and bios_file) and runs 600 frames on the interpreter, the save next to it
+#                        (tools/app/run_app_start_test.py --edition, Phase 3B-7);
+#   app_launcher<suffix> (disc and BIOS, 77 without them) as app_launcher_ys: the start menu with keys pressed by
+#                        itself, this edition's game chosen; no launcher effects or menu font when the profile has none
+#                        (tools/app/run_launcher_test.py --edition, Phase 3B-7);
+#   app_package<suffix>  as app_package_ys: the edition's package (folder and zip, README per edition); with the disc
+#                        and BIOS, also run from a clean folder (77 without them) (PLATFORM_PACKAGE_TEST --edition).
 macro(ys_edition_player_interpreter)
     add_executable(${ARG_EXE} runtime/main.c)
     platform_app_executable(${ARG_EXE} DESCRIPTION "${ARG_DESCRIPTION}")
@@ -143,6 +151,20 @@ macro(ys_edition_player_interpreter)
         add_test(NAME app_session${ARG_SUFFIX} COMMAND ${PYTHON_EXE}
             "${CMAKE_SOURCE_DIR}/tools/app/run_session_edition_test.py" $<TARGET_FILE:${ARG_EXE}>
             "${CMAKE_BINARY_DIR}/app_output/session_${ARG_ID}")
+    endif()
+    if(PYTHON_EXE)
+        add_test(NAME app_start${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_start_test.py"
+            --edition ${ARG_ID} --bios "${SYSCARD2}" $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}"
+            "${CMAKE_BINARY_DIR}/app_output/start_${ARG_ID}")
+        set_tests_properties(app_start${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+        add_test(NAME app_launcher${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_launcher_test.py"
+            --edition ${ARG_ID} --bios "${SYSCARD2}" $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}"
+            "${CMAKE_BINARY_DIR}/app_output/launcher_${ARG_ID}")
+        set_tests_properties(app_launcher${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+        add_test(NAME app_package${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/${PLATFORM_PACKAGE_TEST}"
+            --edition ${ARG_ID} --bios "${SYSCARD2}" $<TARGET_FILE:${ARG_EXE}> "${YS_DISC_DIR}"
+            "${CMAKE_BINARY_DIR}/app_output/package_${ARG_ID}")
+        set_tests_properties(app_package${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     if(PYTHON_EXE AND ARG_BOOT_INPUT)
         add_test(NAME app_boot${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_boot_test.py"

@@ -2479,7 +2479,7 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
             SDL_Delay(4);
     }
     if (result == 1)
-        printf("Launcher: %s chosen, starting the game.\n", launcher_games[L->sel].name);
+        printf("Launcher: %s chosen, starting the game.\n", launcher_game(L->sel)->name);
     if (capturing)
         launcher_capture_free(&cap); /* the game started before the end: recorded next time */
     launcher_sound_free(&snd);

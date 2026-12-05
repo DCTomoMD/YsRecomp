@@ -6,27 +6,52 @@ Creates a test configuration (YsRecomp.ini) pointing at the disc folder, runs
   - the game ran with the recompiled code until the end of the frames;
   - the save was written to saves/ next to the configuration (portable version), 2 KB.
 
-Usage: run_app_start_test.py YsRecomp.exe DISC_FOLDER WORK_FOLDER
-Without the disc in the folder: exit code 77 (skipped).
+--edition jp (Phase 3B-7, test app_start_ysjp): the player of the JP edition (YsIandII_JP.ini), with the System Card
+file in the configuration too (--bios: that edition needs the real BIOS, bios_file). It has no recompiled code yet, so
+it checks the "Interpreter only" line instead, and that the configuration keeps bios_file.
+
+Usage: run_app_start_test.py [--edition usa|jp] [--bios FILE] PLAYER DISC_FOLDER WORK_FOLDER
+Without the disc in the folder (or, for jp, the BIOS file): exit code 77 (skipped).
 """
+import argparse
 import glob
 import os
 import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import editions  # noqa: E402
+
+# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
+CODE_LINE = {"usa": ("Running the recompiled code", "did not run the recompiled code"),
+             "jp": ("Interpreter only", "did not say it runs on the interpreter only")}
+
 
 def main():
-    exe, game_dir, work = sys.argv[1:4]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("exe")
+    ap.add_argument("game_dir")
+    ap.add_argument("work")
+    editions.add_argument(ap)
+    ap.add_argument("--bios", help="System Card file written to the configuration (bios_file; needed by jp)")
+    a = ap.parse_args()
+    exe, game_dir, work = a.exe, a.game_dir, a.work
+    ed = editions.get(a.edition)
     if not glob.glob(os.path.join(game_dir, "*.cue")):
         print(f"No .cue in {game_dir}: test skipped.")
         return 77
+    if ed.id != "usa" and not (a.bios and os.path.isfile(a.bios)):
+        print(f"No System Card file ({a.bios}): test skipped.")
+        return 77
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    ini = os.path.join(work, "YsRecomp.ini")
+    ini = os.path.join(work, f"{ed.exe}.ini")
     with open(ini, "w", encoding="utf-8") as f:
         f.write("; test configuration\nfullscreen=0\n")
         f.write(f"game_folder={os.path.abspath(game_dir)}\n")
+        if a.bios:
+            f.write(f"bios_file={os.path.abspath(a.bios)}\n")
 
     r = subprocess.run([exe, "--config", ini, "--frames", "600", "--turbo"], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=300)
@@ -36,8 +61,9 @@ def main():
     if r.returncode != 0:
         print(f"FAILED: exited with code {r.returncode}")
         ok = False
-    if "Running the recompiled code" not in r.stdout:
-        print("FAILED: did not run the recompiled code")
+    line, problem = CODE_LINE[ed.id]
+    if line not in r.stdout:
+        print(f"FAILED: {problem}")
         ok = False
     if "Window closed after 600 frames" not in r.stdout:
         print("FAILED: did not reach 600 frames")
@@ -50,6 +76,9 @@ def main():
         text = f.read()
         if os.path.abspath(game_dir) not in text:
             print("FAILED: the configuration lost the game folder")
+            ok = False
+        if a.bios and f"bios_file={os.path.abspath(a.bios)}" not in text.splitlines():
+            print("FAILED: the configuration lost the System Card file")
             ok = False
         # display options: the missing ones are written; the one the test set (windowed) stays
         for key in ("fullscreen=0", "resolution=desktop", "refresh_rate=auto", "vsync=1", "window_scale=3"):

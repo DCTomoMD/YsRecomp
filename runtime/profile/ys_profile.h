@@ -18,6 +18,10 @@ typedef struct YsIdentity {
     const char *ini_name;     /* settings file in that folder */
     const char *window_title; /* window and message boxes */
     const char *disc_name;    /* the disc as the player knows it (folder dialog and messages) */
+    /* The launcher's first cover (app/launcher.c, Phase 3B-7): the game's name and release line, drawn with the 8x8
+     * font (ASCII only: the menu's fallback font when the profile has no menu_font) */
+    const char *launcher_name;
+    const char *launcher_date;
 } YsIdentity;
 
 /* What identifies the supported copy of the disc (app/disc_id.c). Numbers about the disc, not its content. */

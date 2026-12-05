@@ -61,7 +61,8 @@ typedef struct Launcher {
     long done_tick; /* tick at which the loading message finished (0 = not yet) */
 } Launcher;
 
-extern const LauncherGame launcher_games[LAUNCHER_GAMES];
+/* The games on the covers, left to right (0 = this edition's game: name and date from the profile) */
+const LauncherGame *launcher_game(int i);
 
 /* Background and stars; selection on Ys Book I & II */
 void launcher_init(Launcher *L);

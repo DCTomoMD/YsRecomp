@@ -6,14 +6,13 @@
 #        .\build.ps1 -TestHist  -> build and run the "history" group (old bugs in long sessions): when touching
 #                                  smooth motion, crop, garbage frame or sound, and before large milestones
 #        .\build.ps1 -Package   -> build, test the package ("package" group) and assemble the player package in
-#                                  dist\ (YsRecomp\ and YsRecomp.zip)
+#                                  dist\ (YsRecomp\ and YsRecomp.zip; jp: YsIandII_JP\ and YsIandII_JP.zip)
 #        -Verbose               -> show everything (full build and test output)
 #        -VsPath FOLDER         -> another Visual Studio 2022 installation (the CI's Enterprise, found with
 #                                  vswhere); without it, the Build Tools in their usual folder
 #        -Edition usa|jp|all    -> edition of the game (default all). The tests of the other editions are left out
-#                                  (common tests always run); -Package builds the chosen editions' packages.
-#                                  jp: only its boot test so far, no package (-Package -Edition jp stops; with
-#                                  all, usa only).
+#                                  (common tests always run); -Package builds the chosen editions' packages
+#                                  (all: usa and jp).
 #                                  Which editions exist depends only on the disc and BIOS (YS_USA_CUE, YS_USA_BIOS;
 #                                  cmake/ys_edition.cmake), not on this option.
 # Without -Verbose, only build warnings and errors and the test summary (how many passed and which
@@ -25,9 +24,9 @@ param([switch]$Test, [switch]$TestAll, [switch]$TestHist, [switch]$Package, [swi
 $ErrorActionPreference = 'Stop'
 
 # Editions (tools/editions.py; the ctest label of each one's tests). $packaged: the ones with a player to package
-# (jp: later steps of Phase 3B).
+# (jp since Phase 3B-7).
 $available = @('usa', 'jp')
-$packaged = @('usa')
+$packaged = @('usa', 'jp')
 if ($Edition -eq 'all') { $editions = $available } else { $editions = @($Edition) }
 # Labels left out of the tests: the editions not chosen
 $excluded = @($available | Where-Object { $editions -notcontains $_ })
@@ -83,9 +82,11 @@ if ($Package) {
         $rc = Run-Filtered $ctest $targs '(?i)tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|Not Run|^\s+\d+ - '
         if ($rc -ne 0) { throw 'Package test failed' }
     }
-    # One package per edition (the executable's name per edition comes in Phase 3B; usa: YsRecomp.exe)
+    # One package per edition, with the edition's player (tools/editions.py: YsRecomp.exe, YsIandII_JP.exe)
     foreach ($ed in $packages) {
-        & python tools\package\make_package.py --edition $ed build\Release\YsRecomp.exe dist
+        $exe = & python -c "import sys; sys.path.insert(0, 'tools'); import editions; print(editions.get('$ed').exe)"
+        if ($LASTEXITCODE -ne 0) { throw "Unknown edition $ed" }
+        & python tools\package\make_package.py --edition $ed "build\Release\$exe.exe" dist
         if ($LASTEXITCODE -ne 0) { throw 'Package assembly failed' }
     }
 }

@@ -1,8 +1,9 @@
 """Preview of the reflection on the ice: HTML page to pick a sword, shield and armor and watch Adol and his reflection
 walking.
 
-Usage: python tools\\equip\\equip_ice_preview.py PCE_TRACE CUE BIOS [OUTPUT.html]
+Usage: python tools\\equip\\equip_ice_preview.py [--edition usa] PCE_TRACE CUE BIOS [OUTPUT.html]
   (default output: games\\ys\\generated\\equip_ice_preview.html, outside Git: it holds the game's frames)
+  --edition (Phase 3B-7): only usa, as equip_preview.py (another edition stops with exit code 1).
 
 Checks (and fails with exit code 1 if something does not match): with the game's own drawings, the rule of
 equip_art.ice_compose gives exactly the ice frames on the disc, in the sword set and the sword-and-shield set, except
@@ -78,11 +79,10 @@ def encode(frames, colors):
 
 
 def main():
-    if len(sys.argv) < 4:
-        print(__doc__)
-        return 2
-    pce_trace, cue, bios = (os.path.abspath(a) for a in sys.argv[1:4])
-    out = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "games", "ys", "generated", "equip_ice_preview.html")
+    args = P.parse_args("equip_ice_preview", __doc__, "equip_ice_preview.html")
+    if isinstance(args, int):
+        return args
+    pce_trace, cue, bios, out = args
     if not (os.path.exists(cue) and os.path.exists(bios)):
         print(f"equip_ice_preview: missing disc or BIOS ({cue} / {bios}; skipped)")
         return 77

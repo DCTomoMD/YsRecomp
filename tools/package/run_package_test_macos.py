@@ -13,9 +13,16 @@ ones are never touched. In it, a YsRecomp.ini with only the disc folder (the fol
   - the save goes to saves/ in that folder (2 KB); with record_sessions=1, the session goes to sessions/;
   - nothing is written next to the app or inside it (its signature is still valid afterwards).
 
-Usage: run_package_test_macos.py YsRecomp.app/Contents/MacOS/YsRecomp DISC_FOLDER WORK_FOLDER
-Without the disc in the folder: checks only the package and exits with 77 (skipped).
+--edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
+package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
+It runs on the interpreter only ("Interpreter only" line, no recompiled code yet) and makes no menu_font.bin or
+launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
+
+Usage: run_package_test_macos.py [--edition usa|jp] [--bios FILE] YsRecomp.app/Contents/MacOS/YsRecomp DISC_FOLDER
+       WORK_FOLDER
+Without the disc in the folder (or, for jp, the BIOS file): checks only the package and exits with 77 (skipped).
 """
+import argparse
 import glob
 import os
 import plistlib
@@ -27,9 +34,12 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_package  # noqa: E402
+import editions  # noqa: E402  (tools/, put on the path by make_package)
 
-EXE = make_package.EXE  # YsRecomp
+EXE = make_package.EXE  # YsRecomp (set per edition in main)
 FILES = sorted([f"{EXE}.app", "README.txt"])
+# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
+CODE_LINE = {"usa": "Running the recompiled code", "jp": "Interpreter only"}
 FORBIDDEN = ("reference", "Geargrafx", "huc6280-tests", "mednafen", ".cue", ".bin", ".pce", ".brm", ".ini",
              "menu_font.bin", "launcher_sfx.bin")
 
@@ -63,10 +73,20 @@ def check_package(folder, zip_path):
 
 
 def main():
-    exe, game_dir, work = sys.argv[1:4]
+    global EXE, FILES
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("exe")
+    ap.add_argument("game_dir")
+    ap.add_argument("work")
+    editions.add_argument(ap)
+    ap.add_argument("--bios", help="System Card file written to the settings (bios_file; needed by jp)")
+    a = ap.parse_args()
+    exe, game_dir, work = a.exe, a.game_dir, a.work
+    EXE = make_package.Package(a.edition).exe
+    FILES = sorted([f"{EXE}.app", "README.txt"])
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    r = make_package.make(exe, work)
+    r = make_package.make(exe, work, a.edition)
     if not r:
         print("FAILED: the package was not built")
         return 1
@@ -79,7 +99,7 @@ def main():
     print(f"OK: package with {FILES} ({os.path.getsize(zip_path) // 1024} KB zipped), signature valid")
     # Build again on top of a folder with something else in it: made anew (the player's data is never there)
     open(os.path.join(folder, "stale.txt"), "w").close()
-    make_package.make(exe, work)
+    make_package.make(exe, work, a.edition)
     if sorted(os.listdir(folder)) != FILES:
         print(f"FAILED: after building again, the folder has {sorted(os.listdir(folder))}")
         return 1
@@ -87,6 +107,9 @@ def main():
 
     if not glob.glob(os.path.join(game_dir, "*.cue")):
         print(f"No .cue in {game_dir}: running-package test skipped.")
+        return 77
+    if a.edition != "usa" and not (a.bios and os.path.isfile(a.bios)):
+        print(f"No System Card file ({a.bios}): running-package test skipped.")
         return 77
     clean = tempfile.mkdtemp(prefix="ysrecomp_package_")
     try:
@@ -98,6 +121,8 @@ def main():
         os.makedirs(user)
         with open(os.path.join(user, f"{EXE}.ini"), "w", encoding="utf-8") as f:
             f.write(f"fullscreen=0\nrecord_sessions=1\ngame_folder={os.path.abspath(game_dir)}\n")
+            if a.bios:
+                f.write(f"bios_file={os.path.abspath(a.bios)}\n")
         env = {**os.environ, "PCE_USER_DIR": user}
         r = subprocess.run([os.path.join(app, "Contents", "MacOS", EXE), "--frames", "600", "--turbo"], cwd=clean,
                            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
@@ -107,7 +132,7 @@ def main():
             print(out[-3000:])
             print(f"FAILED: exited with code {r.returncode}")
             ok = False
-        for line in ("Running the recompiled code", "Window closed after 600 frames"):
+        for line in (CODE_LINE[a.edition], "Window closed after 600 frames"):
             if line not in out:
                 print(f"FAILED: '{line}' missing from the output")
                 ok = False

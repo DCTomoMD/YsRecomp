@@ -1,8 +1,11 @@
 """Preview of the equipment on Adol (hand-drawn swords and shields): HTML page to pick a sword, shield and armor and
 watch Adol walking.
 
-Usage: python tools\\equip\\equip_preview.py PCE_TRACE CUE BIOS [OUTPUT.html]
+Usage: python tools\\equip\\equip_preview.py [--edition usa] PCE_TRACE CUE BIOS [OUTPUT.html]
   (default output: games\\ys\\generated\\equip_preview.html, outside Git: it holds the game's frames)
+  --edition (Phase 3B-7): only usa has the equipment values (the sessions, frames and patterns below were read on its
+  disc). Another edition stops with exit code 1 and says why (its profile's equip part is NULL: UNKNOWN on that disc,
+  review_jp/04_phase3b_plan.md); none of these values is used for it.
 
 Adol's frames come from the player's disc: pce_trace runs the session games\\ys\\sessions\\session_20261017_153505
 (with the BIOS) up to frame 12259 (still without a sword) and up to 25000 (with the sword) and saves the state; the
@@ -15,6 +18,7 @@ Checks (and fails with exit code 1 if something does not match): the blade in ev
 without; each shield showing in every frame; each piece changing the image; and the page, which builds Adol in
 layers (body, sword, shield), equal to the direct drawing of equip_art.compose in every combination.
 """
+import argparse
 import json
 import os
 import subprocess
@@ -26,6 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pcerecomp_dir  # noqa: E402
+import editions  # noqa: E402
 sys.path.insert(0, pcerecomp_dir.TRACE_TOOLS)
 import equip_art as A  # noqa: E402
 import vdc_state as V  # noqa: E402
@@ -261,12 +266,34 @@ def encode(layers_by_key, colors):
     return out
 
 
+# The editions whose equipment values (sessions, frames, patterns of this file and equip_art.py) were read on their disc
+EQUIP_EDITIONS = ("usa",)
+
+
+def parse_args(name, doc, default_html):
+    """PCE_TRACE CUE BIOS [OUTPUT.html] [--edition]: (pce_trace, cue, bios, out), or an exit code (int) for an edition
+    without equipment values."""
+    ap = argparse.ArgumentParser(prog=f"{name}.py", description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("pce_trace")
+    ap.add_argument("cue")
+    ap.add_argument("bios")
+    ap.add_argument("out", nargs="?")
+    editions.add_argument(ap)
+    a = ap.parse_args()
+    ed = editions.get(a.edition)
+    if ed.id not in EQUIP_EDITIONS:
+        print(f"{name}: edition {ed.id} has no equipment values (its profile's equip part is NULL: UNKNOWN on its "
+              f"disc); nothing to preview")
+        return 1
+    out = a.out or os.path.join(ed.game_dir, "generated", default_html)
+    return os.path.abspath(a.pce_trace), os.path.abspath(a.cue), os.path.abspath(a.bios), out
+
+
 def main():
-    if len(sys.argv) < 4:
-        print(__doc__)
-        return 2
-    pce_trace, cue, bios = (os.path.abspath(a) for a in sys.argv[1:4])
-    out = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "games", "ys", "generated", "equip_preview.html")
+    args = parse_args("equip_preview", __doc__, "equip_preview.html")
+    if isinstance(args, int):
+        return args
+    pce_trace, cue, bios, out = args
     if not (os.path.exists(cue) and os.path.exists(bios)):
         print(f"equip_preview: missing disc or BIOS ({cue} / {bios}; skipped)")
         return 77

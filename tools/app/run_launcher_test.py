@@ -7,9 +7,15 @@ Runs `YsRecomp --config <ini> --launcher-test <folder> --frames 120 --turbo` twi
   - Ys I & II was chosen and the game ran the requested frames;
   - the 3 saved screens exist, have an image (are not black) and differ from each other.
 
-Usage: run_launcher_test.py YsRecomp.exe DISC_FOLDER WORK_FOLDER
-Without the disc in the folder: exit code 77 (skipped).
+--edition jp (Phase 3B-7, test app_launcher_ysjp): the player of the JP edition (YsIandII_JP), with the System Card
+file in the settings (--bios, required by that edition). Its profile has no launcher effects and no menu font (NULL),
+so it checks instead that nothing is recorded or read (no hidden console, no launcher_sfx.bin, no menu_font.bin) and
+that its own game ("Ys I & II", the profile's launcher name) is chosen; the screens and the options menu as above.
+
+Usage: run_launcher_test.py [--edition usa|jp] [--bios FILE] PLAYER DISC_FOLDER WORK_FOLDER
+Without the disc (or, for jp, the BIOS file): exit code 77 (skipped).
 """
+import argparse
 import glob
 import hashlib
 import os
@@ -17,6 +23,13 @@ import shutil
 import struct
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import editions  # noqa: E402
+
+# Per edition: the launcher's first game (identity.launcher_name of runtime/profile/profile_<id>.c) and whether its
+# profile has the launcher effects and the menu font (launcher_sfx, menu_font)
+EXPECT = {"usa": ("Ys Book I & II", True), "jp": ("Ys I & II", False)}
 
 
 def lit_fraction(bmp):
@@ -45,16 +58,30 @@ def run(exe, ini, work):
 
 
 def main():
-    exe, game_dir, work = sys.argv[1:4]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("exe")
+    ap.add_argument("game_dir")
+    ap.add_argument("work")
+    editions.add_argument(ap)
+    ap.add_argument("--bios", help="System Card file written to the settings (bios_file; needed by jp)")
+    a = ap.parse_args()
+    exe, game_dir, work = a.exe, a.game_dir, a.work
+    ed = editions.get(a.edition)
+    game, has_sfx = EXPECT[ed.id]
     if not glob.glob(os.path.join(game_dir, "*.cue")):
         print(f"No .cue in {game_dir}: test skipped.")
         return 77
+    if ed.id != "usa" and not (a.bios and os.path.isfile(a.bios)):
+        print(f"No System Card file ({a.bios}): test skipped.")
+        return 77
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    ini = os.path.join(work, "YsRecomp.ini")
+    ini = os.path.join(work, f"{ed.exe}.ini")
     with open(ini, "w", encoding="utf-8") as f:
         f.write("; test configuration\nfullscreen=0\n")
         f.write(f"game_folder={os.path.abspath(game_dir)}\n")
+        if a.bios:
+            f.write(f"bios_file={os.path.abspath(a.bios)}\n")
     ok = True
 
     def need(cond, msg):
@@ -65,10 +92,16 @@ def main():
 
     r = run(exe, ini, work)
     need(r.returncode == 0, f"1st time exited with code {r.returncode}")
-    need("recorded by the hidden console: 3 of 3" in r.stdout, "the hidden console did not record the 3 effects")
-    need(os.path.isfile(os.path.join(work, "launcher_sfx.bin")), "launcher_sfx.bin was not written")
-    need(os.path.isfile(os.path.join(work, "menu_font.bin")), "the menu font was not copied")
-    need("Ys Book I & II chosen" in r.stdout, "Ys Book I & II was not chosen")
+    if has_sfx:
+        need("recorded by the hidden console: 3 of 3" in r.stdout, "the hidden console did not record the 3 effects")
+        need(os.path.isfile(os.path.join(work, "launcher_sfx.bin")), "launcher_sfx.bin was not written")
+        need(os.path.isfile(os.path.join(work, "menu_font.bin")), "the menu font was not copied")
+    else:  # NULL parts of the profile: nothing taken from the disc for the launcher or the menu
+        need("hidden console" not in r.stdout and "Ys effects" not in r.stdout,
+             "effects were recorded or read, but the profile has no launcher effects")
+        need(not os.path.exists(os.path.join(work, "launcher_sfx.bin")), "launcher_sfx.bin was written")
+        need(not os.path.exists(os.path.join(work, "menu_font.bin")), "menu_font.bin was written")
+    need(f"Launcher: {game} chosen" in r.stdout, f"{game} was not chosen")
     need("Window closed after 120 frames" in r.stdout, "the game did not run after the launcher")
     need("options menu opened" in r.stdout and "options menu closed" in r.stdout,
          "the options menu did not open and close in the launcher")
@@ -86,10 +119,17 @@ def main():
 
     r = run(exe, ini, work)
     need(r.returncode == 0, f"2nd time exited with code {r.returncode}")
-    need("Ys effects read from" in r.stdout and "hidden console" not in r.stdout,
-         "2nd time: the effects did not come from launcher_sfx.bin")
-    need("Ys Book I & II chosen" in r.stdout, "2nd time: Ys Book I & II was not chosen")
-    print("OK: start menu, Ys effects and start of the game." if ok else "FAILED")
+    if has_sfx:
+        need("Ys effects read from" in r.stdout and "hidden console" not in r.stdout,
+             "2nd time: the effects did not come from launcher_sfx.bin")
+    else:
+        need("hidden console" not in r.stdout and "Ys effects" not in r.stdout, "2nd time: effects recorded or read")
+    need(f"Launcher: {game} chosen" in r.stdout, f"2nd time: {game} was not chosen")
+    if has_sfx:
+        print("OK: start menu, Ys effects and start of the game." if ok else "FAILED")
+    else:
+        print(f"OK: start menu without effects ({ed.id}: no launcher_sfx in the profile) and start of the game."
+              if ok else "FAILED")
     return 0 if ok else 1
 
 

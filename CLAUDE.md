@@ -367,8 +367,12 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   `runtime/app/session_edition.c`。`check_layers.py` の規則 7 の唯一の例外）。Python のツールは `editions.session_edition`
   （`check_session.py --edition` は「期待する版」。違えば終了コード 2）。日本版の台本には `# edition: jp` が要る
   （`tests/input/ys_jp_boot.txt`）。
-  `--version` はどの実行ファイルでも `<app_id> edition <edition_id>`。`--package --edition jp` は「まだない」で終わる
-  （`all` は北米版だけを作る）。ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、
+  `--version` はどの実行ファイルでも `<app_id> edition <edition_id>`。`--package --edition jp`（3B-7）は
+  `dist/YsIandII_JP/`（実行ファイルと、`package/README_jp.txt` か `README_jp-macOS.txt` から作る `README.txt`）と `.zip` を作る
+  （`all` は両方。`make_package.py` の `Package`）。日本版の試験 `app_start_ysjp`（quick）・`app_launcher_ysjp`・
+  `app_package_ysjp`（package）は ini に `bios_file` を書く。ランチャーの最初の表紙の名前と年は profile の
+  `identity.launcher_name`・`launcher_date`（ASCII だけ）。ツールの `--edition` は `tools_edition_args`（quick）が確かめ、
+  装備のプレビューは日本版を終了コード 1 で拒む（`make_icon.py` は版の引数なし。絵は共通）。ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、
   `equip_frames`）はまだ北米版のもの（版ごとの名前は 3C）。
 
 ### CI（GitHub Actions、Windows x64）

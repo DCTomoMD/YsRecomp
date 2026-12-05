@@ -191,6 +191,10 @@ if(PYTHON_EXE)
     add_test(NAME host_layers COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/check_layers.py"
         --pcerecomp "${PCERECOMP_DIR}")
     set_tests_properties(host_layers PROPERTIES PASS_REGULAR_EXPRESSION "check_layers: OK")
+    # Phase 3B-7 (M2-4): the edition argument of the tools CMake calls (--help, an unknown edition, the equipment
+    # previews refusing jp); no disc, no executable
+    add_test(NAME tools_edition_args COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_tools_edition_test.py")
+    set_tests_properties(tools_edition_args PROPERTIES PASS_REGULAR_EXPRESSION "tools_edition_args: OK")
 endif()
 
 
@@ -231,7 +235,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
 set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
     app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp app_bios_flow_ysjp
-    app_menu_disabled app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp)
+    app_menu_disabled app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp tools_edition_args
+    app_start_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp)
@@ -244,7 +249,7 @@ set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dia
     app_prep_ys)
 set(TESTS_HISTORY cd_pop_ys motion_save_ys crop_flash_ys item_window_ys motion_intro2_ys
     motion_cave_ys motion_light_ys motion_ys motion_temple_ys gpu_window_ys)
-set(TESTS_PACKAGE app_package_ys app_launcher_ys)
+set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_ysjp)
 # No test shows on screen or plays sound: the window opens hidden (PCE_HIDDEN_WINDOW, runtime/main.c: no
 # fullscreen, no focus, no V-Sync) and the sound goes to SDL's dummy audio device (it consumes at the real pace:
 # the sound queues of the real-time tests still count). Tests that measure real time or count what the window

@@ -1135,3 +1135,149 @@ push 後の CI（ROM なし）では、試験が 42 → 45 本、実際に動い
 | B6-4 | Windows での 3B-6 の確認（15.6） | 後日の実機 [W] |
 | B5-6 | 記録は済んだ（15.2）。直すのは 3C | 3C |
 | B5-1（Windows）、B5-2、B5-3、B5-4、B5-5 | 14.9 のとおり | 14.9 のとおり |
+
+---
+
+## 16. 3B-7 の結果（2026-12-06、macOS arm64）：ツールの版の引数（M2-4）、日本版のパッケージ、ランチャーの文言（B5-5）
+
+B1-4（M2-4）と B5-5 を閉じた。北米版の試験の定義（名前・コマンド・期待値）は変えていない（16.4）。
+
+### 16.1 決めたこと（2026-12-06、ユーザーの回答。すべて推奨案）
+
+| ID | 問い | 決定 |
+|---|---|---|
+| Q7-1 | ランチャー（B5-5） | **最初の表紙の名前と年だけを版ごとにし、profile の `identity` に置く**（`launcher_name`・`launcher_date`。ASCII だけ：日本版にはゲームの文字がなく、ランチャーは手描きの代わりのフォントで書く。漢字は System Card 由来なので使えない）。北米版は今と同じ文字列、日本版は `Ys I & II`・`JP 1989`。表紙の絵はアイコン（Q4）と同じく共通のまま |
+| Q7-2 | 日本版のパッケージ | **macOS と Windows の両方**。`dist/YsIandII_JP/`（`YsIandII_JP.exe` か `.app` と `README.txt`）と `dist/YsIandII_JP.zip`。`menu_font.bin`・`launcher_sfx.bin` は作られないので、入れも残しもしない。`--edition all` は両方を作る |
+| Q7-3 | README_jp | **日本語で OS ごとに 2 本**（`package/README_jp.txt`、`package/README_jp-macOS.txt`）。System Card 3.0 が要ること、BIOS → フォルダの選び方、使えない機能、北米版のディスクとセッションは使えないこと。ROM・BIOS に由来する文はない |
+| Q7-4 | `app_package_ysjp` | 北米版と同じ形。中身は ROM なしでも確かめ、本物の BIOS とディスクがあれば空のフォルダから ini 経由で 600 フレーム（なければ 77） |
+| Q7-5 | M2-4 のツール | `--edition`（既定 `usa`）。今の位置引数の呼び方はそのまま。装備のプレビュー 2 本は日本版を終了コード 1 で拒む。`app_start_ysjp`・`app_launcher_ysjp` を足す。`make_icon.py` は引数を足さない（Q4 で絵が共通のため不要）。`--help` と引数の試験を足す |
+
+- 計画表（4 章）の 3B-7 にある「パッケージは Windows のみ」は、M3-6 で macOS のパッケージができたので、両方で作る形にした。
+
+### 16.2 変更の内容
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/profile/ys_profile.h`、`profile_usa.c`、`profile_jp.c` | `YsIdentity` に `launcher_name`・`launcher_date`。北米版は `launcher.c` にあった文字列をそのまま移した（`Ys Book I & II`、`JP 1989  US 1990`）。日本版は新しく決めた名前（`Ys I & II`、`JP 1989`。年は `launcher.c` の確認済みの日付 1989-12-21 の注記から） |
+| `runtime/app/launcher.{h,c}`、`runtime/main.c` | 配列 `launcher_games[]` を関数 `launcher_game(i)` に替えた。0 番は profile の名前と年、1・2 番（Ys III、Ys IV）は今までどおり |
+| `tests/profile/profile_check.c` | 2 つの文が空でないことと、印字できる ASCII だけであること（ランチャーは 8x8 のフォントで書くため） |
+| `tools/package/make_package.py` | 版ごとの中身を `Package(edition)` にまとめた（実行ファイル名、README、残すもの、入れるゲームのデータ）。北米版の `EXE`・`FILES`・`KEEP`・`GAME_DATA` は前と同じ値で残る。渡された実行ファイルがその版のものでなければ止まる |
+| `package/README_jp.txt`、`package/README_jp-macOS.txt`（新規） | 日本語の README（Q7-3） |
+| `tools/package/run_package_test.py`（Windows）、`run_package_test_macos.py` | `--edition`・`--bios`。日本版は ini に `bios_file`、`Interpreter only` の行を見る。引数なしの動きは前と同じ |
+| `tools/app/run_app_start_test.py`、`run_launcher_test.py` | 同じく `--edition`・`--bios`。ランチャーは、日本版では効果音とメニューの文字を記録も読み込みもしないこと（`hidden console`・`Ys effects` の行がなく、`launcher_sfx.bin`・`menu_font.bin` がない）と、`Launcher: Ys I & II chosen` を確かめる |
+| `tools/equip/equip_preview.py`、`equip_ice_preview.py` | `--edition`。値を持つのは `usa` だけ（`EQUIP_EDITIONS`）。ほかの版は理由の文と終了コード 1。既定の出力先は版の `game_dir` の下 |
+| `tools/app/run_tools_edition_test.py`（新規） | 試験 `tools_edition_args`（16.3） |
+| `scripts/build.sh`、`build.ps1` | パッケージを作る版に `jp`。実行ファイルの名前を `tools/editions.py` から取る |
+| `cmake/ys_edition.cmake`、`CMakeLists.txt` | インタプリタだけの版の試験に `app_start<suffix>`・`app_launcher<suffix>`・`app_package<suffix>`。共通の `tools_edition_args`。ラベル：`tools_edition_args`・`app_start_ysjp` は quick、`app_launcher_ysjp`・`app_package_ysjp` は package |
+| `CLAUDE.md` | 「`--package --edition jp` はまだない」の文を今の形に替えた（それ以外の更新は 3B-8） |
+
+### 16.3 試験
+
+| 試験 | ROM | 確かめること |
+|---|---|---|
+| `tools_edition_args`（quick、共通） | 不要 | 7 本（装備のプレビュー 2、`run_app_start_test`、`run_launcher_test`、`make_package`、パッケージの試験 2）の `--help` が `--edition` を出す。`--edition xx` で終了コード 2 と `unknown edition 'xx'`（ほかの引数を読む前）。装備のプレビュー 2 本は `--edition jp` で終了コード 1 と `edition jp has no equipment values` |
+| `app_start_ysjp`（quick） | 日本版と BIOS（なければ 77） | ini（`game_folder`・`bios_file`）だけで起動し、`Interpreter only`、600 フレーム、`saves/` に 2048 バイト、ini に `bios_file` と画面の既定値が残る（約 2 秒） |
+| `app_launcher_ysjp`（package） | 同上 | ランチャーをキーで動かし、画面 4 枚が違う、オプションメニューの開閉、`Launcher: Ys I & II chosen`、効果音とメニューの文字がないこと（2 回） |
+| `app_package_ysjp`（package） | 中身は不要。走らせる部分は日本版と BIOS（なければ 77） | フォルダと zip の中身（macOS：`YsIandII_JP.app` と `README.txt`、署名が有効、作り直すと新しくなる。Windows：`YsIandII_JP.exe` と `README.txt`（と `launcher/`）、アイコン、`/MT`、作り直しで ini・`saves/`・`sessions/` だけが残る）。展開した zip から ini 経由で 600 フレーム、セーブと録画がユーザーのフォルダへ |
+
+- 期待値の文字列は、コードの中の英語の文と、profile に決めた名前（`Ys I & II`）だけ。ROM・BIOS に由来する値はない。
+
+わざと壊すと失敗すること [C]：
+- 日本版の `launcher_name` に ASCII でない文字（`Ⅰ`）を入れると、`profile_ysjp`（`not printable ASCII`）と `app_launcher_ysjp` が失敗する。
+- `equip_preview.py` の `EQUIP_EDITIONS` に `jp` を足すと、`tools_edition_args` が失敗する（日本版を拒まず、ディスクがないとして 77 で終わるため）。
+- 元に戻すとすべて合格。
+
+### 16.4 北米版の試験の定義が前と同じこと（macOS、[C]）
+
+15.4 と同じ方法（基準 `6f9c9b9`（HEAD）を `git archive` で、作業ツリーを別のフォルダに写し、同じ場所で 4 通りに構成して、
+`ctest --show-only=json-v1` を試験の名前ごとに比べた）。
+
+| 構成 | before | after | 差 |
+|---|---|---|---|
+| 北米版あり・日本版あり | 113 本 | 117 本 | 増えたのは `tools_edition_args`・`app_start_ysjp`・`app_launcher_ysjp`・`app_package_ysjp`。定義が変わった試験 0、消えた試験 0、順番も同じ |
+| 北米版あり・日本版なし | 113 本 | 117 本 | 同じ |
+| 北米版なし・日本版あり | 45 本 | 49 本 | 同じ |
+| 両方なし | 45 本 | 49 本 | 同じ |
+
+- ラベル（両方あり）：`quick` 31 → 33、`jp` 11 → 14、`package` 2 → 4。`usa` 82、`console` 21、`recomp` 49、`history` 10 は同じ。
+- 定義は同じでも、北米版の 5 本（`app_start_ys`・`app_launcher_ys`・`app_package_ys`・`equip_preview_ys`・`equip_ice_preview_ys`）は
+  中身を替えたスクリプトを呼ぶ。5 本とも合格（16.5）。
+- T1（`tools/profile_values.py HEAD`）：数は 0 件が出て 0 件が入った。文字列は 2 件が出て 4 件が入った。出た 2 件（`Ys Book I & II`、
+  `JP 1989  US 1990`）は北米版の profile に入ったものと同じ。**差が 2 件**：日本版の `Ys I & II` と `JP 1989` は新しく決めた名前で、
+  コードから移した値ではない（3B-2 の `window_title` などと同じ扱い。文字列には `--allow` がないので、差のまま記録する）。
+  新しい数は 0・1 だけ。
+
+### 16.5 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告なし |
+| 新しい試験と、スクリプトを替えた北米版の試験 | `tools_edition_args`、`app_start_ysjp`、`app_launcher_ysjp`、`app_package_ysjp`、`app_start_ys`、`app_launcher_ys`、`app_package_ys`、`equip_preview_ys`、`equip_ice_preview_ys`、`profile_ysjp`、`host_layers`、`app_features_ys`、`app_features_ysjp`、`app_launcher` の 14 本すべて合格 |
+| `--test-all`（history 以外） | 107 本：合格 106、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）、失敗 0（19 分 30 秒） |
+| `--package`（`--edition all`） | `package` の 4 本が合格。`dist/YsRecomp/`・`dist/YsRecomp.zip`（19757 KB）と `dist/YsIandII_JP/`・`dist/YsIandII_JP.zip`（6419 KB） |
+| 手で：日本版のランチャーの画面（`--launcher-test` の 40 フレーム目を 1 枚だけ見た） | 表紙 3 枚と、代わりのフォントの英字の文（`PC-ENGINE RECOMP PROJECT`、選んだ表紙の名前と年）。日本版に効果音はない |
+
+### 16.6 Windows の実機での確認手順（保留：後日まとめて行う。15.6 と同じ形）
+
+before は `6f9c9b9`、after はブランチの先頭（3B-7 のコミットを含む）。サブモジュールは変えていない。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before
+git fetch; git checkout 6f9c9b9; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b7_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b7_before_names.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b7_before_testall.txt
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b7_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 117
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b7_after_names.txt
+Compare-Object (Get-Content b7_before_names.txt) (Get-Content b7_after_names.txt)
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b7_after_testall.txt
+ctest --test-dir build -C Release -R "tools_edition_args|app_start_ys|app_launcher_ys|app_package_ys|profile_ysjp" -V *> b7_after_new.txt
+.\build.ps1 -Test -Edition usa *> b7_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b7_after_ed_jp_quick.txt
+.\build.ps1 -Package -Edition jp *> b7_after_pkg_jp.txt
+.\build.ps1 -Package *> b7_after_pkg_all.txt
+Get-ChildItem dist | Select-Object Name, Length | Out-String | Set-Content b7_after_dist.txt
+git status --short
+Select-String -Path b7_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|FAILED|OK:|Package:|Zip:|YsIandII_JP|YsRecomp" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b7_results.txt
+```
+
+| ID | 確かめること | 合格の条件 |
+|---|---|---|
+| W1 | ビルド | `b7_after_build.txt` に `warning` の行がない（`launcher.c`、`profile_*.c`） |
+| W2 | 試験の本数と名前 | before 113、after 117。`Compare-Object` は `tools_edition_args`・`app_start_ysjp`・`app_launcher_ysjp`・`app_package_ysjp`（`=>`）の 4 行だけ |
+| W3 | 全試験（history 以外） | before 103 本、after 107 本。新しい 4 本以外の合格・skip・失敗が前後で同じ |
+| W4 | 新しい試験と替えた試験 | `b7_after_new.txt` で `tools_edition_args: OK`、`app_start_ysjp`・`app_launcher_ysjp`・`app_package_ysjp`（`OK: package with ['README.txt', 'YsIandII_JP.exe'` と `launcher` を含む行、`OK: the package ran in a clean folder`）、北米版の `app_start_ys`・`app_launcher_ys`・`app_package_ys` が合格 |
+| W5 | `-Edition` | `-Test -Edition usa`：25 本（24 → 25：`tools_edition_args`）。`-Test -Edition jp`：28 本（26 → 28：`tools_edition_args`・`app_start_ysjp`） |
+| W6 | パッケージ | `-Package -Edition jp`：`dist\YsIandII_JP\`（`YsIandII_JP.exe`、`README.txt`、`launcher\`）と `dist\YsIandII_JP.zip`。`README.txt` をメモ帳で開くと日本語が化けずに読める（UTF-8、改行 CRLF）。`-Package`（all）：`dist\YsRecomp\` と `dist\YsIandII_JP\` の両方。`dist\YsRecomp\` の ini・`saves\`・`sessions\` は残る |
+| W7 | 手で 1 回 | `dist\YsIandII_JP\YsIandII_JP.exe` をダブルクリック → BIOS の選択 → フォルダの選択 → ランチャーの最初の表紙の文が `YS I & II` / `RELEASED JP 1989` → ゲーム。エクスプローラーで `.exe` にアイコンがある |
+| W8 | 作業ツリー | `git status --short` に `??` のログ以外が出ない |
+
+貼っていただくもの：`b7_results.txt`、`b7_after_dist.txt`、`git status --short`。
+push 後の CI（ROM なし）では、試験が 45 → 49 本、実際に動いて合格するものが 1 本増え（`tools_edition_args`）、77 の skip が 3 本増える
+（`app_start_ysjp`・`app_launcher_ysjp`・`app_package_ysjp`。最後はパッケージの中身を確かめてから 77）はず [A]。
+
+### 16.7 macOS で手で確かめていただくこと（任意）
+
+| ID | 手順 | 見えるはずのもの |
+|---|---|---|
+| M1 | `scripts/build.sh --package` のあと、`dist/YsIandII_JP.zip` を Finder で展開し、`YsIandII_JP.app` を右クリック→「開く」 | 1 回目だけ「開く」の確認。BIOS とフォルダはすでに ini にあれば窓なし（`~/Library/Application Support/YsIandII_JP/`）。ランチャーの最初の表紙の文が `YS I & II` / `RELEASED JP 1989` |
+| M2 | `dist/YsIandII_JP/README.txt` をテキストエディットで開く | 日本語の README（Mac 版） |
+| M3 | `dist/YsRecomp/YsRecomp.app` で同じく | ランチャーの最初の表紙の文は前と同じ（`Ys Book I & II`、`JP 1989  US 1990`。字の形はメニューの文字による） |
+
+### 16.8 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B7-1 | Windows での 3B-7 の確認（16.6）。とくに W6（メモ帳での日本語の README）と W7（`.exe` のアイコン） | 後日の実機 [W] |
+| B7-2 | 日本版の表紙の絵（`YS I II.jpg` は共通のまま）。分けるなら絵はユーザーが用意し、表紙の名前の表（`main.c` の `k_launcher_images`）を profile に移す | 必要なら Phase 4 |
+| B7-3 | ランチャーの文は ASCII だけ（代わりのフォント）。日本語で出すには、ROM・BIOS に由来しないフォントが要る（今は持たない） | 記録のみ |
+| B7-4 | `app_package_ysjp`・`app_launcher_ysjp` は `package` のラベル。`--test-all` には入るが、`-Test` には入らない（北米版と同じ扱い） | 記録のみ |
+| B1-4、B5-5 | **閉じた**（16.1、16.2） | — |
+| B6-1〜B6-4、B5-1（Windows）、B5-2、B5-3、B5-4、B5-6 | 15.8、14.9 のとおり | 15.8、14.9 のとおり |

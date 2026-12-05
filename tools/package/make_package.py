@@ -14,10 +14,14 @@ valid (codesign) and that it has its icon and launcher images. The player's sett
 the program makes from the disc (menu_font.bin, launcher_sfx.bin) are not shipped (the program makes them on the
 first start).
 
-Usage: make_package.py [--edition usa] YsRecomp.exe OUTPUT_FOLDER
-       make_package.py [--edition usa] YsRecomp.app/Contents/MacOS/YsRecomp OUTPUT_FOLDER   (macOS)
-       (--edition: only usa until Phase 3B; the folder, .exe, .zip and .ini names come from the edition's executable
-       name, tools/editions.py)
+Editions (Phase 3B-7): --edition jp packages YsIandII_JP the same way (FOLDER/YsIandII_JP/ with YsIandII_JP.exe or
+.app + README.txt from package/README_jp.txt or README_jp-macOS.txt, and FOLDER/YsIandII_JP.zip). Its profile has no
+menu font and no launcher effects (NULL), so it makes no menu_font.bin / launcher_sfx.bin and none are shipped or kept.
+The icon and the launcher images are the USA edition's (review_jp/04_phase3b_plan.md, Q4 and Q7-1).
+
+Usage: make_package.py [--edition usa|jp] YsRecomp.exe OUTPUT_FOLDER
+       make_package.py [--edition usa|jp] YsRecomp.app/Contents/MacOS/YsRecomp OUTPUT_FOLDER   (macOS)
+       (the folder, .exe, .zip and .ini names come from the edition's executable name, tools/editions.py)
 """
 import argparse
 import os
@@ -30,14 +34,36 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import editions  # noqa: E402
 
-README = os.path.join(ROOT, "package", "README.txt")
-README_MACOS = os.path.join(ROOT, "package", "README-macOS.txt")
 MACOS = sys.platform == "darwin"
 ICON = os.path.join(ROOT, "runtime", "host", "win", "ysrecomp.ico")
-EXE = editions.get(editions.DEFAULT).exe  # YsRecomp
-FILES = (f"{EXE}.exe", "README.txt")
-KEEP = (f"{EXE}.ini", "saves", "sessions", "menu_font.bin", "launcher_sfx.bin")
-GAME_DATA = ("menu_font.bin", "launcher_sfx.bin")
+
+
+class Package:
+    """What one edition's package holds (names from tools/editions.py)."""
+
+    # README of each edition (Windows, macOS) and the files its program makes from the disc on the first run
+    README = {"usa": ("README.txt", "README-macOS.txt"), "jp": ("README_jp.txt", "README_jp-macOS.txt")}
+    GAME_DATA = {"usa": ("menu_font.bin", "launcher_sfx.bin"), "jp": ()}  # jp: menu_font, launcher_sfx NULL
+
+    def __init__(self, edition=editions.DEFAULT):
+        self.edition = edition
+        self.exe = editions.get(edition).exe
+        if edition not in self.README:
+            raise SystemExit(f"make_package: no package for edition {edition} yet")
+        self.readme = os.path.join(ROOT, "package", self.README[edition][0])
+        self.readme_macos = os.path.join(ROOT, "package", self.README[edition][1])
+        self.files = (f"{self.exe}.exe", "README.txt")
+        self.game_data = self.GAME_DATA[edition]
+        self.keep = (f"{self.exe}.ini", "saves", "sessions") + self.game_data
+
+
+# The USA edition's names (the tests of app_package_ys use them)
+_USA = Package()
+README, README_MACOS = _USA.readme, _USA.readme_macos
+EXE = _USA.exe  # YsRecomp
+FILES = _USA.files
+KEEP = _USA.keep
+GAME_DATA = _USA.game_data
 # Start menu images: pixel-art CD cases and the logo, made by the user (nothing from the disc)
 LAUNCHER_IMAGES = ("Ys Logo.jpg", "YS I II.jpg", "Ys III.jpg", "Ys IV.jpg")
 
@@ -73,39 +99,42 @@ def app_bundle(exe):
     return None
 
 
-def check_app(app):
+def check_app(app, exe_name=EXE):
     """List of problems with the .app (empty = ready for the package)."""
     problems = []
     r = subprocess.run(["codesign", "--verify", "--strict", app], capture_output=True, text=True)
     if r.returncode != 0:
         problems.append(f"the app's signature is not valid: {r.stderr.strip()}")
     res = os.path.join(app, "Contents", "Resources")
-    if not os.path.isfile(os.path.join(res, f"{EXE}.icns")):
-        problems.append(f"the app has no icon ({EXE}.icns)")
+    if not os.path.isfile(os.path.join(res, f"{exe_name}.icns")):
+        problems.append(f"the app has no icon ({exe_name}.icns)")
     for name in launcher_images():
         if not os.path.isfile(os.path.join(res, "launcher", name)):
             problems.append(f"the app has no launcher image {name}")
     return problems
 
 
-def make_macos(exe, out):
+def make_macos(exe, out, p=_USA):
     """The macOS package (see the top of this file)."""
     app = app_bundle(exe)
     if not app:
         print(f"ERROR: {exe} is not inside a .app (expected NAME.app/Contents/MacOS/NAME)")
         return None
-    problems = check_app(app)
-    if problems:
-        for p in problems:
-            print(f"ERROR: {p}")
+    if os.path.basename(app) != f"{p.exe}.app":
+        print(f"ERROR: {app} is not the {p.edition} edition's app ({p.exe}.app)")
         return None
-    folder = os.path.join(out, EXE)
+    problems = check_app(app, p.exe)
+    if problems:
+        for problem in problems:
+            print(f"ERROR: {problem}")
+        return None
+    folder = os.path.join(out, p.exe)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     # ditto copies the bundle as it is (signature, executable bit, symbolic links)
-    subprocess.run(["ditto", app, os.path.join(folder, f"{EXE}.app")], check=True)
-    shutil.copy2(README_MACOS, os.path.join(folder, "README.txt"))
-    zip_path = os.path.join(out, f"{EXE}.zip")
+    subprocess.run(["ditto", app, os.path.join(folder, f"{p.exe}.app")], check=True)
+    shutil.copy2(p.readme_macos, os.path.join(folder, "README.txt"))
+    zip_path = os.path.join(out, f"{p.exe}.zip")
     if os.path.exists(zip_path):
         os.remove(zip_path)
     # --norsrc --noextattr: no resource forks or extended attributes (download marks, Finder data) in the zip; the
@@ -115,29 +144,31 @@ def make_macos(exe, out):
 
 
 def make(exe, out, edition=editions.DEFAULT):
-    if editions.get(edition).exe != EXE:  # the names below are the USA edition's (Phase 3B: per edition)
-        raise SystemExit(f"make_package: no package for edition {edition} yet")
+    p = Package(edition)
     if MACOS:
-        return make_macos(exe, out)
+        return make_macos(exe, out, p)
+    if os.path.splitext(os.path.basename(exe))[0] != p.exe:
+        print(f"ERROR: {exe} is not the {edition} edition's executable ({p.exe}.exe)")
+        return None
     problems = check_exe(exe)
     if problems:
-        for p in problems:
-            print(f"ERROR: {p}")
+        for problem in problems:
+            print(f"ERROR: {problem}")
         return None
-    folder = os.path.join(out, EXE)
+    folder = os.path.join(out, p.exe)
     # What the player created by playing in this folder (configuration, saves, recorded sessions) stays
     os.makedirs(folder, exist_ok=True)
     for name in os.listdir(folder):
-        if name in KEEP:
+        if name in p.keep:
             continue
         path = os.path.join(folder, name)
         if os.path.isdir(path):
             shutil.rmtree(path)
         else:
             os.remove(path)
-    shutil.copy2(exe, os.path.join(folder, f"{EXE}.exe"))
+    shutil.copy2(exe, os.path.join(folder, f"{p.exe}.exe"))
     # README with Windows line endings (old Notepad)
-    with open(README, encoding="utf-8") as f:
+    with open(p.readme, encoding="utf-8") as f:
         text = f.read()
     with open(os.path.join(folder, "README.txt"), "w", encoding="utf-8", newline="\r\n") as f:
         f.write(text)
@@ -146,18 +177,18 @@ def make(exe, out, edition=editions.DEFAULT):
         os.makedirs(os.path.join(folder, "launcher"))
         for name in images:
             shutil.copy2(os.path.join(ROOT, "docs", name), os.path.join(folder, "launcher", name))
-    zip_path = os.path.join(out, f"{EXE}.zip")
+    zip_path = os.path.join(out, f"{p.exe}.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for name in FILES:
-            z.write(os.path.join(folder, name), f"{EXE}/{name}")
+        for name in p.files:
+            z.write(os.path.join(folder, name), f"{p.exe}/{name}")
         for name in images:
-            z.write(os.path.join(folder, "launcher", name), f"{EXE}/launcher/{name}")
+            z.write(os.path.join(folder, "launcher", name), f"{p.exe}/launcher/{name}")
         # The menu font and the launcher sound effects, made by the program from the disc on its first run here:
         # shipped so the player sees the menu font and hears the launcher right away (without them the program
         # makes them again from the player's disc).
-        for name in GAME_DATA:
+        for name in p.game_data:
             if os.path.isfile(os.path.join(folder, name)):
-                z.write(os.path.join(folder, name), f"{EXE}/{name}")
+                z.write(os.path.join(folder, name), f"{p.exe}/{name}")
             else:
                 print(f"Note: {name} is not in {folder} (run the game once from there): not in the zip.")
     return folder, zip_path

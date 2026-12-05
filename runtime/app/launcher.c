@@ -5,14 +5,26 @@
 #include <string.h>
 
 #include "app/menu_font.h"
+#include "profile/ys_profile.h"
 
 /* Verified dates (Hudson/NEC): Ys Book I & II 1989-12-21 in Japan, 1990 in the US; Ys III 1991-03-22 in
- * Japan, 1991 in the US; Ys IV 1993-12-22, Japan only */
-const LauncherGame launcher_games[LAUNCHER_GAMES] = {
-    { "Ys Book I & II", "JP 1989  US 1990", 1 },
+ * Japan, 1991 in the US; Ys IV 1993-12-22, Japan only. The first cover is this edition's game: its name and
+ * date come from the profile (identity, Phase 3B-7) */
+static const LauncherGame k_others[LAUNCHER_GAMES - 1] = {
     { "Ys III: Wanderers from Ys", "JP 1991  US 1991", 0 },
     { "Ys IV: The Dawn of Ys", "JP 1993", 0 },
 };
+
+const LauncherGame *launcher_game(int i)
+{
+    static LauncherGame first;
+    if (i > 0)
+        return &k_others[i - 1];
+    first.name = g_ys_profile.identity->launcher_name;
+    first.date = g_ys_profile.identity->launcher_date;
+    first.released = 1;
+    return &first;
+}
 
 static const char *const k_msg[3] = { NULL, "Now loading... Adol's journey begins.",
                                       "This adventure has not been released yet." };
@@ -461,7 +473,7 @@ int launcher_key(Launcher *L, LauncherKey k)
     if (L->msg == 1)
         return LAUNCHER_SFX_NONE; /* already loading */
     if (k == LAUNCHER_KEY_OK) {
-        L->msg = launcher_games[L->sel].released ? 1 : 2;
+        L->msg = launcher_game(L->sel)->released ? 1 : 2;
         L->typed = 0;
         L->done_tick = 0;
         return L->msg == 1 ? LAUNCHER_SFX_OK : LAUNCHER_SFX_NO;
@@ -713,7 +725,7 @@ void launcher_draw_text(const Launcher *L, uint32_t *out, int w, int h, int part
             row++;
         }
     } else {
-        const LauncherGame *g = &launcher_games[L->sel];
+        const LauncherGame *g = launcher_game(L->sel);
         text(out, w, h, g->name, -1, tx, ty, RGB(0xFFDA48));
         text(out, w, h, "Released", -1, tx, ty + line, RGB(0xFFFFFF));
         text(out, w, h, g->date, -1, tx + 9 * 8, ty + line, RGB(0xFFFFFF));
