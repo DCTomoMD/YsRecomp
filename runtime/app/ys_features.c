@@ -51,15 +51,41 @@ static const FeatureParts k_features[YS_FEATURE_COUNT] = {
     [YS_FEATURE_DISC_CHECK] = { "disc check", 1, { P_DISC } },
 };
 
-const char *ys_feature_missing(YsFeature f)
+/* B5-6: ys_screen_in_opening reads the screen part (the intro program) and needs intro_skip (the intro's last frame) */
+static const FeatureParts k_behaviours[YS_BEHAVIOUR_COUNT] = {
+    [YS_BEHAVIOUR_OPENING_MENU_LOCK] = { "options menu closed during the opening", 2, { P_SCREEN, P_INTRO_SKIP } },
+};
+
+static const char *first_missing(const FeatureParts *fp)
 {
-    if ((unsigned)f >= YS_FEATURE_COUNT)
-        return "feature";
-    const FeatureParts *fp = &k_features[f];
     for (int i = 0; i < fp->n; i++)
         if (!part_present(fp->part[i]))
             return k_part_name[fp->part[i]];
     return NULL;
+}
+
+const char *ys_feature_missing(YsFeature f)
+{
+    if ((unsigned)f >= YS_FEATURE_COUNT)
+        return "feature";
+    return first_missing(&k_features[f]);
+}
+
+const char *ys_behaviour_missing(YsBehaviour b)
+{
+    if ((unsigned)b >= YS_BEHAVIOUR_COUNT)
+        return "behaviour";
+    return first_missing(&k_behaviours[b]);
+}
+
+int ys_behaviour_available(YsBehaviour b)
+{
+    return ys_behaviour_missing(b) == NULL;
+}
+
+const char *ys_behaviour_name(YsBehaviour b)
+{
+    return (unsigned)b < YS_BEHAVIOUR_COUNT ? k_behaviours[b].name : "?";
 }
 
 int ys_feature_available(YsFeature f)
@@ -82,6 +108,12 @@ int ys_profile_report(void)
         printf("profile %s: feature '%s' disabled (%s UNKNOWN)\n", g_ys_profile.identity->edition_id,
                ys_feature_name((YsFeature)f), missing);
         off++;
+    }
+    for (int b = 0; b < YS_BEHAVIOUR_COUNT; b++) {
+        const char *missing = ys_behaviour_missing((YsBehaviour)b);
+        if (missing)
+            printf("profile %s: behaviour '%s' disabled (%s UNKNOWN)\n", g_ys_profile.identity->edition_id,
+                   ys_behaviour_name((YsBehaviour)b), missing);
     }
     fflush(stdout);
     return off;

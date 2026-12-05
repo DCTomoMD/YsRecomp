@@ -42,7 +42,9 @@ void ys_screen_hook(YsScreen *s, Pce *pce)
 
 int ys_screen_in_opening(int program, long frame)
 {
-    if (!g_ys_profile.screen || !g_ys_profile.intro_skip) /* NULL in the profile: the intro is not recognized */
+    /* NULL in the profile: the intro is not recognized, and the options menu opens in it (app/ys_features.c,
+     * behaviour "options menu closed during the opening": the same two parts) */
+    if (!g_ys_profile.screen || !g_ys_profile.intro_skip)
         return 0;
     return program == g_ys_profile.screen->intro_program || (program == -1 && frame < INTRO_MAX_FRAMES);
 }

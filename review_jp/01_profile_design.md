@@ -256,6 +256,8 @@ extern const YsProfile g_ys_profile;   /* defined by exactly one of profile_usa.
 - 録画のヘッダーは YsRecomp 側（`main.c:484-487` の `g_rec.header`）で作っている [C]。ここに `# edition: <edition_id>` の 1 行を加える（PCERecomp の `input_script_*` は変えない）。
   - 既存の北米版のセッションには、この行がない。**行がなければ `usa` とみなす**（既存のセッションは書き換えない。M0 の D7 と同じ考え方）。
 - 再生（`--input`）とツール（`check_session.py`、`check_all_sessions.py` など）は、セッションの版と実行ファイルの版が違えば**拒否する**（黙って進めない）。
+- 実装（Phase 3B-6、`04` の 15 章）：`runtime/app/session_edition.c`（再生の拒否）、`tools/editions.py` の `session_edition`。
+  北米版の録画にも `# edition: usa` を書く。C のトレースツール（`pce_trace`・`ys_trace`）は見ない。
 - 日本版のセッションは `games/ys_jp/sessions/` に置く（P7）。中身はボタンの入力と BRAM で、ROM 由来のデータは含まない [A]（Phase 3D で確認する）。
 
 ---

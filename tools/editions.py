@@ -139,11 +139,23 @@ def header_path(value, edition, override=None):
     return p
 
 
+# The edition of a session without the '# edition:' header line: the player writes the line since Phase 3B-6
+# (runtime/app/session_edition.h, SESSION_EDITION_NONE); the sessions before it were all recorded by the USA edition.
+SESSION_EDITION_NONE = "usa"
+
+
+def session_edition_id(info):
+    """The edition id of a session header ('# edition:' line; usa without one)."""
+    return info.get("edition", "").strip() or SESSION_EDITION_NONE
+
+
 def session_edition(info, given=None):
     """The edition of a session: its '# edition:' header line (sessions before it have none: usa), checked against
-    the one given on the command line. Exits (code 2) when they differ."""
-    header = info.get("edition", "").strip()
-    if header and given and header != given:
-        print(f"the session is of edition '{header}', not '{given}'", file=sys.stderr)
+    the one given on the command line (the edition expected). Exits (code 2) when they differ: a session of one
+    edition is never checked with another edition's disc and tools."""
+    header = session_edition_id(info)
+    if given and header != given:
+        note = "" if info.get("edition", "").strip() else " (no '# edition:' line)"
+        print(f"the session is of edition '{header}'{note}, not '{given}'", file=sys.stderr)
         sys.exit(2)
-    return get(header or given or DEFAULT)
+    return get(header)

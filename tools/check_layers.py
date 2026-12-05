@@ -10,7 +10,10 @@
   6. profile layer (runtime/profile/): plain data, includes nothing from app/ or host/ and no SDL
      (review_jp/01_profile_design.md, chapter 9);
   7. common code and the trace extension (runtime/main.c, runtime/app/, tools/trace/): no branch on the edition
-     (no edition_id comparison, no PCE_EDITION): the edition is chosen by linking one profile, not by code;
+     (no edition_id comparison, no PCE_EDITION): the edition is chosen by linking one profile, not by code. One file
+     is named as the exception (EDITION_TAG_FILES): runtime/app/session_edition.c compares the edition written in a
+     recorded session with the linked profile's, to refuse another edition's session (Phase 3B-6); it chooses no
+     behaviour;
   8. the profile itself (g_ys_profile) is defined only in runtime/profile/profile_<edition>.c, exactly once in each
      (review_jp/04_phase3b_plan.md, 3B-2): runtime/, tools/ and tests/ define it nowhere else.
 
@@ -34,6 +37,7 @@ PCERECOMP_EXT = SOURCE_EXT + (".py", ".txt", ".md", ".cmake", ".toml")
 PCERECOMP_SKIP_DIRS = {"reference", "build", ".git", "__pycache__"}
 PROFILE_DEPS = re.compile(r"#\s*include\s*[<\"](SDL|app/|host/)")
 EDITION_BRANCH = re.compile(r"\bedition_id\s*[=!]=|strcmp\s*\([^)]*edition|\bPCE_EDITION")
+EDITION_TAG_FILES = {os.path.join("runtime", "app", "session_edition.c")}  # rule 7's one exception (see above)
 PROFILE_DEFINITION = re.compile(r"^\s*(const\s+)?YsProfile\s+(const\s+)?g_ys_profile\s*(=|;|\[)")
 PROFILE_FILE = re.compile(r"profile_[a-z0-9]+\.c")
 
@@ -77,7 +81,8 @@ def main():
             scan(p, PROFILE_DEPS, problems, "6 profile->app/host/SDL")
     for top in (os.path.join(runtime, "main.c"), os.path.join(runtime, "app"), os.path.join(ROOT, "tools", "trace")):
         for p in source_files(top):
-            scan(p, EDITION_BRANCH, problems, "7 edition branch")
+            if os.path.relpath(p, ROOT) not in EDITION_TAG_FILES:
+                scan(p, EDITION_BRANCH, problems, "7 edition branch")
     profile_files = set()
     for top in (runtime, os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests")):
         if not os.path.isdir(top):

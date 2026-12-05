@@ -276,6 +276,9 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   を読むコードを足すときは、表と入口の守りの両方を足す（`app_boot_ysjp` が、守りが抜けると落ちることを確かめる）。
   見えるようにする（3B-4）：起動時に `ys_profile_report()` が無効な機能を 1 行ずつ出し（北米版は何も出さない）、`--features` は
   その一覧と件数を出して終わる（試験 `app_features_ysjp`・`app_features_ys`。期待する一覧は `ys_edition()` の `FEATURES_OFF`）。
+  設定の項目のない PC 側の働きで profile を読むもの（3B-6、B5-6）は、12 の機能とは別の表 `YsBehaviour`（同じ `ys_features.c`）
+  に置き、`profile jp: behaviour '<名前>' disabled (<部分> UNKNOWN)` の行で出す（件数の「N of 12」には数えない。期待する一覧は
+  `BEHAVIOURS_OFF`）。今は「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）だけ。
   オプションメニューでは無効な項目が灰色の `Off` で、矢印が飛ばす（`main.c` の `app_menu_unavailable` → `menu_set_unavailable`、
   試験 `app_menu_disabled`）。profile に部分を足したら、`FEATURES_OFF` からその機能を消す。
 - サブ構造体：`identity`・`disc`・`music`・`screen`・`scroll`・`reward`・`windows`・`intro`・`dialog`・`fade`・`common`
@@ -357,6 +360,13 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   `tools/app/run_bios_flow_test.py`：合成の CUE と BIOS で、BIOS の文・警告・ディスクの拒否の文）、`app_boot_ysjp`・
   `app_bios_player_ysjp`（`console`。`tools/app/run_app_boot_test.py`：`YsIandII_JP` が本物のディスクで 6000 フレームを
   落ちずに走る。後者はプレイヤーの流れで本物の BIOS とディスクを ini から読む）、`profile_ysjp`。
+  ディスクとセッションの版（3B-6）：`app_disc_ysjp`（quick、ROM 不要。`tools/app/run_disc_test.py`：合成のフォルダで
+  ディスクの確認の拒否の文 4 通り）、`app_disc_other_ysjp`（console。北米版のディスクのフォルダを拒否。なければ 77）、
+  `app_session_ysjp`（quick、ROM 不要。`tools/app/run_session_edition_test.py`）。録画のヘッダーに `# edition: <版>` を書き
+  （北米版も）、行のないセッションは `usa`。`--input` は版の違うセッションを拒否する（終了コード 1、
+  `runtime/app/session_edition.c`。`check_layers.py` の規則 7 の唯一の例外）。Python のツールは `editions.session_edition`
+  （`check_session.py --edition` は「期待する版」。違えば終了コード 2）。日本版の台本には `# edition: jp` が要る
+  （`tests/input/ys_jp_boot.txt`）。
   `--version` はどの実行ファイルでも `<app_id> edition <edition_id>`。`--package --edition jp` は「まだない」で終わる
   （`all` は北米版だけを作る）。ディスクの地図がある版の本体の試験名・ライブラリ名（`recomp_*_ys`、`ys_recomp`、
   `equip_frames`）はまだ北米版のもの（版ごとの名前は 3C）。

@@ -972,7 +972,7 @@ push 後の CI（ROM なし）では、試験が 40 → 42 本、実際に動い
 | ID | 内容 | 段 |
 |---|---|---|
 | B5-1 | macOS では解決（2026-12-02、ユーザーが 14.8 の M1・M2 を確認：BIOS がない窓 → ファイルを選ぶダイアログ → フォルダのダイアログ → ランチャー → System Card の画面 → ゲームと止まらずに進み、2 回目はダイアログなし。ini に `bios_file=`・`game_folder=`、`saves/Ys I & II (Japan).brm`（2048 バイト）が ini の隣に書かれたことをファイルでも確認 [C]）。Windows は 14.7 の W6 | Windows は後日の確認 |
-| B5-6 | 見つけたこと（2026-12-02、ユーザーの報告）：日本版では、オープニングの間に Esc で設定画面を開けてしまい、ゲームに戻るとオープニングの絵が音楽より遅れる。原因 [C]：北米版はオープニングの間は設定画面を開かない（上流 8.87）。その判定 `ys_screen_in_opening()`（`runtime/app/ys_screen.c`）は profile の `screen`・`intro_skip` が NULL だと 0 を返すので、日本版では開けてしまう。**この働きは `ys_features.c` の 12 の機能の一覧に入っておらず、無効であることがログにも `--features` にも出ない**（作業規則 v2 の 10 の漏れ）。一覧に足すと北米版の `app_features_ys` の期待値（`0 of 12`）が変わるので、足し方（件数の数え方を変えずに足せるか）を 3B-6 か 3B-8 の始めに決める。絵と音がずれる仕組み（一時停止の間の CD の音の扱い）は [U]。直すのは `screen`・`intro_skip` を日本版で確かめる 3C | 3B-6／3B-8（記録）、3C（直す） |
+| B5-6 | 見つけたこと（2026-12-02、ユーザーの報告）：日本版では、オープニングの間に Esc で設定画面を開けてしまい、ゲームに戻るとオープニングの絵が音楽より遅れる。原因 [C]：北米版はオープニングの間は設定画面を開かない（上流 8.87）。その判定 `ys_screen_in_opening()`（`runtime/app/ys_screen.c`）は profile の `screen`・`intro_skip` が NULL だと 0 を返すので、日本版では開けてしまう。**この働きは `ys_features.c` の 12 の機能の一覧に入っておらず、無効であることがログにも `--features` にも出ない**（作業規則 v2 の 10 の漏れ）。一覧に足すと北米版の `app_features_ys` の期待値（`0 of 12`）が変わるので、足し方（件数の数え方を変えずに足せるか）を 3B-6 か 3B-8 の始めに決める。絵と音がずれる仕組み（一時停止の間の CD の音の扱い）は [U]。直すのは `screen`・`intro_skip` を日本版で確かめる 3C。**記録は 3B-6 で済んだ**（15.1 の Q6-4、15.2：別の表 `YsBehaviour` の行としてログと `--features` に出る） | 3C（直す） |
 | B5-2 | Windows での 3B-5 の確認（14.7） | 後日の実機 [W]（CI でも W1・W4 の一部は分かる） |
 | B5-3 | 見つけたこと [C]：`app_bios_player_ysjp` で 600 フレーム動かしたあとの日本版の ini に、既定値の `crop=fill`・`smooth_motion=1`・`smooth_fades=1`・`visual_equipment=1`・`instant_dialog=1` が書かれている（`app_load_settings` が既定値を書き足す。機能そのものは `app_features_clamp` が切っている）。B3-2 の「ini にも 0 が書かれる」はメニューで変えたときの話で、メニューを開かないと既定値のまま残る。動きに害はないが、日本版の ini の値が実際と違って見える。直すかどうかは 3C（部分を入れる段）か 3B-8 で決める | 3B-8／3C |
 | B5-4 | 開発の流れのセーブは作業フォルダの `saves/`（14.1、上流の仕様。北米版も同じ）。変えないと決めた（Q5-4） | 記録のみ |
@@ -981,3 +981,157 @@ push 後の CI（ROM なし）では、試験が 40 → 42 本、実際に動い
 | B1-2、B1-3、B3-4、B3-5 | 12.7 のとおり | 3C |
 | B4-2（Windows）、B4-3、B3-1、B1-1、B1-5、B2-1 | 13.7、12.7 のとおり | 後日の実機 [W] |
 | B1-4 | 10.5 のとおり | 3B-7 |
+
+---
+
+## 15. 3B-6 の結果（2026-12-02、macOS arm64）：ディスクの拒否の試験（Q1）、セッションの版（`# edition:`）、B5-6 の記録
+
+E4（ディスクの扱い）の試験と、`01` の 8 章（セッションと版）の実装。北米版の試験の定義は変えていない（15.4）。
+
+### 15.1 決めたこと（2026-12-02、ユーザーの回答。すべて推奨案）
+
+| ID | 問い | 決定 |
+|---|---|---|
+| Q6-1 | ディスク（Q1）で 3B-6 に足すもの | **拒否の専用の試験**：合成のフォルダで拒否の文 4 通り（ROM 不要）＋北米版のディスクのフォルダを日本版が拒否（ROM がなければ 77）。文は今のまま（相手の版の名前は出さない。出すには実行ファイルがほかの版の指紋を持つ必要があり、設計の変更になる） |
+| Q6-2 | `# edition:` を書く範囲と、行のないセッション | **全版の録画に書く（北米版も `# edition: usa`）。行がなければどこでも `usa`**。既存のセッションは書き換えない。`check_session.py --edition` は「期待する版」の意味に替える。日本版の台本 `tests/input/ys_jp_boot.txt` に `# edition: jp` を足す |
+| Q6-3 | 拒否する場所 | **本体の `--input`（終了コード 1）と Python のツール（終了コード 2）**。北米版の `YsRecomp` 側の試験は足さない（北米版の試験の本数を変えないため）。macOS で手で 1 回確かめる（15.5） |
+| Q6-4 | B5-6 の記録の仕方 | **12 の機能とは別の表でログに出す**。件数の行（`N of 12`）は変えない。北米版は何も出さないので `app_features_ys` の期待値は同じ |
+
+### 15.2 変更の内容
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/app/session_edition.{h,c}`（新規） | `session_edition_read()`：セッションの最初の `# edition:` の行の版（ない場合は `SESSION_EDITION_NONE` = `usa`）。`session_edition_check()`：リンクした profile の `edition_id` と比べ、違えば理由の文を返す。ファイルは `u8_fopen` |
+| `runtime/main.c` | 録画のヘッダーの 2 行目に `# edition: <edition_id>`（`PCE_APP_YS` のときだけ。`pce_runtime` は今までどおり）。`--input` の読み込みの前に `session_edition_check()`、違えば文を出して終了コード 1（`PCE_APP_YS` のときだけ） |
+| `runtime/app/ys_features.{h,c}` | B5-6：`YsBehaviour`（設定の項目がない PC 側の働き）の表。今は `YS_BEHAVIOUR_OPENING_MENU_LOCK`（「options menu closed during the opening」、読む部分は `screen`・`intro_skip` で、`ys_screen_in_opening` の守りと同じ）。`ys_profile_report()` が機能の行のあとに `profile <版>: behaviour '<名前>' disabled (<部分> UNKNOWN)` を出す。戻り値（機能の数）は変えない |
+| `runtime/app/ys_screen.c` | 守りに、表の働きと同じ部分であることのコメント（動きは同じ） |
+| `tools/check_layers.py` | 規則 7（版の比較の禁止）に、名前で 1 つだけ例外：`runtime/app/session_edition.c`（ファイルに書かれた版を、リンクした profile と比べて受け付ける／拒むだけで、動きを選ばない）。ほかのファイルで同じ比較を書くと、今までどおり失敗する（15.3） |
+| `tools/editions.py` | `SESSION_EDITION_NONE`、`session_edition_id()`（行がなければ `usa`）。`session_edition()` は行がないものも `usa` として `--edition` と比べ、違えば終了コード 2（以前は、行がなければ `--edition` の版として通していた） |
+| `tools/trace/check_session.py`、`check_all_sessions.py` | `--edition` の説明（期待する版）。`check_all_sessions.py` は行のないセッションを `usa` として数える（違う版は今までどおり名前を出して飛ばす）。`run_bios_check.py` は前から `session_edition` を使っていて、変えていない |
+| `tests/input/ys_jp_boot.txt` | `# edition: jp` と、その説明のコメント（ボタンの行は同じ） |
+| `cmake/ys_edition.cmake` | `ys_edition_features_test` に `BEHAVIOURS`（機能の行と件数の行の間の行）。`ys_edition()` に `BEHAVIOURS_OFF`・`OTHER_CUE`。インタプリタだけの版の試験に `app_disc<suffix>`・`app_disc_other<suffix>`・`app_session<suffix>` |
+| `CMakeLists.txt` | `session_edition.c` を `pce_app` に。日本版に `BEHAVIOURS_OFF "options menu closed during the opening=screen"`、`OTHER_CUE "${YS_USA_CUE}"`。`app_disc_ysjp`・`app_session_ysjp` を quick に、`app_disc_other_ysjp` を console に |
+| `tools/app/run_disc_test.py`、`tools/app/run_session_edition_test.py`（新規） | 15.3 の試験 |
+| `tools/trace/README.md`、`CLAUDE.md`、`01` の 8 章 | セッションの版、試験、`YsBehaviour` |
+
+決めた文（ログに出る形）：
+
+| 場合 | 文 |
+|---|---|
+| 版の違うセッション（`--input`） | `The session <名前> is of edition '<録画の版>', but <app_id> is edition '<自分の版>':` と次の行に `it cannot be replayed here. Replay it with the program of edition '<録画の版>'.` |
+| 行のないセッション | 上の 1 行目の版のあとに ` (it has no "# edition:" line: sessions from before the line are of edition 'usa')` |
+| Python のツール | `the session is of edition '<版>', not '<--edition>'`（行がなければ版のあとに ` (no '# edition:' line)`）、終了コード 2 |
+| 働きの行（日本版） | `profile jp: behaviour 'options menu closed during the opening' disabled (screen UNKNOWN)` |
+
+ディスクの拒否の文は変えていない（`disc_id.c` の今の文。14.3 の表と同じ流れの `Folder <フォルダ>: <理由>` → `No folder chosen: quitting.`）。
+
+### 15.3 試験
+
+使うファイルはすべて試験が作る（データのトラック 1 本、0 のセクタ 16 個の `.cue` と、決まったバイトの並びの 8192 バイトの
+「System Card」）。期待値にディスクや BIOS に由来する値はない。北米版のディスクの場合も、照合するのはファイル名と文だけ。
+
+| 試験 | 場合 | 確かめること |
+|---|---|---|
+| `app_disc_ysjp`（quick、ROM 不要） | no-cue | 空のフォルダ：`Folder <f>: There is no .cue file in this folder:` と `<f>` |
+| | missing-bin | `.bin` のない `.cue`：`This file is missing or could not be read:` と `game.bin` |
+| | bad-cue | FILE の前に TRACK の `.cue`：`The file game.cue is not a valid .cue sheet` と `(TRACK before FILE).` |
+| | not-game | 0 のセクタだけの正しいイメージ：`game.cue is not <ゲーム名>, or it is a copy with other tracks and other data than the supported one` |
+| | （全部） | ini の `bios_file`（合成）の CRC の警告が先に出て、`No folder chosen: quitting.`、終了コード 0、ゲームは始まらない、ini は書き替わらない、`saves/` はない |
+| `app_disc_other_ysjp`（console、北米版のディスク、なければ 77） | other-edition | 北米版の `.cue` のフォルダを日本版が not-game と同じ文で拒否する（日本版はディスクを数値だけで見分ける） |
+| `app_session_ysjp`（quick、ROM 不要） | record | `--record` で書いたセッションのヘッダーに `# edition: jp` がちょうど 1 行 |
+| | replay-own | そのセッションを `--input` で最後まで再生できる |
+| | none／usa／zz | 行なし（＝usa）、`# edition: usa`、作った版 `zz`：拒否の 2 行、終了コード 1、ゲームは動かない |
+| | tool-other／tool-none／tool-own | `check_session.py`：`jp` のセッションを `--edition zz` で → 2 と理由。行なしを `--edition jp` で → 2 と `(no '# edition:' line)`。`jp` を `--edition jp` で → 版の確かめは通り、そのあとのヘッダーの不足（`game`・`frames` がない）で止まる |
+| `app_features_ysjp`（定義を替えた） | | 11 の機能の行のあとに働きの 1 行、`11 of 12 features disabled` |
+
+わざと壊すと失敗すること [C]：
+- `session_edition_check()` がいつも 1 を返すようにすると、`app_session_ysjp` の none・usa・zz が失敗する（拒否されずにゲームが動く）。
+- 働きの表の部分を `screen`・`intro_skip` から `disc` に替える（日本版では「使える」になる）と、`app_features_ysjp` が失敗する。
+- `runtime/app/` のほかのファイルに `strcmp(x, g_ys_profile.identity->edition_id)` を書くと、`check_layers.py` が
+  `7 edition branch` で失敗する（例外は `session_edition.c` だけ）。
+- 元に戻すとすべて合格。
+
+### 15.4 北米版の試験の定義が前と同じこと（macOS、[C]）
+
+14.5 と同じ方法（基準 `87a01b5`（HEAD）を `git archive` で、作業ツリーを別のフォルダに写し、同じ場所で 4 通りに構成して、
+`ctest --show-only=json-v1` を試験の名前ごとに比べた）。
+
+| 構成 | before | after | 差 |
+|---|---|---|---|
+| 北米版あり・日本版あり | 110 本 | 113 本 | 増えたのは `app_disc_ysjp`・`app_disc_other_ysjp`・`app_session_ysjp`。定義が変わったのは `app_features_ysjp`（働きの 1 行）だけ。消えた試験 0、順番も同じ |
+| 北米版あり・日本版なし | 110 本 | 113 本 | 同じ |
+| 北米版なし・日本版あり | 42 本 | 45 本 | 同じ |
+| 両方なし | 42 本 | 45 本 | 同じ |
+
+- ラベル（両方あり）：`quick` 29 → 31、`console` 20 → 21、`jp` 8 → 11。`usa` 82、`recomp` 49、`history` 10、`package` 2 は同じ。
+- T1（`tools/profile_values.py HEAD`）：数は 0 件が出て 0 件が入った（profile は変えていない）。新しい数はバッファの大きさ
+  （64、96、256、1600）と 2 だけで、ディスク由来の値はない。**差が 1 件**：録画のヘッダーの書式の文字列が、`%s`（版の行）を
+  足した形に替わった（わざとの変更で、profile へ移した値ではない。文字列には `--allow` がないので、差のまま記録する）。
+
+### 15.5 macOS で確かめたこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| ビルド（`scripts/build.sh`） | 警告なし |
+| 新しい試験と替えた試験 | `app_disc_ysjp`（4 通り）、`app_disc_other_ysjp`、`app_session_ysjp`（9 通り）、`app_features_ysjp`、`app_features_ys`、`host_layers`、`jp_boot_ysjp`、`app_boot_ysjp`（`# edition: jp` を足した台本で）すべて合格 |
+| `--test-all`（history 以外、`scripts/build.sh --test-all`） | 103 本：合格 102、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）、失敗 0。北米版の `--input` の試験はすべて、行のないセッションを `usa` として再生して合格 |
+| 手で：北米版 `YsRecomp`（窓なし）に `# edition: jp` の合成のセッション | `The session jp_session.txt is of edition 'jp', but YsRecomp is edition 'usa':` と `it cannot be replayed here. Replay it with the program of edition 'jp'.`、終了コード 1。行のない合成のセッションは 3 フレームを最後まで再生（`Console state:`、終了コード 0） |
+
+### 15.6 Windows の実機での確認手順（保留：後日まとめて行う。14.7 と同じ形）
+
+before は `87a01b5`、after はブランチの先頭（3B-6 のコミットを含む）。サブモジュールは変えていない。
+
+```powershell
+cd C:\work\YsRecomp
+$env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;" + $env:Path
+# before
+git fetch; git checkout 87a01b5; git submodule update
+Remove-Item -Recurse -Force build
+.\build.ps1 *> b6_before_build.txt
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b6_before_names.txt
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b6_before_testall.txt
+# after
+git checkout feature/japanese-disc-support; git pull; git submodule update
+.\build.ps1 *> b6_after_build.txt
+ctest --test-dir build -C Release -N | Select-String "Total Tests"     # -> 113
+ctest --test-dir build -C Release -N | Select-String "Test +#" | ForEach-Object { ($_ -split '\s+')[3] } | Set-Content b6_after_names.txt
+Compare-Object (Get-Content b6_before_names.txt) (Get-Content b6_after_names.txt)
+ctest --test-dir build -C Release -LE history -j 2 --repeat until-pass:2 *> b6_after_testall.txt
+ctest --test-dir build -C Release -R "app_disc|app_session_|app_features_" -V *> b6_after_new.txt
+.\build.ps1 -Test -Edition usa *> b6_after_ed_usa_quick.txt
+.\build.ps1 -Test -Edition jp *> b6_after_ed_jp_quick.txt
+git status --short
+Select-String -Path b6_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run|Skipped|Total Tests|Built|FAILED|ok \[" |
+  ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Set-Content -Encoding utf8 b6_results.txt
+```
+
+| ID | 確かめること | 合格の条件 |
+|---|---|---|
+| W1 | ビルド | `b6_after_build.txt` に `warning` の行がない（新しい `session_edition.c`） |
+| W2 | 試験の本数と名前 | before 110、after 113。`Compare-Object` は `app_disc_ysjp`・`app_disc_other_ysjp`・`app_session_ysjp`（`=>`）の 3 行だけ |
+| W3 | 全試験（history 以外） | before 100 本、after 103 本。新しい 3 本以外の合格・skip・失敗が前後で同じ（北米版の `--input` の試験はすべて、行のないセッションを `usa` として再生する） |
+| W4 | 新しい試験と替えた試験 | `b6_after_new.txt` で `ok [no-cue]`〜`ok [not-game]` の 4 行、`ok [other-edition]`、`ok [record]`〜`ok [tool-own]` の 9 行、`app_features_ysjp`・`app_features_ys` が合格。Windows のパス（`\`、空白、`&`）でも正規表現が合う |
+| W5 | `-Edition` | `-Test -Edition usa`：24 本（前と同じ）。`-Test -Edition jp`：26 本（24 → 26） |
+| W6 | 作業ツリー | `git status --short` に `??` のログ以外が出ない |
+
+貼っていただくもの：`b6_results.txt`、`git status --short`。
+push 後の CI（ROM なし）では、試験が 42 → 45 本、実際に動いて合格するものが 2 本増え（`app_disc_ysjp`・`app_session_ysjp`）、
+77 の skip が 1 本増える（`app_disc_other_ysjp`）はず [A]。
+
+### 15.7 macOS で手で確かめていただくこと（任意）
+
+| ID | 手順 | 見えるはずのもの |
+|---|---|---|
+| M1 | `YsIandII_JP.app` で遊び、設定に `record_sessions=1` を書いて（`~/Library/Application Support/YsIandII_JP/YsIandII_JP.ini`）もう一度遊ぶ | 同じフォルダの `sessions/session_*.txt` の 2 行目が `# edition: jp` |
+| M2 | 北米版 `YsRecomp.app` で同じく録画 | 2 行目が `# edition: usa`（北米版の録画に増えるのはこの 1 行だけ） |
+
+### 15.8 未解決・次の段へ
+
+| ID | 内容 | 段 |
+|---|---|---|
+| B6-1 | C のトレースツール（`pce_trace`・`ys_trace` の `--input`）は版を見ない（Q6-3）。Python のツールが先に止めるので、いまの使い方（`check_session.py`・`check_all_sessions.py`・`run_bios_check.py` から呼ぶ）では版の違うセッションは届かない。日本版のトレースツール（`ys_trace_jp`・`pce_trace_jp`、B1-3）を作るときに、拡張（`ys_trace_ext.c`）で見るかを決める | 3C |
+| B6-2 | ほかの版のディスクを渡したときの文は「<ゲーム名> ではない」のまま（Q6-1）。「北米版のディスクです。YsRecomp で動かしてください」と案内するには、実行ファイルがほかの版の指紋を持つ必要がある（設計の変更） | 必要なら 3B-8／Phase 4 で相談 |
+| B6-3 | `YsBehaviour` は今 1 つ（B5-6）。ほかにも、設定の項目がないのに profile を読んで、NULL で黙って止まる働きがないかの洗い出し（`g_ys_profile.<部分>` を読むコードと、機能・働きの表の突き合わせ）は、無効な機能の表（E7、`05_jp_disabled_features.md`）を作る 3B-8 で行う | 3B-8 |
+| B6-4 | Windows での 3B-6 の確認（15.6） | 後日の実機 [W] |
+| B5-6 | 記録は済んだ（15.2）。直すのは 3C | 3C |
+| B5-1（Windows）、B5-2、B5-3、B5-4、B5-5 | 14.9 のとおり | 14.9 のとおり |

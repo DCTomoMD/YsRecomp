@@ -2,6 +2,9 @@
 # the same presses as ys_game.txt: RUN on the System Card screen and then every 500 frames. Checked on the Japan disc
 # (review_jp/04_phase3b_plan.md, chapter 9): copyright screen, title menu, new game, the scene on the ship; at frame
 # 6000 the new game's gold is 1000.
+# The edition line (Phase 3B-6, runtime/app/session_edition.h): YsIandII_JP replays it (app_boot_ysjp); without it the
+# script would be of edition usa and refused.
+# edition: jp
 300 RUN
 306 -
 2000 RUN

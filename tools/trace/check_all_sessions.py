@@ -144,8 +144,9 @@ def main():
         if not info.get("game") or frames <= 0:
             print(f"{label}: header without 'game' or 'frames', skipped")
             continue
-        if info.get("edition", ed.id) != ed.id:
-            print(f"{label}: edition {info['edition']}, not {ed.id}: skipped (--edition {info['edition']})")
+        session_ed = editions.session_edition_id(info)  # usa without the '# edition:' line
+        if session_ed != ed.id:
+            print(f"{label}: edition {session_ed}, not {ed.id}: skipped (--edition {session_ed})")
             continue
         if running and time.time() - os.path.getmtime(s) < RECENT_S:
             print(f"{label}: recorded less than 3 min ago with YsRecomp open (may still be recording), skipped")

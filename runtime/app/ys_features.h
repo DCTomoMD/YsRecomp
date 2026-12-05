@@ -23,15 +23,29 @@ typedef enum YsFeature {
     YS_FEATURE_COUNT
 } YsFeature;
 
+/* What the PC side does on its own, without an option in the settings or the menu, that also reads parts of the
+ * profile (review_jp/04_phase3b_plan.md, B5-6). Off when a part is NULL, like a feature, but not one of the
+ * YS_FEATURE_COUNT features (their count, "N of 12", stays the same): reported on its own line. */
+typedef enum YsBehaviour {
+    YS_BEHAVIOUR_OPENING_MENU_LOCK, /* the options menu does not open during the game's opening (app/ys_screen.c,
+                                       ys_screen_in_opening; main.c, g_emu.opening) */
+    YS_BEHAVIOUR_COUNT
+} YsBehaviour;
+
 /* 1 when every part of the profile the feature reads is there */
 int ys_feature_available(YsFeature f);
 /* Short English name for logs ("smooth motion") */
 const char *ys_feature_name(YsFeature f);
 /* The first missing part of the profile ("engine"), or NULL when the feature is available */
 const char *ys_feature_missing(YsFeature f);
+/* The same for a behaviour */
+int ys_behaviour_available(YsBehaviour b);
+const char *ys_behaviour_name(YsBehaviour b);
+const char *ys_behaviour_missing(YsBehaviour b);
 /* The features the linked profile cannot run, one line each on stdout, in the order of YsFeature:
- * "profile <edition>: feature '<name>' disabled (<first missing part> UNKNOWN)". Prints nothing when every feature
- * is available (the USA edition); returns how many are off. */
+ * "profile <edition>: feature '<name>' disabled (<first missing part> UNKNOWN)", then the behaviours it cannot run,
+ * "profile <edition>: behaviour '<name>' disabled (<first missing part> UNKNOWN)". Prints nothing when everything is
+ * available (the USA edition); returns how many features are off (the behaviours are not counted). */
 int ys_profile_report(void);
 
 #endif

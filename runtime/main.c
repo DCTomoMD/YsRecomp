@@ -83,6 +83,7 @@
 #include "app/ys_features.h"
 #include "app/bios_file.h"
 #include "app/disc_id.h"
+#include "app/session_edition.h"
 #include "app/fade.h"
 #include "app/ys_fade.h"
 #include "app/ys_music.h"
@@ -635,10 +636,15 @@ static void recording_start(const char *dir, const char *rom_path, const char *b
             snprintf(save_line, sizeof(save_line), "# save: %s\n", brm);
         }
     }
+    char edition_line[96] = "";
+#ifdef PCE_APP_YS
+    /* the edition of the linked profile: replaying it in another edition is refused (app/session_edition.h) */
+    snprintf(edition_line, sizeof(edition_line), "# edition: %s\n", g_ys_profile.identity->edition_id);
+#endif
     snprintf(g_rec.header, sizeof(g_rec.header),
              "# Session recorded by YsRecomp on %s (see tools/trace/README.md, \"Recorded sessions\").\n"
-             "# game: %s\n# bios: %s\n%s",
-             stamp, rom_path, bios_path ? bios_path : "-", save_line);
+             "%s# game: %s\n# bios: %s\n%s",
+             stamp, edition_line, rom_path, bios_path ? bios_path : "-", save_line);
 }
 
 /* Writes to a temporary file and swaps: a crash in the middle of writing does not ruin the previous version. */
@@ -2802,6 +2808,16 @@ int main(int argc, char **argv)
         launcher_on = 1;
     else if (launcher_on < 0)
         launcher_on = rom_path == app_cue && !input_path && max_frames < 0 && !turbo && menu_test_frame < 0;
+#endif
+#ifdef PCE_APP_YS
+    if (input_path) {
+        /* a session of another edition is refused (app/session_edition.h; review_jp/01, chapter 8) */
+        char msg[1600];
+        if (!session_edition_check(input_path, msg, sizeof(msg))) {
+            printf("%s\n", msg);
+            return 1;
+        }
+    }
 #endif
     if (input_path && input_script_load(&playback, input_path) != 0) {
         printf("Could not read the script %s\n", input_path);

@@ -13,8 +13,8 @@ Usage: python tools/trace/check_session.py <session.txt> [--frames N] [--work <f
                                             [--cue <disc>] [--bios <system card>]
        (game, BIOS and number of frames come from the session header; --frames limits. The header's paths are
        resolved on this machine by tools/editions.py; --cue/--bios replace them. The edition comes from the header's
-       "# edition:" line, usa for sessions without it)
-Exit: 0 = all equal, 1 = different, 2 = usage error.
+       "# edition:" line, usa for sessions without it; --edition refuses a session of another edition)
+Exit: 0 = all equal, 1 = different, 2 = usage error or a session of another edition than --edition.
 """
 import argparse
 import os
@@ -92,7 +92,8 @@ def main():
     ap.add_argument("--hle", action="store_true",
                     help="our side uses the BIOS routines rewritten in C (runtime/bios/hle.h)")
     ap.add_argument("--hle-only", help="only these C routines (hex entries separated by commas)")
-    ap.add_argument("--edition", help="the session's edition when its header has none (default usa)")
+    ap.add_argument("--edition", help="the edition expected: a session of another one is refused (exit 2); without "
+                                      "it, the header's ('# edition:' line; usa without it)")
     ap.add_argument("--cue", help="the disc to use instead of the header's")
     ap.add_argument("--bios", help="the System Card to use instead of the header's (only for sessions with one)")
     a = ap.parse_args()

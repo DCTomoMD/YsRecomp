@@ -48,13 +48,16 @@ function(ys_edition_label id)
     endforeach()
 endfunction()
 
-# ys_edition_features_test(NAME test EXE player ID edition OFF "name=part" ...)
+# ys_edition_features_test(NAME test EXE player ID edition OFF "name=part" ... [BEHAVIOURS "name=part" ...])
 # The player's --features (no disc, no BIOS) gives exactly one line per feature its profile keeps off, in the order of
 # runtime/app/ys_features.h, "profile <ID>: feature '<name>' disabled (<part> UNKNOWN)" (<part> = the first missing part
-# of the profile the feature reads), then "profile <ID>: <n> of 12 features disabled". OFF is that list (empty: every
-# feature available); it is what the edition's profile gives, so a part added to or left out of the profile changes it.
+# of the profile the feature reads), then one line per behaviour it keeps off (YsBehaviour, Phase 3B-6: what the PC
+# side does without an option), "profile <ID>: behaviour '<name>' disabled (<part> UNKNOWN)", then
+# "profile <ID>: <n> of 12 features disabled" (the behaviours are not counted). OFF and BEHAVIOURS are those lists
+# (empty: everything available); they are what the edition's profile gives, so a part added to or left out of the
+# profile changes them.
 function(ys_edition_features_test)
-    cmake_parse_arguments(PARSE_ARGV 0 F "" "NAME;EXE;ID;USER_ENV" "OFF")
+    cmake_parse_arguments(PARSE_ARGV 0 F "" "NAME;EXE;ID;USER_ENV" "OFF;BEHAVIOURS")
     set(re "^")
     set(n 0)
     foreach(entry ${F_OFF})
@@ -63,6 +66,12 @@ function(ys_edition_features_test)
         list(GET pair 1 part)
         string(APPEND re "profile ${F_ID}: feature '${name}' disabled \\(${part} UNKNOWN\\)\r?\n")
         math(EXPR n "${n} + 1")
+    endforeach()
+    foreach(entry ${F_BEHAVIOURS})
+        string(REPLACE "=" ";" pair "${entry}")
+        list(GET pair 0 name)
+        list(GET pair 1 part)
+        string(APPEND re "profile ${F_ID}: behaviour '${name}' disabled \\(${part} UNKNOWN\\)\r?\n")
     endforeach()
     string(APPEND re "profile ${F_ID}: ${n} of 12 features disabled\r?\n$")
     add_test(NAME ${F_NAME} COMMAND ${CMAKE_COMMAND} -E env "${F_USER_ENV}" $<TARGET_FILE:${F_EXE}> --features)
@@ -80,7 +89,15 @@ endfunction()
 #                        (tools/app/run_bios_flow_test.py, Phase 3B-5);
 #   app_bios_player<suffix> (disc and BIOS, 77 without them) the player version with the real System Card and disc in
 #                        the settings: CRC32 as expected, the disc found, N frames on the interpreter;
-#   app_features<suffix> (no disc) --features lists FEATURES_OFF (ys_edition_features_test);
+#   app_features<suffix> (no disc) --features lists FEATURES_OFF and BEHAVIOURS_OFF (ys_edition_features_test);
+#   app_disc<suffix>     (no disc) the player version refuses made-up folders and .cue files with the disc check's
+#                        messages: no .cue, a missing .bin, an invalid .cue, a valid image of no game
+#                        (tools/app/run_disc_test.py, Phase 3B-6);
+#   app_disc_other<suffix> (OTHER_CUE: another edition's disc, 77 without it) the player version refuses that disc's
+#                        folder: the edition's disc is told by its numbers only, so another edition's is "not the game";
+#   app_session<suffix>  (no disc) --input refuses a session of another edition ("# edition:" line; none = usa) and
+#                        replays one of its own; check_session.py refuses one that is not of its --edition
+#                        (tools/app/run_session_edition_test.py, Phase 3B-6);
 #   app_boot<suffix>     (disc and BIOS, 77 without them) the disc with its real BIOS for BOOT_FRAMES frames with
 #                        BOOT_INPUT (turbo, no window, no sound): the program runs to the end on the interpreter, with
 #                        the features of the profile's NULL parts kept off (tools/app/run_app_boot_test.py).
@@ -116,7 +133,17 @@ macro(ys_edition_player_interpreter)
         set_tests_properties(app_bios_player${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     ys_edition_features_test(NAME app_features${ARG_SUFFIX} EXE ${ARG_EXE} ID ${ARG_ID} USER_ENV "${user_env}"
-        OFF ${ARG_FEATURES_OFF})
+        OFF ${ARG_FEATURES_OFF} BEHAVIOURS ${ARG_BEHAVIOURS_OFF})
+    if(PYTHON_EXE)
+        add_test(NAME app_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_disc_test.py"
+            $<TARGET_FILE:${ARG_EXE}> "${CMAKE_BINARY_DIR}/app_output/disc_${ARG_ID}")
+        add_test(NAME app_disc_other${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_disc_test.py"
+            $<TARGET_FILE:${ARG_EXE}> "${CMAKE_BINARY_DIR}/app_output/disc_other_${ARG_ID}" --other "${ARG_OTHER_CUE}")
+        set_tests_properties(app_disc_other${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+        add_test(NAME app_session${ARG_SUFFIX} COMMAND ${PYTHON_EXE}
+            "${CMAKE_SOURCE_DIR}/tools/app/run_session_edition_test.py" $<TARGET_FILE:${ARG_EXE}>
+            "${CMAKE_BINARY_DIR}/app_output/session_${ARG_ID}")
+    endif()
     if(PYTHON_EXE AND ARG_BOOT_INPUT)
         add_test(NAME app_boot${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_app_boot_test.py"
             $<TARGET_FILE:${ARG_EXE}> "${YS_CUE}" "${SYSCARD2}" "${ARG_BOOT_INPUT}" ${ARG_BOOT_FRAMES}
@@ -139,7 +166,9 @@ endmacro()
 # executable; DESCRIPTION: its Windows FileDescription (cmake/platform_*.cmake, platform_app_executable). TRACE /
 # PTRACE: the trace tools with the recompiled code / with the interpreter only (pce_trace: the PCERecomp tool with
 # the Ys extension). EQUIP: Adol's frames generated from the disc (games/<dir>/generated/equip) or none
-# (runtime/app/equip_none.c: no visual equipment).
+# (runtime/app/equip_none.c: no visual equipment). FEATURES_OFF / BEHAVIOURS_OFF: what its profile keeps off
+# (app_features<suffix>). OTHER_CUE: another edition's disc, which this edition's player must refuse
+# (app_disc_other<suffix>; empty or missing: the test exits with 77).
 # An edition without a disc map yet (no GAME_DIR/disc.toml: the JP one until Phase 3C) has no generated C and none of
 # the tests below the boot one: only its player EXE, built on the interpreter alone (no PCE_RECOMP), with or without
 # the disc (it needs none to build). The test and library names below it (recomp_*_ys, ys_recomp, equip_frames, ...)
@@ -147,8 +176,8 @@ endmacro()
 # another edition is a configuration error for now.
 function(ys_edition)
     cmake_parse_arguments(PARSE_ARGV 0 ARG ""
-        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES"
-        "BOOT_RAM16;FEATURES_OFF")
+        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES;OTHER_CUE"
+        "BOOT_RAM16;FEATURES_OFF;BEHAVIOURS_OFF")
     if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_ID OR NOT ARG_GAME_DIR)
         message(FATAL_ERROR "ys_edition: ID and GAME_DIR are needed; unknown arguments: '${ARG_UNPARSED_ARGUMENTS}'")
     endif()

@@ -35,6 +35,12 @@ time (`--hashes`) and reports the first different frame, saving its images.
 Ys events in the session (script lines `# <name> ...`): `# menu F PIECES SAMPLES` (options menu opened with sound;
 the chip sound played in the menu goes to the console) and `# dialog F 0|1` (instant dialog on or off).
 `YsRecomp --input` and `pce_trace`/`ys_trace --frame` replay them; Geargrafx does not (it diverges from there on).
+Edition of the session (Phase 3B-6): the header's `# edition: <id>` line (`usa`, `jp`), written by the player of that
+edition; a session without it is from before the line, of edition `usa` (the old ones are not rewritten). The player
+(`YsRecomp`, `YsIandII_JP`) refuses to replay (`--input`) a session of another edition (exit code 1,
+`runtime/app/session_edition.c`), and so do `check_session.py --edition`, `run_bios_check.py` (exit code 2) and
+`check_all_sessions.py` (it skips it, naming its edition) through `tools/editions.py` (`session_edition`). Test
+`app_session_ysjp`. The C trace tools (`pce_trace`, `ys_trace`) do not check it.
 
 ## BIOS routines in C
 - `python tools\trace\run_bios_check.py [sessions] [--routines E009,E012|all]` (test `bios_c_ys`): runs PCERecomp's
