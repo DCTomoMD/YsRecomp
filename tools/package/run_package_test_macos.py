@@ -15,7 +15,7 @@ ones are never touched. In it, a YsRecomp.ini with only the disc folder (the fol
 
 --edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
 package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
-It runs on the interpreter only ("Interpreter only" line, no recompiled code yet) and makes no menu_font.bin or
+It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1) and makes no menu_font.bin or
 launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
 
 Usage: run_package_test_macos.py [--edition usa|jp] [--bios FILE] YsRecomp.app/Contents/MacOS/YsRecomp DISC_FOLDER
@@ -38,8 +38,8 @@ import editions  # noqa: E402  (tools/, put on the path by make_package)
 
 EXE = make_package.EXE  # YsRecomp (set per edition in main)
 FILES = sorted([f"{EXE}.app", "README.txt"])
-# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
-CODE_LINE = {"usa": "Running the recompiled code", "jp": "Interpreter only"}
+# Per edition: the line that says which code ran (the JP edition has its generated C since Phase 3C-1)
+CODE_LINE = {"usa": "Running the recompiled code", "jp": "Running the recompiled code"}
 FORBIDDEN = ("reference", "Geargrafx", "huc6280-tests", "mednafen", ".cue", ".bin", ".pce", ".brm", ".ini",
              "menu_font.bin", "launcher_sfx.bin")
 

@@ -38,7 +38,7 @@ def check_case(player, out, name, folder, lines, c):
              "the made-up System Card was not checked first", text)
     for pat in lines + [r"^No folder chosen: quitting\.$"]:
         c.expect(name, re.search(pat, text, re.M), f"no line matching {pat!r}", text)
-    c.expect(name, not re.search(r"^Interpreter only|^Console state:", text, re.M), "the game started", text)
+    c.expect(name, not re.search(r"^Interpreter only|^Running the recompiled code|^Console state:", text, re.M), "the game started", text)
     with open(ini, encoding="utf-8") as f:
         c.expect(name, f.read() == settings, "the settings were rewritten")
     c.expect(name, not os.path.exists(os.path.join(user, "saves")), "a save folder was written")

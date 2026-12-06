@@ -1,0 +1,65 @@
+# Ys I & II (Japan) disc map for the recompiler: where the game puts each disc file in memory and where its code
+# starts (the same format as games/ys/disc.toml). Every number below was read from the Japan disc's own bytes
+# (review_jp/03_disc_analysis.md, chapter 4, all [C]); none is taken over from the USA map. The guessed rules
+# (script, loose_pointers, routine_records) are checked by recomp.py disc --check games/ys_jp/coverage
+# (test recomp_disc_ysjp; review_jp/06_phase3c_plan.md, 3C-1).
+#
+# Points: "page:bank:offset" in hexadecimal (bank = REAL RAM bank, as in the coverage).
+
+base_sector = 3596             # first sector of the data track (03, 3.1)
+
+[table]                       # size of each file, read by the game's loader (routine $417E of the Japan disc)
+sector = 3660                  # file 0 (RAM $0000 = logical $4000): the IPL header loads relative sector 64 (03, 4)
+offset = 0x19A                 # table at $419A: $417E reads it with LDA $419A,Y (03, 4)
+entries = 92                   # the 92 bytes of the table (03, 4)
+sectors_per_file = 32          # file N starts at sector base + (N + first) * 32: $417E shifts (N+2) left by 5
+first = 2                      # ADC #$02 in $417E
+
+# Far call of the large programs $08 and $30: JSR routine / BRA *+4 / .dw target. PHP / PHA / LDA zp / BRA at
+# $4B60, $4B66, $4B6C (03, 4); the program sets $2F = $81, $30 = $82, $31 = $86 at its $A0C2 (LDA #n / CLC /
+# ADC $FFF5 / STA zp, $FFF5 = $80 in System Card 3.0).
+[[far_call]]
+routine = 0x4B60
+bank = "81"
+[[far_call]]
+routine = 0x4B66
+bank = "82"
+[[far_call]]
+routine = 0x4B6C
+bank = "86"
+family = "area"
+
+[[family]]
+name = "boot"              # sectors 0-1 of the track (the same 2 sectors as the USA disc, 03, 4): the BIOS puts them
+sector = 3596              # at $2800 and calls $2B26
+sectors = 2
+ram = 0x10800
+banks = { "F8" = 1 }         # real bank -> window the code runs in
+entries = ["1:F8:0B26"]
+
+[[family]]
+name = "resident"            # file 0: the IPL header puts 2 sectors at $4000 (MPR $80-$84) and jumps there (03, 4)
+files = [0]
+sectors = 2
+ram = 0x0000
+banks = { "80" = 2 }
+entries = ["2:80:0000"]
+
+[[family]]
+name = "program"             # main programs: the loader at $40E7 puts them at $4800 and jumps there (03, 4)
+size = 0x13                # every 19-sector file in the table: $01, $04, $08, $20, $24, $28, $2C, $30, $52, $55
+ram = 0x0800
+banks = { "80" = 2, "81" = 3, "82" = 3, "83" = 5 }
+entries = ["2:80:0800"]
+# Guesses (only accepted if the code starting at them decodes completely), checked with --check:
+script = { "14" = 1, "04" = 2 } # cutscene scripts: 14 lo hi calls a routine; 04 xx lo hi likewise
+
+[[family]]
+name = "area"                 # area code: the loader at $410B puts the file at $6000 (banks 83-86); the code
+size = 0x10                # is in bank 86, in window 3. Every 16-sector file in the table (03, 4)
+ram = 0x6000
+banks = { "86" = 3 }
+loose_pointers = true       # guess: every word of the file that points into code (event tables etc.)
+# entries: the file's character lists: [routine (2 bytes), priority (FF = end), bank - $80] (guess, the same shape
+# as the USA disc's in the 4 area files compared in 03, 4)
+routine_records = { address = 0, bank = 3, bank_add = 0x80, discard = { 2 = 0xFF } }

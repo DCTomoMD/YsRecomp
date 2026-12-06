@@ -207,8 +207,9 @@ ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SO
 # JP edition (Phase 3B-1): no disc map yet, so only its boot smoke test jp_boot_ysjp (System Card 3.0, a new game
 # started). $2C40 = the JP disc's gold (review_jp/03_disc_analysis.md, 6.2), 1000 in a new game
 # (review_jp/04_phase3b_plan.md, chapter 9): values read from the JP disc, not the USA edition's.
-# Phase 3B-3: its player YsIandII_JP on the interpreter only (no generated C yet), with the JP profile and no
-# equipment; TRACE and PTRACE are its future tools' names (not built yet: B1-3).
+# Phase 3B-3: its player YsIandII_JP, with the JP profile and no equipment. Phase 3C-1: its disc map
+# games/ys_jp/disc.toml, so with the disc and BIOS the player runs the generated C (ys_jp_recomp) and TRACE ys_trace_jp
+# (the generic pce_trace with that C) runs recomp_lockstep_ysjp; PTRACE is still a future name (B1-3).
 ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys_jp" SUFFIX _ysjp
     PROFILE ys_profile_jp EXE YsIandII_JP DESCRIPTION "YsIandII_JP - Ys I & II (Japan) for PC" TRACE ys_trace_jp
     PTRACE pce_trace_jp EQUIP none
@@ -249,7 +250,7 @@ set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dia
     equip_ys1 equip_ys2 battle_ys2 equip_blue_monster_ys equip_yellow_monster_ys equip_monster_back_ys equip_list_ys
     equip_fade_bios_ys equip_ice_ys
     app_menu_image_ys app_menu_chip_ys app_hiccup_ys app_stall_ys app_stall_device_ys scroll_ys scroll_back_ys
-    app_prep_ys)
+    app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp)
 set(TESTS_HISTORY cd_pop_ys motion_save_ys crop_flash_ys item_window_ys motion_intro2_ys
     motion_cave_ys motion_light_ys motion_ys motion_temple_ys gpu_window_ys)
 set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_ysjp)

@@ -7,8 +7,8 @@ Creates a test configuration (YsRecomp.ini) pointing at the disc folder, runs
   - the save was written to saves/ next to the configuration (portable version), 2 KB.
 
 --edition jp (Phase 3B-7, test app_start_ysjp): the player of the JP edition (YsIandII_JP.ini), with the System Card
-file in the configuration too (--bios: that edition needs the real BIOS, bios_file). It has no recompiled code yet, so
-it checks the "Interpreter only" line instead, and that the configuration keeps bios_file.
+file in the configuration too (--bios: that edition needs the real BIOS, bios_file), and that the configuration keeps
+bios_file. Since Phase 3C-1 it runs the JP generated C too ("Running the recompiled code"; before, "Interpreter only").
 Phase 3B-8 (B5-3): the settings keys of the features the player says are disabled at start ("feature '<name>'
 disabled" lines) are not written to the configuration (their default would not be what the game does); with every
 feature available (usa) there is nothing to check.
@@ -27,9 +27,10 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import editions  # noqa: E402
 
-# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
+# Per edition: the line that says which code ran (the JP edition has its generated C since Phase 3C-1; the player is
+# built with it whenever the disc and BIOS this test needs were there at configuration)
 CODE_LINE = {"usa": ("Running the recompiled code", "did not run the recompiled code"),
-             "jp": ("Interpreter only", "did not say it runs on the interpreter only")}
+             "jp": ("Running the recompiled code", "did not run the recompiled code")}
 
 # The settings keys of the features that have one (runtime/main.c, k_feature_keys), by the name in the start log
 FEATURE_KEYS = {"smooth motion": ("smooth_motion",), "crop": ("crop", "hud_background"),

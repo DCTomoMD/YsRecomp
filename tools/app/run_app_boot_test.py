@@ -1,9 +1,10 @@
-"""Test: the player of an edition without recompiled code boots its disc with the real BIOS and runs to the end.
+"""Test: the player of an edition that needs the real BIOS boots its disc with it and runs to the end.
 
 Runs the player (YsIandII_JP) with --bios, the disc, a button script, --turbo and --frames N (no window shown, no
 sound: PCE_HIDDEN_WINDOW, SDL_AUDIO_DRIVER=dummy; the user's data in the output folder: PCE_USER_DIR) and checks:
   1. it ran to the end (exit code 0) and printed no FAILED line;
-  2. it ran on the interpreter only ("Interpreter only" line: the build has no recompiled code);
+  2. it ran the edition's generated C ("Running the recompiled code" line; Phase 3C-1. Before it, the JP player
+     had none and this checked "Interpreter only");
   3. it got to the last frame ("Console state:" line, printed after --frames N).
 The features whose parts of the profile are NULL stay off on the way (runtime/app/ys_features.c): a module that read
 a NULL part would crash the program, so getting to the end with every option at its default is what this checks.
@@ -48,8 +49,8 @@ def main():
     if re.search(r"^FAILED", text, re.M):
         print("FAILED: the run reported a failure (see message above)")
         ok = False
-    if not re.search(r"^Interpreter only", text, re.M):
-        print("FAILED: no 'Interpreter only' line (recompiled code in this build?)")
+    if not re.search(r"^Running the recompiled code", text, re.M):
+        print("FAILED: no 'Running the recompiled code' line (built without the generated C?)")
         ok = False
     if not re.search(r"^Console state: [0-9A-F]{8}$", text, re.M):
         print(f"FAILED: the player did not get to frame {a.frames} (no 'Console state:' line)")

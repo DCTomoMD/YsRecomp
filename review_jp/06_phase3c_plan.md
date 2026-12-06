@@ -92,6 +92,13 @@ Geargrafx との比較、日本版のセッション試験。
 
 3C-1 から段ごとに、04 の 17.8 と同じ形で手順と期待する結果を書き足す。実行は後日の実機でまとめて [W]。
 
+| # | 段 | 実行するもの | 期待する結果 |
+|---|---|---|---|
+| W3C-1a | 3C-1 | `.\build.ps1`（日本版のディスクと BIOS を `roms\jp\`・`roms\bios\` に置いて構成） | 構成で `-- Edition jp: YsIandII_JP with the generated C (ys_jp_recomp)`。`games\ys_jp\generated\c` に `rc_table.c` と `rc_part00.c`〜`rc_part23.c`。警告なし |
+| W3C-1b | 3C-1 | `ctest --test-dir build -C Release -L jp --output-on-failure` | 16 本すべて合格（`recomp_disc_ysjp`・`recomp_lockstep_ysjp` を含む） |
+| W3C-1c | 3C-1 | `ctest --test-dir build -C Release -N -L usa` | 82 本（3C-1 の前と同じ） |
+| W3C-1d | 3C-1 | `.\build\Release\ys_trace_jp.exe --frame --interp-log x.txt --input tests\input\ys_jp_boot.txt --bios roms\bios\syscard3.pce "roms\jp\Ys I & II (Japan).cue" 6000 x.ppm` | `recompiled code: 1714423 function entries`（macOS と同じ数）。`x.txt` にバンク `$80` 以上がない（`F8:0286-028D` の 1 行だけは北米版と同じくある） |
+
 ## 5. 危険と扱い
 
 | 危険 | 扱い |
@@ -112,3 +119,75 @@ Geargrafx との比較、日本版のセッション試験。
 | R2-5 | 撃破と「分割へ戻す」の日本版の行のシグネチャ | 3C-7、3C-9 |
 | R2-6 | $01・$52 の far call | 3C-1 |
 | U：`YS_WALKERS`、`RING`、画面の幾何、$4C59 の意味 | 実行して確かめる | 3C-8、3D |
+
+## 7. 3C-1 の結果（2026-12-06、macOS arm64）
+
+### 7.1 変更
+
+| ファイル | 内容 |
+|---|---|
+| `games/ys_jp/disc.toml`（新） | 03 の 4 章の [C] の値だけで書いた日本版の地図。行ごとに日本版の根拠（番地・命令）をコメントに書いた |
+| `games/ys_jp/coverage/boot_ys_jp.txt`（新） | 起動の台本 6000 フレームのカバレッジ（`pce_trace --coverage`、System Card 3.0）。北米版の `games/ys/coverage` と同じ形（番地の一覧と、BIOS の CRC32 `6D9A73EF`）。ROM のバイトは入らない |
+| `cmake/ys_edition.cmake` | `ys_edition_recomp_other`（北米版以外で地図がある版：生成 C `ys_<id>_recomp`、`TRACE` を汎用 `pce_trace_main.c` ＋生成 C で、`recomp_disc<suffix>`・`recomp_lockstep<suffix>`）。プレイヤーのマクロは生成 C があれば `PCE_RECOMP` でリンクする。北米版の分は変えていない |
+| `CMakeLists.txt` | 2 本を `recomp` のラベルへ。日本版の呼び出しのコメント |
+| `tools/app/run_app_start_test.py`、`run_app_boot_test.py`、`run_bios_flow_test.py`、`tools/package/run_package_test.py`、`run_package_test_macos.py` | 日本版で期待する行を `Interpreter only` から `Running the recompiled code` へ（ディスクがあれば生成 C で作るようになったため。ディスクがない構成ではこれらの試験は 77）。北米版の期待は同じ |
+| `tools/app/run_session_edition_test.py`、`run_disc_test.py` | 「ゲームが動かなかった」の判定に `Running the recompiled code` の行も加えた（判定を強めた） |
+| `CLAUDE.md` | 日本版の生成 C と試験の説明 |
+
+PCERecomp は変えていない（`pce_trace_executable` と `pce_trace_main.c` を使うだけ）。
+
+### 7.2 地図の確かめ（[C]：コマンドの結果）
+
+| 項目 | 日本版 | 北米版（同じ機械で） |
+|---|---|---|
+| 読み込み | 46（boot 1、resident 1、program 10、area 34） | 46（同じ内訳） |
+| 入口 | 29968 | 41078 |
+| 見つけた命令 | 193061 | 220294 |
+| `--check`（カバレッジ） | 1 セッション、10282 命令。解析の外 0、地図の外 0、`RESULT: OK` | 55 セッション、56631 命令。解析の外 10、地図の外 2（既知の上限） |
+| 書き換えられるコード | 見た 4、見つけた 246、見つからない 0 | 見た 160、見つけた 291、見つからない 98 |
+
+- 推定の規則（`script`・`loose_pointers`・`routine_records`）は、起動の台本の範囲では働いた（解析の外 0）[C]。ゲームの範囲で
+  働くかは、3C-2 のプレイの記録で確かめる。
+- R2-6（$01・$52 の far call $4A1A 系）：起動の台本では解析の外 0 なので、**まだ載せない**。プレイの記録で解析の外が出たら決める。
+- 命令の数の差（約 27000）：多いのはプログラム $08 のバンク 83（北米版 7208、日本版 550）と 84（北米版 8190、日本版なし）、
+  エリア $18・$3E・$56。北米版の 55 セッションのカバレッジでは、実バンク $83 の実行はウィンドウ 5 だけ、$84 は 0 回 [C]。
+  なので、この差は北米版で実行されない場所の推定の違いと見ている [A]。日本版の地図の誤りの印ではないが、3C-2 の記録で
+  `--interp-log` にゲームのバンクが出ないことを確かめる。
+
+### 7.3 生成 C が働いていること（[C]）
+
+`ys_trace_jp --frame --interp-log ... --input tests/input/ys_jp_boot.txt --bios syscard3.pce <JP cue> 6000`：
+関数の入口 1714423、インタプリタ 118043580 命令。インタプリタに落ちたのはバンク `00`〜`03`（System Card の待ちのループ）と
+`F8:0286-028D`（584 命令）だけで、ゲームのバンク（`$80` 以上）はない。北米版（`ys_trace`、`ys_game.txt` 6000 フレーム）も同じ形
+（バンク `00`〜`03` と `F8:0286-028D`、関数の入口 1828775、インタプリタ 116758167）。
+
+### 7.4 試験の定義（17.5 と同じ方法、[C]）
+
+HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だけし、`ctest --show-only=json-v1` のコマンドと属性を、フォルダの
+パスを揃えて名前ごとに比べた。
+
+| 構成 | 前 → 後 | 消えた | 定義の変わった試験 | 北米版（`usa`） |
+|---|---|---|---|---|
+| 両方あり | 117 → 119（`recomp_disc_ysjp`・`recomp_lockstep_ysjp`） | 0 | 0 | 82、変化 0、順番も同じ |
+| 両方なし | 49 → 50（`recomp_disc_ysjp`、77 で skip） | 0 | 0 | 14、変化 0 |
+
+ラベル（両方あり）：`quick` 33、`console` 21、`recomp` 51、`history` 10、`package` 4、`usa` 82、`jp` 16。
+
+### 7.5 試験の結果（macOS）
+
+- `-L jp`：16 本すべて合格（`recomp_disc_ysjp` 約 60〜80 秒、`recomp_lockstep_ysjp` 約 30〜45 秒）。
+- quick：33 本すべて合格。`check_layers.py`：OK。
+- `--test-all`：下の 7.6。
+
+### 7.6 全体の試験（`scripts/build.sh --test-all`、負荷 12〜15 の中で）
+
+109 本のうち合格 107、skip 1（`perf_ys`、前と同じ）、失敗 1（`app_prep_ys`、2 回とも）。`app_prep_ys` の失敗は B8-1 と同じ形
+[C]：窓で準備されたフレームが少なく（3669〜3732。自分のスレッドは 3839〜3842）、差の出たフレームは「片方でしか準備されなかった
+フレーム」のすぐ後にある（例：3172〜3175 の後の 3179、1427 の後の 1428〜1432）。3C-1 は北米版のランタイムも試験の定義も
+変えていない（7.4）ので、3C-1 が原因ではない [C]。B8-1 は開いたまま（負荷が 2 を下回るとき、または Windows の実機で）。
+
+### 7.7 3C-1 の終わり
+
+- 終了の条件：日本版の地図・生成 C・ロックステップが macOS で動く [C]。北米版の試験の本数・名前・定義は同じ [C]。
+- Windows：4 章の W3C-1a〜d [W]。
+- 次は 3C-2（RAM の確かめと、プレイの記録の手順）。

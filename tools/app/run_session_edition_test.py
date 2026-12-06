@@ -107,7 +107,8 @@ def main():
                                      " is edition '" + re.escape(own) + "':$", text, re.M), "no refusal line", text)
             c.expect(name, re.search(r"^it cannot be replayed here\. Replay it with the program of edition '" +
                                      re.escape(recorded) + r"'\.$", text, re.M), "no second refusal line", text)
-            c.expect(name, not ran(text) and "Interpreter only" not in text, "the game ran", text)
+            c.expect(name, not ran(text) and not re.search(r"^(Interpreter only|Running the recompiled code)", text,
+                                                           re.M), "the game ran", text)
         if c.ok:
             print(f"ok [{name}]: {'replayed' if recorded == own else 'refused'}")
 

@@ -159,7 +159,9 @@ def real_disc(player, out, cue, bios, frames):
     c.expect(name, re.search(rf"^System Card {re.escape(os.path.basename(bios))}: CRC32 {crc:08X}, as expected\.$",
                              text, re.M), "the System Card was not reported as the expected one", text)
     c.expect(name, not re.search(r"^Warning:", text, re.M), "a warning was printed", text)
-    c.expect(name, re.search(r"^Interpreter only", text, re.M), "no 'Interpreter only' line", text)
+    # The player is built with the generated C whenever the disc and BIOS are there (Phase 3C-1)
+    c.expect(name, re.search(r"^Running the recompiled code", text, re.M), "no 'Running the recompiled code' line",
+             text)
     c.expect(name, re.search(r"^Console state: [0-9A-F]{8}$", text, re.M), f"did not get to frame {frames}", text)
     c.expect(name, not re.search(r"^FAILED", text, re.M), "the run reported a failure", text)
     c.expect(name, re.search(r"^Save written to " + re.escape(os.path.join(user, "saves")), text, re.M),

@@ -79,8 +79,10 @@ function(ys_edition_features_test)
 endfunction()
 
 # ys_edition_player_interpreter()  (called from ys_edition: reads its ARG_* and YS_* variables)
-# The player of an edition without generated C: runtime/main.c with PCE_APP_YS and without PCE_RECOMP (every
-# instruction on the interpreter, like pce_runtime), the edition's profile and its equipment. Its tests:
+# The player of an edition without the USA edition's set of targets: runtime/main.c with PCE_APP_YS, the edition's
+# profile and its equipment. Without generated C (edition_recomp_lib empty): no PCE_RECOMP, every instruction on the
+# interpreter, like pce_runtime. With it (ys_edition_recomp_other, Phase 3C-1): PCE_RECOMP and the edition's
+# generated C, the same tests. Its tests:
 #   app_version<suffix>  (no disc) --version gives "<EXE> edition <ID>": the executable links its edition's profile;
 #   app_bios_required<suffix>  (no disc) a .cue on the command line without --bios stops with the development
 #                        message (bios->required; the .cue is not read);
@@ -119,6 +121,10 @@ macro(ys_edition_player_interpreter)
         message(FATAL_ERROR "ys_edition(${ARG_ID}): generated equipment needs a disc map")
     endif()
     target_link_libraries(${ARG_EXE} PRIVATE pce_app pce_input trace_profiler ${ARG_PROFILE} SDL3::SDL3-static)
+    if(edition_recomp_lib)
+        target_compile_definitions(${ARG_EXE} PRIVATE PCE_RECOMP)
+        target_link_libraries(${ARG_EXE} PRIVATE ${edition_recomp_lib})
+    endif()
     # The user's data in the build folder, never the real one (host_paths: PCE_USER_DIR)
     set(user_env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_${ARG_ID}")
     add_test(NAME app_version${ARG_SUFFIX} COMMAND ${CMAKE_COMMAND} -E env "${user_env}" $<TARGET_FILE:${ARG_EXE}>
@@ -174,6 +180,61 @@ macro(ys_edition_player_interpreter)
     endif()
 endmacro()
 
+# ys_edition_recomp_other()  (called from ys_edition for an edition other than usa with a disc map; Phase 3C-1)
+# With the disc and the BIOS: the edition's generated C ys_<id>_recomp (all of the code on its disc through
+# GAME_DIR/disc.toml, in GAME_DIR/generated/c, outside Git), its TRACE tool (PCERecomp's generic pce_trace, no Ys
+# extension: nothing of the profile is read, with the generated C) and the tests
+#   recomp_disc<suffix>     what the coverage in GAME_DIR/coverage executed was found by the analysis of the map (no
+#                           instruction outside it: no --limit);
+#   recomp_lockstep<suffix> the generated C against the interpreter on every instruction and frame, with the real BIOS
+#                           and BOOT_INPUT for BOOT_FRAMES frames.
+# Sets edition_recomp_lib for the player (empty without the disc or the BIOS: the player stays on the interpreter, and
+# recomp_disc<suffix> exits with 77). The USA edition keeps its own names (recomp_*_ys, ys_recomp, ys_trace).
+macro(ys_edition_recomp_other)
+    set(edition_recomp_lib "")
+    if(PYTHON_EXE AND EXISTS "${YS_CUE}" AND EXISTS "${SYSCARD2}")
+        set(gen_dir "${YS_GAME_DIR}/generated/c")
+        set(gen_files "${gen_dir}/rc_table.c")
+        foreach(n RANGE 0 23)  # PARTS in tools/recomp/pcerecomp/codegen.py
+            if(n LESS 10)
+                set(n "0${n}")
+            endif()
+            list(APPEND gen_files "${gen_dir}/rc_part${n}.c")
+        endforeach()
+        file(GLOB recomp_sources CONFIGURE_DEPENDS "${PCERECOMP_DIR}/tools/recomp/pcerecomp/*.py")
+        add_custom_command(
+            OUTPUT ${gen_files}
+            COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/recomp/recomp.py" generate "${SYSCARD2}"
+                    --map "${YS_GAME_DIR}/disc.toml" --cd "${YS_CUE}" --out "${gen_dir}"
+            DEPENDS "${YS_GAME_DIR}/disc.toml" ${recomp_sources} "${PCERECOMP_DIR}/tools/recomp/recomp.py"
+            COMMENT "Generating the recompiled C of edition ${ARG_ID} (all of the disc's code)"
+            VERBATIM)
+        set(edition_recomp_lib ys_${ARG_ID}_recomp)
+        add_library(${edition_recomp_lib} STATIC ${gen_files})
+        target_link_libraries(${edition_recomp_lib} PUBLIC pce_core)
+        # No LTCG for the generated C, as ys_recomp (each link would recompile the whole game)
+        set_target_properties(${edition_recomp_lib} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
+        platform_generated_code(${edition_recomp_lib})
+        pce_trace_executable(${ARG_TRACE} "${PCERECOMP_DIR}/tools/trace/pce_trace_main.c")
+        target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
+        target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib})
+        add_test(NAME recomp_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/recomp/recomp.py" disc
+            "${SYSCARD2}" --cd "${YS_CUE}" --map "${YS_GAME_DIR}/disc.toml" --check "${YS_GAME_DIR}/coverage")
+        set_tests_properties(recomp_disc${ARG_SUFFIX} PROPERTIES PASS_REGULAR_EXPRESSION "RESULT: OK")
+        if(ARG_BOOT_INPUT)
+            # pce_trace does not create the image's folder (M1-6)
+            file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/recomp_${ARG_ID}")
+            add_test(NAME recomp_lockstep${ARG_SUFFIX} COMMAND ${ARG_TRACE} --frame --lockstep --input "${ARG_BOOT_INPUT}"
+                --bios "${SYSCARD2}" "${YS_CUE}" ${ARG_BOOT_FRAMES} "${CMAKE_BINARY_DIR}/recomp_${ARG_ID}/lockstep.ppm")
+            set_tests_properties(recomp_lockstep${ARG_SUFFIX} PROPERTIES PASS_REGULAR_EXPRESSION "LOCKSTEP OK")
+        endif()
+    elseif(PYTHON_EXE)
+        add_test(NAME recomp_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} -c
+            "__import__('sys').exit(print('recomp_disc${ARG_SUFFIX}: no disc or BIOS (${YS_CUE_VAR} / ${YS_BIOS_VAR}; skipped, reconfigure after adding them)') or 77)")
+        set_tests_properties(recomp_disc${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endmacro()
+
 # ys_edition(ID id CUE cue BIOS bios GAME_DIR folder
 #            PROFILE profile_library EXE player DESCRIPTION text TRACE recompiled_trace PTRACE interpreter_trace
 #            EQUIP generated|none
@@ -191,11 +252,12 @@ endmacro()
 # (runtime/app/equip_none.c: no visual equipment). FEATURES_OFF / BEHAVIOURS_OFF: what its profile keeps off
 # (app_features<suffix>). OTHER_CUE: another edition's disc, which this edition's player must refuse
 # (app_disc_other<suffix>; empty or missing: the test exits with 77).
-# An edition without a disc map yet (no GAME_DIR/disc.toml: the JP one until Phase 3C) has no generated C and none of
-# the tests below the boot one: only its player EXE, built on the interpreter alone (no PCE_RECOMP), with or without
-# the disc (it needs none to build). The test and library names below it (recomp_*_ys, ys_recomp, equip_frames, ...)
-# are still the USA edition's (per-edition names: when another edition gets a disc map, Phase 3C), so a disc map in
-# another edition is a configuration error for now.
+# An edition without a disc map (no GAME_DIR/disc.toml) has no generated C and none of the tests below the boot one:
+# only its player EXE, built on the interpreter alone (no PCE_RECOMP), with or without the disc (it needs none to
+# build). An edition other than usa with a disc map (the JP one since Phase 3C-1) gets its own generated C, TRACE tool
+# and recomp_disc / recomp_lockstep tests with its SUFFIX (ys_edition_recomp_other) and the same player tests; the
+# targets and tests below them (recomp_*_ys, ys_recomp, equip_frames, sessions, ...) are the USA edition's only, with
+# its names unchanged (review_jp/06_phase3c_plan.md, Q3).
 function(ys_edition)
     cmake_parse_arguments(PARSE_ARGV 0 ARG ""
         "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES;OTHER_CUE"
@@ -233,17 +295,28 @@ function(ys_edition)
             "${CMAKE_BINARY_DIR}/ys_${ARG_ID}_output/boot" ${boot_ram})
         set_tests_properties(${ARG_ID}_boot${ARG_SUFFIX} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+    set(edition_recomp_lib "")
     if(NOT EXISTS "${YS_GAME_DIR}/disc.toml")
         message(STATUS "Edition ${ARG_ID}: no disc map (${YS_GAME_DIR}/disc.toml); ${ARG_EXE} on the interpreter only")
         ys_edition_player_interpreter()
         ys_edition_label(${ARG_ID} ${tests_before})
         return()
     endif()
+    # Another edition with a disc map (the JP one since Phase 3C-1): its generated C, its lockstep and its player; the
+    # rest below is the USA edition's (its names and sessions)
+    if(NOT ARG_ID STREQUAL "usa")
+        ys_edition_recomp_other()
+        if(edition_recomp_lib)
+            message(STATUS "Edition ${ARG_ID}: ${ARG_EXE} with the generated C (${edition_recomp_lib})")
+        else()
+            message(STATUS "Edition ${ARG_ID}: no disc or BIOS; ${ARG_EXE} on the interpreter only")
+        endif()
+        ys_edition_player_interpreter()
+        ys_edition_label(${ARG_ID} ${tests_before})
+        return()
+    endif()
     if(NOT ARG_EQUIP STREQUAL "generated")
         message(FATAL_ERROR "ys_edition(${ARG_ID}): with a disc map, EQUIP is generated (equip_frames)")
-    endif()
-    if(NOT ARG_ID STREQUAL "usa")
-        message(FATAL_ERROR "ys_edition: edition '${ARG_ID}' has a disc map, but the targets and tests below still have the USA edition's names")
     endif()
 
     # CD-ROM² with the real BIOS (System Card 2.0) and Ys: they need the user's disc and BIOS (CUE, BIOS).

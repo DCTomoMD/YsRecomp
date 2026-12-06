@@ -11,7 +11,7 @@ Also checks that building the package again keeps YsRecomp.ini, saves/, sessions
 
 --edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
 package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
-It runs on the interpreter only ("Interpreter only" line, no recompiled code yet) and makes no menu_font.bin or
+It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1) and makes no menu_font.bin or
 launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
 
 Usage: run_package_test.py [--edition usa|jp] [--bios FILE] YsRecomp.exe DISC_FOLDER WORK_FOLDER
@@ -30,8 +30,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_package  # noqa: E402
 import editions  # noqa: E402  (tools/, put on the path by make_package)
 
-# Per edition: the line that says which code ran (the JP edition has no generated C until Phase 3C)
-CODE_LINE = {"usa": "Running the recompiled code", "jp": "Interpreter only"}
+# Per edition: the line that says which code ran (the JP edition has its generated C since Phase 3C-1)
+CODE_LINE = {"usa": "Running the recompiled code", "jp": "Running the recompiled code"}
 
 
 def main():
