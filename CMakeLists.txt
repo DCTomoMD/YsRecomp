@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -209,7 +209,7 @@ ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SO
 # (review_jp/04_phase3b_plan.md, chapter 9): values read from the JP disc, not the USA edition's.
 # Phase 3B-3: its player YsIandII_JP, with the JP profile and no equipment. Phase 3C-1: its disc map
 # games/ys_jp/disc.toml, so with the disc and BIOS the player runs the generated C (ys_jp_recomp) and TRACE ys_trace_jp
-# (the generic pce_trace with that C) runs recomp_lockstep_ysjp; PTRACE is still a future name (B1-3).
+# (pce_trace with that C and, since Phase 3C-2, only the Ys option --ram-access) runs recomp_lockstep_ysjp; PTRACE is still a future name (B1-3).
 ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys_jp" SUFFIX _ysjp
     PROFILE ys_profile_jp EXE YsIandII_JP DESCRIPTION "YsIandII_JP - Ys I & II (Japan) for PC" TRACE ys_trace_jp
     PTRACE pce_trace_jp EQUIP none
@@ -227,6 +227,24 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
     OTHER_CUE "${YS_USA_CUE}")
 
+# Phase 3C-2: the JP RAM addresses checked by running both editions (review_jp/06_phase3c_plan.md, chapter 8).
+# ram_opcodes_table: the opcode table of --ram-access (tools/trace/ys_ram_opcodes.h) equal to PCERecomp's opcodes.py.
+# ram_match_ysjp: --ram-access on both editions and tools/trace/ram_match.py (games/ys_jp/ram_check.txt); the
+# addresses that came out [C] on 2026-12-18 must stay [C] (the profile will be built on them). Label jp.
+if(PYTHON_EXE)
+    add_test(NAME ram_opcodes_table COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/gen_ram_opcodes.py" --check)
+    set_tests_properties(ram_opcodes_table PROPERTIES PASS_REGULAR_EXPRESSION "ram_opcodes_table: OK")
+    if(TARGET ys_trace AND TARGET ys_trace_jp)
+        add_test(NAME ram_match_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_ram_match_test.py"
+            $<TARGET_FILE:ys_trace> "${YS_USA_CUE}" "${YS_USA_BIOS}" $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}"
+            "${YS_JP_BIOS}" "${CMAKE_BINARY_DIR}/ram_match"
+            --expect-c 2F78 2C41 2C42 2EBF 2E4A 2E74 2EB6 2FB8 2FF8 3038 2C2F 2C30 2C33 2C34 2C35 2C36 2C3B 2C3C 2C49
+            2C52 2C55 2C56 2C57 2C71 2C72 2C73 203F 2043 33C6 33C7 2736 2ADF 2B3F 2BCF 203A)
+        set_tests_properties(ram_match_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "ram_match_test: OK"
+            SKIP_RETURN_CODE 77 LABELS jp)
+    endif()
+endif()
+
 # ---- Test groups (LABELS) ----
 # quick:    ~20 s; run on every change (.\build.ps1 -Test)
 # console:  simulated console (CPU, video, sound, CD, BIOS in C) against Geargrafx/the real BIOS
@@ -240,10 +258,10 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
     app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp app_bios_flow_ysjp
     app_menu_disabled app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp tools_edition_args
-    app_start_ysjp)
+    app_start_ysjp ram_opcodes_table)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
-    panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp)
+    panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

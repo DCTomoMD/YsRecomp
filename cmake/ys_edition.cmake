@@ -182,8 +182,8 @@ endmacro()
 
 # ys_edition_recomp_other()  (called from ys_edition for an edition other than usa with a disc map; Phase 3C-1)
 # With the disc and the BIOS: the edition's generated C ys_<id>_recomp (all of the code on its disc through
-# GAME_DIR/disc.toml, in GAME_DIR/generated/c, outside Git), its TRACE tool (PCERecomp's generic pce_trace, no Ys
-# extension: nothing of the profile is read, with the generated C) and the tests
+# GAME_DIR/disc.toml, in GAME_DIR/generated/c, outside Git), its TRACE tool (PCERecomp's pce_trace with the generated C
+# and only the Ys options that read no profile, tools/trace/ys_trace_jp.c: --ram-access, Phase 3C-2) and the tests
 #   recomp_disc<suffix>     what the coverage in GAME_DIR/coverage executed was found by the analysis of the map (no
 #                           instruction outside it: no --limit);
 #   recomp_lockstep<suffix> the generated C against the interpreter on every instruction and frame, with the real BIOS
@@ -215,7 +215,8 @@ macro(ys_edition_recomp_other)
         # No LTCG for the generated C, as ys_recomp (each link would recompile the whole game)
         set_target_properties(${edition_recomp_lib} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
         platform_generated_code(${edition_recomp_lib})
-        pce_trace_executable(${ARG_TRACE} "${PCERECOMP_DIR}/tools/trace/pce_trace_main.c")
+        # PCERecomp's pce_trace with the Ys options that read no profile (tools/trace/ys_trace_jp.c: --ram-access)
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_jp.c tools/trace/ys_ram_watch.c)
         target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
         target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib})
         add_test(NAME recomp_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/recomp/recomp.py" disc
@@ -468,7 +469,7 @@ function(ys_edition)
         add_test(NAME equip_c_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_c_test.py"
             $<TARGET_FILE:equip_check> "${CMAKE_BINARY_DIR}/ys_output/equip_check.bin")
         set_tests_properties(equip_c_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_c_test: OK")
-        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
         runtime/app/equip.c
         runtime/app/gpu_draw.c
         runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)

@@ -136,3 +136,13 @@ screen with `--frame-timing`).
   and the estimated drawing (2nd largest of the last 32 images); `PCE_PACE_LOG=1` lists each one with the frame, the
   console frames that took more than 10 ms and the console more than 30 ms without being released by the window. The
   recorded session notes the same (`# clock:`).
+
+RAM addresses of another edition (Phase 3C-2, `review_jp/06_phase3c_plan.md` chapter 8): `--ram-access FILE`
+(`ys_ram_watch.c`; in `pce_trace`, `ys_trace` and `ys_trace_jp`, which has only this Ys option, `ys_trace_jp.c`)
+writes, per instruction that read or wrote the work RAM, its code bytes and how many reads and writes of each RAM byte
+(decoded before each instruction with `ys_ram_opcodes.h`, generated from PCERecomp's `opcodes.py` by
+`gen_ram_opcodes.py`; `--check` = test `ram_opcodes_table`). `ram_match.py USA.txt JP.txt [--check FILE] [--out FILE]`
+pairs the instructions of the two runs by their code (operands masked) and checks the addresses of
+`games/ys_jp/ram_check.txt`: [C] only when every instruction that writes the address in its operand pairs with one
+that writes the candidate; also the deltas over all the pairs (the bands). `run_ram_match_test.py` = test
+`ram_match_ysjp`.

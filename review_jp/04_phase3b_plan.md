@@ -1503,3 +1503,6 @@ Select-String -Path b8_*.txt -Pattern "warning|tests passed|\*\*\*Failed|Not Run
 
 追記（2026-12-06、Phase 3C の計画の前）：負荷を見たところ 1 分の平均 14.4 / 5 分 17.4（8 コア。重かったもの：Jump Desktop、
 Python のプロセス数本）で 2 を下回っていなかったので、測っていない。B8-1 は開いたまま（`06_phase3c_plan.md` の 2 章）。
+
+追記（2026-12-18、Phase 3C-2 の前）：1 分の平均 13.46 / 5 分 6.78（8 コア。重かったもの：QuickLook、Jump Desktop、siriactionsd）で
+2 を下回っていなかったので、測っていない。B8-1 は開いたまま（`06_phase3c_plan.md` の 8.9）。

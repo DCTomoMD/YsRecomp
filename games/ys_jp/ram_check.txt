@@ -1,0 +1,55 @@
+# RAM addresses of the JP edition to check by running (Phase 3C-2, review_jp/06_phase3c_plan.md chapter 8; read by
+# tools/trace/ram_match.py). Values from review_jp/03_disc_analysis.md: 6.2 (RAM read by the runtime), 5.5, 5.8.
+# Nothing here is used by the game or the player: the result goes to 06, and only [C] addresses go to the profile.
+#
+# ram <usa_first> <count> <jp_candidate_first> <03 status C|A> <name>
+#   the bytes usa_first .. usa_first+count-1 of the USA edition and their candidates in the JP edition
+# hook <bank> <usa_pc> <jp_pc> <name>
+#   an instruction pair already [C] by its signature (03 chapter 5): the script must pair them when both ran
+
+# 03 6.2, [C] by a signature (controls: the method must confirm them)
+ram 2F38 1 2F37 C actor flags ($2F38,X)
+ram 2EF8 1 2EF7 C actor pose ($2EF8,X)
+ram 2F78 1 2F77 C actor X low ($2F78,X)
+ram 2C41 2 2C40 C GOLD
+ram 2ABB 3 2ABB C EXP
+ram 27F6 1 27F6 C text speed ($27F6,X)
+ram 2EBF 1 2EBE C intro buttons
+ram 2826 1 2826 C task value ($2826,X)
+ram 2215 2 2215 C list to create
+ram 2E4A 1 2E49 C number created
+ram 2E74 1 2E73 C created list ($2E74,X)
+
+# 03 6.2, [A] (by aligning instructions)
+ram 2EB6 1 2EB5 A actor state
+ram 2FB8 1 2FB7 A actor X high
+ram 2FF8 1 2FF7 A actor Y low
+ram 3038 1 3037 A actor Y high
+ram 2C2F 3 2C2E A scroll and camera
+ram 2C33 10 2C32 A scroll and camera
+ram 2C48 5 2C47 A panel
+ram 2C52 1 2C51 A sprite table
+ram 2C55 3 2C54 A sprite table
+ram 2C71 3 2C70 A equipment slots
+ram 203E 6 203E A windows
+ram 33C6 2 33C5 A window text
+ram 2736 1 2736 A walker -> actor ($2736,X)
+ram 2ADF 1 2ADE A walker table
+ram 2B3F 1 2B3E A walker table
+ram 2B9F 1 2B9E A walker table
+ram 2BCF 1 2BCE A walker table
+ram 3C00 1 3C00 A colors shown
+# 03 5.5 and 5.8, [A]
+ram 203A 1 203A A intro lock
+ram 2024 1 2024 A intro flags
+ram 221F 2 221F A fade
+ram 2223 1 2223 A fade
+
+# 03 chapter 5: instruction pairs [C] by signature whose first instruction touches RAM
+hook 80 4DAC 4DA9 ys_engine character (LDA $2F38,X)
+hook 80 4B1B 4B18 ys_engine end of the frame wait (LDA $2241)
+hook 80 4AA3 4AA0 ys_engine VBlank (BBR1 $80)
+hook 82 7097 70B1 ys_reward GOLD Ys I (STY $2C41)
+hook 82 707C 7096 ys_reward EXP Ys I (STY $2ABB)
+hook 82 7160 716A ys_reward GOLD Ys II (STY $2C41)
+hook 82 7145 714F ys_reward EXP Ys II (STY $2ABB)

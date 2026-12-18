@@ -35,6 +35,7 @@
 #include "app/ys_dialog.h"
 #include "app/ys_screen.h"
 #include "profile/ys_profile.h"
+#include "ys_ram_watch.h"
 
 static const char YS_HELP[] =
     "  (all with --frame)\n"
@@ -73,7 +74,8 @@ static const char YS_HELP[] =
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
     "  --instant-dialog       instant dialog from reset (app/ys_dialog.h; a session turns it on with \"# dialog\")\n"
     "  --dialog-log           the text stretches the game writes slowly\n"
-    "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n";
+    "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
+    YS_RAM_WATCH_HELP;
 
 static TraceRun *g_tr; /* the run (ys_setup) */
 static int g_actors_on;        /* --actors: Ys characters (ys_actors.h) */
@@ -1508,7 +1510,7 @@ static int ys_arg(int argc, char **argv, int *pi)
         ys_actors_init(&g_actors, out);
         g_actors_on = 1;
     } else
-        return 0;
+        return ys_ram_watch_arg(argc, argv, pi);
     *pi = i;
     return 1;
 }
@@ -1585,7 +1587,7 @@ static int ys_setup(TraceRun *r)
     }
     if (r->volumes)
         pce->mix.hide_cd_pop = g_fixes_on;
-    return 0;
+    return ys_ram_watch_setup(r); /* last: it chains the observers set above */
 }
 
 /* Session events (TraceExt.input): chip music of the options menu and instant dialog. */
@@ -1778,6 +1780,8 @@ static int ys_done(TraceRun *r, long frames, const char *path)
 {
     Pce *pce = r->pce;
     (void)path;
+    if (ys_ram_watch_done(r, frames) != 0)
+        return 1;
     if (g_dialog_log) {
         dialog_log_close();
         printf("dialog: %ld slow stretches, %ld frames; per-letter waits: %ld; zeroed speeds: %ld (option %s)\n",
