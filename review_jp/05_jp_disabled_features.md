@@ -30,7 +30,7 @@
 | `crop` | `crop`, `hud_background` | 灰色 | screen, panel, windows | screen | 無効 |
 | `smooth fades` | `smooth_fades` | 灰色 | fade | fade | 無効 |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
-| `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効 |
+| `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
 | `reward popups` | `reward_popups` | 灰色 | reward, common, engine, panel, windows | reward | 無効 |
 | `enemy bars` | `enemy_hp_bars` | 灰色 | engine, common, panel, windows | engine | 無効 |
 | `intro skip` | `intro_to_menu` | 灰色 | intro, intro_skip, screen | intro | 無効（オープニングの早送りのキーも、`intro_skip.c` の同じ部分を読むので働かない） |
@@ -111,7 +111,7 @@
 | `app/disc_id.c` | disc | ディスクの確認 | 機能（disc check。日本版は使える） |
 | `main.c`、`app/launcher.c`、`app/session_edition.c`、`app/ys_features.c` | identity | 名前・ini・ランチャーの文・セッションの版・ログ | 版の名前（日本版にある。無効にならない） |
 | `main.c`、`app/bios_file.h` | bios | BIOS 必須の流れ | 版の方針（日本版にある） |
-| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：日本版のトレースツールはまだ作っていない（B1-3、B6-1。3C） |
+| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：北米版のトレースツール。日本版の `ys_trace_jp`（`tools/trace/ys_trace_jp.c`）は profile を読まない `--ram-access` と、dialog を読む `--instant-dialog`・`--dialog-log`（`ys_dialog_log.c`。dialog が NULL なら何も認めない）だけ（3C-2、3C-3） |
 | `tests/profile/profile_check.c` | identity, bios, disc | profile の形の試験 | 対象外 |
 
 - 結果：設定の項目のない働きで、部分が NULL だと黙って止まるものは、B5-6 のほかに 4 つ（3 章の 3B-8 の行）。どれも

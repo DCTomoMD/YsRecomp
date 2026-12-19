@@ -36,6 +36,7 @@
 #include "app/ys_screen.h"
 #include "profile/ys_profile.h"
 #include "ys_ram_watch.h"
+#include "ys_dialog_log.h"
 
 static const char YS_HELP[] =
     "  (all with --frame)\n"
@@ -72,8 +73,7 @@ static const char YS_HELP[] =
     "  --panel-log            the HUD panel read from the game (app/ys_panel.h), when it changes\n"
     "  --equip-log            Adol and the equipment colors from the game against the old way (implies\n"
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
-    "  --instant-dialog       instant dialog from reset (app/ys_dialog.h; a session turns it on with \"# dialog\")\n"
-    "  --dialog-log           the text stretches the game writes slowly\n"
+    YS_DIALOG_LOG_HELP
     "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
     YS_RAM_WATCH_HELP;
 
@@ -1348,81 +1348,7 @@ static void panel_log(const Pce *pce, int frame)
     }
 }
 
-/* Instant dialog (app/ys_dialog.h). --instant-dialog turns it on from reset; the session turns it on and off
- * ("# dialog"); --dialog-log lists the text stretches the game writes slowly (speed other than 0). */
-static int g_dialog_forced, g_dialog_on;
-static int g_dialog_log;
-static struct {
-    long first, last, hits, slow_frames;
-    int x, pc, smin, smax, limit, open;
-    long total_frames, count;
-    long waits, zeroed; /* per-letter waits (slow text); speeds zeroed by the option */
-} g_dlg;
-
-static void dialog_log_close(void)
-{
-    if (!g_dlg.open)
-        return;
-    printf("dialog: frames %ld-%ld task %02X program %04X speed %02X-%02X limit $92=%02X (%ld tests)\n",
-           g_dlg.first, g_dlg.last, g_dlg.x, g_dlg.pc, g_dlg.smin, g_dlg.smax, g_dlg.limit, g_dlg.hits);
-    g_dlg.total_frames += g_dlg.last - g_dlg.first + 1;
-    g_dlg.count++;
-    g_dlg.open = 0;
-}
-
-static void dialog_log_patch(Pce *pce)
-{
-    if (pce != g_tr->pce) { /* the lockstep reference: only the option */
-        if (g_dialog_on)
-            ys_dialog_patch(pce);
-        return;
-    }
-    if (ys_dialog_wait_at(pce))
-        g_dlg.waits++;
-    if (!ys_dialog_at(pce))
-        return;
-    int speed = pce->ram[(g_ys_profile.dialog->speed + pce->cpu.x) & 0x1FFF];
-    long frame = (long)pce->vce.frame_count;
-    if (speed) {
-        if (g_dlg.open && (g_dlg.x != pce->cpu.x || frame > g_dlg.last + 120))
-            dialog_log_close();
-        if (!g_dlg.open) {
-            g_dlg.open = 1;
-            g_dlg.first = frame;
-            g_dlg.x = pce->cpu.x;
-            g_dlg.pc = pce->cpu.pc;
-            g_dlg.smin = g_dlg.smax = speed;
-            g_dlg.hits = 0;
-        }
-        g_dlg.last = frame;
-        g_dlg.hits++;
-        g_dlg.limit = pce->ram[g_ys_profile.engine->unit - 0x2000]; /* the byte the text compares with (SBC $92) */
-        if (speed < g_dlg.smin)
-            g_dlg.smin = speed;
-        if (speed > g_dlg.smax)
-            g_dlg.smax = speed;
-    }
-    if (g_dialog_on) {
-        if (speed)
-            g_dlg.zeroed++;
-        ys_dialog_patch(pce);
-    }
-}
-
-static void dialog_apply(Pce *pce, long frames_done)
-{
-    InputEvent e;
-    while (input_script_event(g_tr->input, "dialog", frames_done, &e))
-        if (e.n >= 1)
-            g_dialog_on = (int)e.v[0];
-    if (g_dialog_forced)
-        g_dialog_on = 1;
-    if (g_dialog_log)
-        pce->game_patch = dialog_log_patch;
-    else
-        ys_dialog_set(pce, g_dialog_on);
-}
-
+/* Instant dialog: ys_dialog_log.h */
 
 /* Ys options (TraceExt.arg). */
 static int ys_arg(int argc, char **argv, int *pi)
@@ -1434,10 +1360,8 @@ static int ys_arg(int argc, char **argv, int *pi)
         g_crop_log = 1;
     else if (strcmp(argv[i], "--panel-log") == 0)
         g_panel_log = 1;
-    else if (strcmp(argv[i], "--instant-dialog") == 0)
-        g_dialog_forced = 1;
-    else if (strcmp(argv[i], "--dialog-log") == 0)
-        g_dialog_log = 1;
+    else if (ys_dialog_log_arg(argc, argv, &i))
+        ;
     else if (strcmp(argv[i], "--equip-log") == 0) { /* like --game-fixes: the frame as the window draws it */
         g_equip_log = 1;
         g_fixes_on = 1;
@@ -1600,7 +1524,7 @@ static void ys_input(TraceRun *r, long frame)
             if (r->ref)
                 menu_chip_replay(r->ref, e.v[0], (int)e.v[1]);
         }
-    dialog_apply(r->pce, frame);
+    ys_dialog_log_input(r, frame);
 }
 
 /* End of each frame (TraceExt.frame). */
@@ -1782,11 +1706,7 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     (void)path;
     if (ys_ram_watch_done(r, frames) != 0)
         return 1;
-    if (g_dialog_log) {
-        dialog_log_close();
-        printf("dialog: %ld slow stretches, %ld frames; per-letter waits: %ld; zeroed speeds: %ld (option %s)\n",
-               g_dlg.count, g_dlg.total_frames, g_dlg.waits, g_dlg.zeroed, g_dialog_on ? "on" : "off");
-    }
+    ys_dialog_log_done();
     if (g_scroll_out_on)
         printf("scroll: %ld frames with the game's changes, %ld with a late change; %ld fixed (1st: %ld; %ld on the "
                "map, %ld at the bottom); not matching the game: %ld with the screen blanked, %ld with it lit (1st: %ld)\n",

@@ -11,7 +11,9 @@ and changes the game itself; the session notes the option ("# dialog <frame> <0|
 3. YsRecomp records the configuration's option in the session (instant_dialog=1, the default: "# dialog 0 1"; 0: no
    line).
 
-Usage: run_dialog_test.py YS_TRACE YSRECOMP CUE BIOS SESSION.txt FRAMES FOLDER
+Usage: run_dialog_test.py YS_TRACE YSRECOMP CUE BIOS SESSION.txt FRAMES FOLDER [--name NAME] [--bram FILE.brm]
+  --name: the test's name in the last line (default dialog_ys; the JP edition's test, Phase 3C-3: dialog_ysjp)
+  --bram: the save the session starts from (its "# save:" line), for the trace tool
 """
 import glob
 import os
@@ -51,16 +53,23 @@ def record(exe, cue, bios, work, name, on):
 
 
 def main():
-    if len(sys.argv) != 8:
+    args, test_name, bram = sys.argv[1:], "dialog_ys", None
+    while len(args) > 7 and args[-2] in ("--name", "--bram"):
+        if args[-2] == "--name":
+            test_name = args[-1]
+        else:
+            bram = args[-1]
+        args = args[:-2]
+    if len(args) != 7:
         print(__doc__)
         return 2
-    ys_trace, ysrecomp, cue, bios, session, frames, work = sys.argv[1:]
+    ys_trace, ysrecomp, cue, bios, session, frames, work = args
     ys_trace, ysrecomp = os.path.abspath(ys_trace), os.path.abspath(ysrecomp)
     os.makedirs(work, exist_ok=True)
     ok = True
 
     # 1. as on the console
-    base = [ys_trace, "--frame", "--dialog-log", "--bios", bios]
+    base = [ys_trace, "--frame", "--dialog-log", "--bios", bios] + (["--bram", bram] if bram else [])
     code, out = run(base + ["--input", session, cue, frames, os.path.join(work, "original.ppm")])
     s = summary(out)
     print(f"session as recorded: {s}")
@@ -97,7 +106,7 @@ def main():
         print("FAILED: the recorded session did not note the option as it should")
         ok = False
 
-    print("dialog_ys: OK" if ok else "dialog_ys: FAILED")
+    print(f"{test_name}: OK" if ok else f"{test_name}: FAILED")
     return 0 if ok else 1
 
 

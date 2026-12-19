@@ -364,7 +364,9 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   `--limit` なし）・`recomp_lockstep_ysjp`（起動の台本 6000 フレーム、`--bios`）。ディスクか BIOS がなければ、今までどおり
   インタプリタだけ（`PCE_RECOMP` なし）。装備は `equip_none.c`。
   RAM 番地の確かめ（3C-2、06 の 8 章）：`ys_trace_jp` は Ys 側の `tools/trace/ys_trace_jp.c`（profile を読まないオプション
-  `--ram-access` だけ。`tools/trace/ys_ram_watch.c`、北米版の `pce_trace`・`ys_trace` にもある）。`tools/trace/ram_match.py` が
+  `--ram-access`。`tools/trace/ys_ram_watch.c`、北米版の `pce_trace`・`ys_trace` にもある。3C-3 から dialog の部分を読む
+  `--instant-dialog`・`--dialog-log` も：`tools/trace/ys_dialog_log.c`、両方の版で共通。日本版の `dialog` は記録 S1 を待って
+  無効のまま、06 の 9 章）。`tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
   03 のシグネチャの [C] だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで

@@ -1,6 +1,7 @@
 # Phase 3C の計画：日本版のディスクの地図、生成 C、profile の部分を入れて機能を有効にする
 
-作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。
+作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。3C-3（9 章、2026-12-20）は
+道具だけ：`dialog` は起動の台本で遅い文字が出ないので無効のまま、記録 S1 を待つ。
 前提の資料：`03_disc_analysis.md`（Phase 2 の値。以下「03」）、`04_phase3b_plan.md` の 17 章（3B のまとめ）、
 `05_jp_disabled_features.md`（無効な機能と働きの表）、`02_build_layout.md` の 4.3・6 章。
 
@@ -100,6 +101,9 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-1d | 3C-1 | `.\build\Release\ys_trace_jp.exe --frame --interp-log x.txt --input tests\input\ys_jp_boot.txt --bios roms\bios\syscard3.pce "roms\jp\Ys I & II (Japan).cue" 6000 x.ppm` | `recompiled code: 1714423 function entries`（macOS と同じ数）。`x.txt` にバンク `$80` 以上がない（`F8:0286-028D` の 1 行だけは北米版と同じくある） |
 | W3C-2a | 3C-2 | `ctest --test-dir build -C Release -R "^ram_" --output-on-failure` | 2 本とも合格。`build\ram_match\ram_match.md` の 8.6・8.7 の表が macOS と同じ（対 4174 組、[C] 35 バイト、帯 5 行） |
 | W3C-2b | 3C-2 | `.\build\Release\ys_trace_jp.exe --help` | 最後に `--ram-access FILE` の説明 |
+| W3C-3a | 3C-3 | `.\build\Release\ys_trace_jp.exe --help` | `--instant-dialog`・`--dialog-log`・`--ram-access FILE` の説明 |
+| W3C-3b | 3C-3 | `.\build\Release\ys_trace_jp.exe --frame --dialog-log --input tests\input\ys_jp_boot.txt --bios roms\bios\syscard3.pce "roms\jp\Ys I & II (Japan).cue" 6000 x.ppm` | `dialog: 0 slow stretches, 0 frames; per-letter waits: 0; zeroed speeds: 0 (option off)`（profile に `dialog` がないので、何も認めない） |
+| W3C-3c | 3C-3 | `ctest --test-dir build -C Release -R "^dialog_ys$" --output-on-failure` | 合格（北米版の `--dialog-log` の出力は、共通のファイルへ移した後も同じ） |
 
 ## 5. 危険と扱い
 
@@ -115,7 +119,7 @@ Geargrafx との比較、日本版のセッション試験。
 
 | ID | 内容 | 段 |
 |---|---|---|
-| B8-1 | `app_prep_ys`（04 の 17.9・17.10） | 負荷が 2 を下回るとき、または Windows の実機 |
+| B8-1 | `app_prep_ys`（04 の 17.9・17.10）。2026-12-20 も負荷 5.72 で測っていない（9.1） | 負荷が 2 を下回るとき、または Windows の実機 |
 | R2-2 | RAM の帯の境界と例外。**始まりは [C]（北米版 $2ABF から −1）、$3008-$300D は例外ではない [C]、終わり（$367A-$3BFF のどこか）は [U]**（8.7） | 3C-2（記録が来たら終わりを） |
 | R2-4 | 画面の幾何、`fix_window`、プログラムの順序など | 3C-6〜3C-8、3D |
 | R2-5 | 撃破と「分割へ戻す」の日本版の行のシグネチャ | 3C-7、3C-9 |
@@ -368,3 +372,60 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 - 次（3C-2 の続き、記録が来たら）：`ram_match.py` に複数の記録をまとめて読む機能を足し（今は 1 本ずつ）、北米版の同じ場面の
   記録と照合する。3C-1 のカバレッジとロックステップも、その記録で広げる。8.6 の [U] が残る番地の部分は入れない。
 - 3C-3（最初の部分）は、記録を待たずに [C] の番地だけで入れられる部分から始めてよい（ユーザーの判断）。
+
+## 9. 3C-3 の結果（2026-12-20、macOS arm64）：`dialog` は道具だけ、無効のまま
+
+### 9.1 始める前
+
+- B8-1：1 分の負荷の平均 5.72（5 分 6.28、15 分 7.38。8 コア。重かったもの：Jump Desktop、WindowServer）。2 を下回って
+  いないので `app_prep_ys` を測っていない。B8-1 は開いたまま（04 の 17.10 に追記）。
+- `games/ys_jp/sessions/` はまだない（8.8 の記録は来ていない）。8.6 の [U] の確かめ、帯の終わり、カバレッジとロックステップを
+  広げる作業は、記録が来るまで進められない。
+
+### 9.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q9 | 3C-3 の範囲 | **`dialog` だけ**（`music` は 3C-4） |
+| Q10 | 自動の確かめ方 | **`ys_trace_jp` に `--instant-dialog`・`--dialog-log` を足す**（北米版と同じ出力）。試験 `dialog_ysjp` は北米版の `run_dialog_test.py` で、記録のまま → 1 文字ずつ待つ、`# dialog 0 1` → 待ちなし・ロックステップ一致、`YsIandII_JP` がセッションに `# dialog` を書く |
+| Q11 | 起動の台本で遅い文字が出ないとき | **無効のまま待つ**。道具と試験の形は作るが、`profile_jp.c` に `dialog` を入れず、`FEATURES_OFF` に残す。記録 S1（町で話す）が来たら、その記録で `dialog_ysjp` を作って有効にする |
+
+### 9.3 値（03 の 5.6）とディスクの上での確かめ
+
+- 03 の 5.6 の値：シグネチャ 26 バイトは北米版と同じバイト、`SPEED` $27F6（シグネチャの中）、速度の試験の PC $5894（$01・$52）、
+  $5BCD（$08）、$5BD2（$30）、待ち $58A1、$5BDA、$5BDF、ウィンドウ 2 のバンク $80（03 の 4 章：プログラムは `2:80:0800`）。
+- ディスクの上での確かめ [C]（2026-12-20、`local_analysis/` に残さない一度きりの読み取り）：データのトラック（Track 02、MODE1/2352）
+  で 26 バイトを探すと 8 か所。セクタの中の位置は $08A（4 か所）、$3C3（2 か所）、$3C8（2 か所）。プログラムは $4800 から
+  読み込まれる（セクタ 0 = $4800）ので、`sig_test` の 10 を足した試験の PC は、セクタ 2 の $094 → **$5894**、$3CD → **$5BCD**、
+  $3D2 → **$5BD2**。03 の 3 つの PC と一致する。
+- 起動の台本では動かない [C]：上の値を一時的に `profile_jp.c` に入れて `ys_trace_jp --frame --dialog-log --input
+  tests/input/ys_jp_boot.txt --bios syscard3.pce <JP cue> 6000` を動かすと、`dialog: 0 slow stretches, 0 frames; per-letter
+  waits: 0; zeroed speeds: 0 (option off)`。船の場面までに、速度が 0 でない文字の表示はない。このため Q11 のとおり値は
+  `profile_jp.c` から外した（コミットには入れない。値はこの節と 03 の 5.6 にある）。
+
+### 9.4 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `tools/trace/ys_dialog_log.c`・`.h`（新） | `--instant-dialog`・`--dialog-log` を `ys_trace_ext.c` から移した（出力は同じ）。`g_ys_profile.dialog` が NULL なら何も認めない。`engine` の部分がない profile では、比べるバイト（`limit $92=`）を行に書かない |
+| `tools/trace/ys_trace_ext.c` | 上へ移した分を消し、共通のファイルを呼ぶ（北米版のオプション・ヘルプ・出力は同じ） |
+| `tools/trace/ys_trace_jp.c` | `--instant-dialog`・`--dialog-log` を足した（`TraceExt.input` でセッションの `# dialog` を読む） |
+| `CMakeLists.txt`、`cmake/ys_edition.cmake` | 北米版の `pce_trace`・`ys_trace` と日本版の `ys_trace_jp` に `ys_dialog_log.c` を足した。`ys_trace_jp` には `runtime/app/ys_dialog.c` と版の profile（`ys_profile_jp`）もリンクする。試験の定義は変えていない |
+| `tools/trace/run_dialog_test.py` | 省略できる `--name NAME`（最後の行の名前。既定 `dialog_ys`）と `--bram FILE`（記録がセーブから始まるとき）を足した。北米版の試験のコマンドは同じ |
+
+### 9.5 試験の定義と結果（macOS）
+
+- 試験の定義：`add_test` の行を変えていない（`git diff` に `add_test` なし）。本数は全体 121（`history` を除いて 111）、`usa` 82、
+  `jp` 17 で、3C-2 と同じ [C]。
+- 結果：`scripts/build.sh --test`（quick）34 本合格、警告なし。`scripts/build.sh --test-all`（負荷 6〜10 の中で）111 本、失敗 0、
+  skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。`dialog_ys` 合格（移した後も北米版の出力は同じ）。
+  `app_prep_ys` も今回は合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま。
+
+### 9.6 記録 S1 が来たら（3C-3 の残り）
+
+1. `games/ys_jp/sessions/` の S1（町で話す。`# edition: jp`）で `ys_trace_jp --frame --dialog-log` を動かし、遅い文字の区間と
+   1 文字ずつの待ちが出ることを確かめる（そのときに `profile_jp.c` に 9.3 の値を入れる）。
+2. 試験 `dialog_ysjp`（`jp`、`TESTS_RECOMP`、ディスクと BIOS がなければ 77）：`run_dialog_test.py ys_trace_jp YsIandII_JP <JP cue>
+   syscard3.pce <S1> <フレーム> <フォルダ> --name dialog_ysjp [--bram <S1 の .brm>]`。フレーム数は S1 で遅い文字が終わる所。
+3. `FEATURES_OFF` から `"instant dialog=dialog"` を消し、`05_jp_disabled_features.md` の 2 章の行を「使える」にする
+   （`app_features_ysjp` が一致を確かめる）。
