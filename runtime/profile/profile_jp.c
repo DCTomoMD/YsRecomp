@@ -37,10 +37,32 @@ static const YsBiosPolicy k_bios = {
     .crc = 0x6D9A73EFu,
 };
 
+/* app/ys_fade.c (Phase 3C-5, review_jp/06_phase3c_plan.md chapter 11): the two code sequences are found on the Japanese disc
+ * with the same bytes, count and files (review_jp/03_disc_analysis.md, 5.8 [C]); the offsets inside them follow from the
+ * bytes. The caller's bytes and the shown colors' address were checked by the data flow of the run (--fade-log, 06 11.4). */
+static const YsFadeProfile k_fade = {
+    /* STX zp_lo; STA zp_lo+1; TXA; AND #7; ASL; ASL; ASL; ORA level; TAX; LDA table,X */
+    .transform = { 0x86, 0xFFFF, 0x85, 0xFFFF, 0x8A, 0x29, 0x07, 0x0A, 0x0A, 0x0A,
+                   0x05, 0xFFFF, 0xAA, 0xBD, 0xFFFF, 0xFFFF },
+    .level_at = 11,
+    .table_at = 14,
+    .family_at = 16,
+    .scenes_op = 0x65,
+    /* the caller: (LDA zp;) DEY; STA (dest),Y */
+    .caller_skip_op = 0xA5,
+    .caller_op = { 0x88, 0x91 },
+    /* LDA (zp); TAX; AND #7; TAY; LDA table,Y; STA $00; TXA; AND #$38; CMP #$38; BEQ +2; ADC #8 */
+    .flash = { 0xB2, 0xFFFF, 0xAA, 0x29, 0x07, 0xA8, 0xB9, 0xFFFF, 0xFFFF, 0x85, 0x00,
+               0x8A, 0x29, 0x38, 0xC9, 0x38, 0xF0, 0x02, 0x69, 0x08 },
+    .flash_zp_at = 1,
+    .colors = 0x3C00,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
     .bios = &k_bios,
-    /* music, screen, scroll, reward, windows, intro, dialog, fade, common, engine, panel, equip, menu_font,
+    .fade = &k_fade,
+    /* music, screen, scroll, reward, windows, intro, dialog, common, engine, panel, equip, menu_font,
      * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

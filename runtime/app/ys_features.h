@@ -16,7 +16,7 @@ typedef enum YsFeature {
     YS_FEATURE_REWARD_POPUPS,    /* reward_popups (app/ys_reward.c) */
     YS_FEATURE_ENEMY_BARS,       /* enemy_bars (app/battle.c: the engine's sprite list) */
     YS_FEATURE_INTRO_SKIP,       /* intro_to_menu (app/intro_skip.c, app/ys_intro.c) */
-    YS_FEATURE_MENU_MUSIC,       /* the music under the options menu (app/ys_music.c) */
+    YS_FEATURE_CD_SWITCH_FIX,    /* the old CD track muted when the game switches songs with a fade on (app/ys_music.c) */
     YS_FEATURE_LAUNCHER_SFX,     /* the launcher's sound effects (app/launcher_sound.c) */
     YS_FEATURE_MENU_FONT,        /* the game's font in the options menu (app/menu_font.c) */
     YS_FEATURE_DISC_CHECK,       /* the disc is told apart and accepted (app/disc_id.c) */

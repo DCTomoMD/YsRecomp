@@ -146,3 +146,10 @@ pairs the instructions of the two runs by their code (operands masked) and check
 `games/ys_jp/ram_check.txt`: [C] only when every instruction that writes the address in its operand pairs with one
 that writes the candidate; also the deltas over all the pairs (the bands). `run_ram_match_test.py` = test
 `ram_match_ysjp`.
+
+The game's fades from the data flow (Phase 3C-5, `review_jp/06_phase3c_plan.md` chapter 11): `--fade-log`
+(`ys_fade_log.c`; in `pce_trace`, `ys_trace` and `ys_trace_jp`) counts where the callers of the fade routine really
+write (their `STA (zp),Y` after the routine returns), the pointers of each copy to the VCE (`$221F` cleared,
+`$2220`/`$2223`) and whether the VCE colors then equal the RAM they point to; it also prints the map fade's steps
+(`fade-log: frame ...`, as `--fades`). `run_fade_log_test.py` = test `fade_log_ysjp` (the profile's `colors` must be
+where those writes and copies go).

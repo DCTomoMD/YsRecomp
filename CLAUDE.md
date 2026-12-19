@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -366,7 +366,12 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   RAM 番地の確かめ（3C-2、06 の 8 章）：`ys_trace_jp` は Ys 側の `tools/trace/ys_trace_jp.c`（profile を読まないオプション
   `--ram-access`。`tools/trace/ys_ram_watch.c`、北米版の `pce_trace`・`ys_trace` にもある。3C-3 から dialog の部分を読む
   `--instant-dialog`・`--dialog-log` も：`tools/trace/ys_dialog_log.c`、両方の版で共通。日本版の `dialog` は記録 S1 を待って
-  無効のまま、06 の 9 章）。`tools/trace/ram_match.py` が
+  無効のまま、06 の 9 章。3C-4 から music の部分を読む `--music-log`：`tools/trace/ys_music_log.c`、両方の版で共通。機能の名前は
+  `CD track switch fix`（3C-3 までの `menu music` は誤り。メニューの間の CD の音楽は profile を読まず日本版でも働く、試験
+  `app_cd_menu_music_ysjp`）。日本版の `music` は記録 S6（GAME OVER）を待って無効のまま、06 の 10 章。3C-5 から fade の部分を読む `--fade-log`：
+  `tools/trace/ys_fade_log.c`、両方の版で共通。日本版の `fade` は有効（`smooth fades` が使える）：色の RAM $3C00 は 8.6 の対では [U] だが、
+  実行のデータの流れ（呼び手の書き込み先・$2220/$2223 の指す先・VCE と RAM の一致）で [C]、06 の 11 章。試験 `fade_log_ysjp`
+  （console、`jp`））。`tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
   03 のシグネチャの [C] だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで

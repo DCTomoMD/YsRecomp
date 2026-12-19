@@ -28,20 +28,25 @@
 |---|---|---|---|---|---|
 | `smooth motion` | `smooth_motion` | 灰色 | engine, common, windows, scroll, screen | engine | 無効 |
 | `crop` | `crop`, `hud_background` | 灰色 | screen, panel, windows | screen | 無効 |
-| `smooth fades` | `smooth_fades` | 灰色 | fade | fade | 無効 |
+| `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`） |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
 | `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
 | `reward popups` | `reward_popups` | 灰色 | reward, common, engine, panel, windows | reward | 無効 |
 | `enemy bars` | `enemy_hp_bars` | 灰色 | engine, common, panel, windows | engine | 無効 |
 | `intro skip` | `intro_to_menu` | 灰色 | intro, intro_skip, screen | intro | 無効（オープニングの早送りのキーも、`intro_skip.c` の同じ部分を読むので働かない） |
-| `menu music` | なし | — | music | music | 無効（オプションメニューを開いている間、ゲームの音楽を鳴らし続けない） |
+| `CD track switch fix` | なし | — | music | music | 無効（ゲームが CD のフェードの途中で曲を替えるとき、前の曲を命令まで消さない。北米版の GAME OVER の雑音（`cd_pop_ys`）が日本版では残りうる [A]。値はディスクと起動で確かめた [C] が、フェード中の曲替えのある記録がなく試験が作れない：`06_phase3c_plan.md` の 10 章） |
 | `launcher sound effects` | なし | — | launcher_sfx | launcher_sfx | 無効（ランチャーは無音。`launcher_sfx.bin` を作らない） |
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 11 行。件数の行は `--features` だけが出す
-  （`profile jp: 11 of 12 features disabled`）。
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 10 行。件数の行は `--features` だけが出す
+  （`profile jp: 10 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
+- 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
+  鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
+  CD の音楽（`main.c` の `menu_music_feed`）は profile を読まないので、日本版でも働く（試験 `app_cd_menu_music_ysjp`：日本版の
+  ディスクの音楽のトラックで北米版の `app_cd_menu_music` と同じ確かめ）。名前（ログ、`FEATURES_OFF`、`YS_FEATURE_CD_SWITCH_FIX`）
+  を変えた。件数（12）は同じ。
 
 ---
 
@@ -105,13 +110,13 @@
 | `app/ys_dialog.c` | dialog | 文字の一括表示 | 機能（instant dialog） |
 | `app/ys_reward.c` | reward, common | 撃破のポップアップ | 機能（reward popups） |
 | `app/ys_panel.c`、`ys_panel.h` | panel | HUD の読み取り。クロップと HP バー | 機能（crop、enemy bars） |
-| `app/ys_music.c` | music | メニューの音楽 | 機能（menu music） |
+| `app/ys_music.c` | music | フェード中の曲替えで前の CD の曲を消す（`CdAudio.pc_mute`） | 機能（CD track switch fix） |
 | `app/launcher_sound.c` | launcher_sfx | ランチャーの効果音 | 機能（launcher sound effects） |
 | `app/menu_font.c` | menu_font | メニューのゲームのフォント | 機能（game font in the menu） |
 | `app/disc_id.c` | disc | ディスクの確認 | 機能（disc check。日本版は使える） |
 | `main.c`、`app/launcher.c`、`app/session_edition.c`、`app/ys_features.c` | identity | 名前・ini・ランチャーの文・セッションの版・ログ | 版の名前（日本版にある。無効にならない） |
 | `main.c`、`app/bios_file.h` | bios | BIOS 必須の流れ | 版の方針（日本版にある） |
-| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：北米版のトレースツール。日本版の `ys_trace_jp`（`tools/trace/ys_trace_jp.c`）は profile を読まない `--ram-access` と、dialog を読む `--instant-dialog`・`--dialog-log`（`ys_dialog_log.c`。dialog が NULL なら何も認めない）だけ（3C-2、3C-3） |
+| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：北米版のトレースツール。日本版の `ys_trace_jp`（`tools/trace/ys_trace_jp.c`）は profile を読まない `--ram-access` と、dialog を読む `--instant-dialog`・`--dialog-log`（`ys_dialog_log.c`。dialog が NULL なら何も認めない）、music を読む `--music-log`（`ys_music_log.c`。music が NULL なら何も認めない）だけ（3C-2、3C-3、3C-4） |
 | `tests/profile/profile_check.c` | identity, bios, disc | profile の形の試験 | 対象外 |
 
 - 結果：設定の項目のない働きで、部分が NULL だと黙って止まるものは、B5-6 のほかに 4 つ（3 章の 3B-8 の行）。どれも

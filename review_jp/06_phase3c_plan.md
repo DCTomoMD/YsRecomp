@@ -1,7 +1,8 @@
 # Phase 3C の計画：日本版のディスクの地図、生成 C、profile の部分を入れて機能を有効にする
 
 作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。3C-3（9 章、2026-12-20）は
-道具だけ：`dialog` は起動の台本で遅い文字が出ないので無効のまま、記録 S1 を待つ。
+道具だけ：`dialog` は起動の台本で遅い文字が出ないので無効のまま、記録 S1 を待つ。3C-4（10 章）も道具だけ（`music`、記録 S6 を待つ）。
+3C-5（11 章、2026-12-20）で `fade` を有効にした（smooth fades が使える）。
 前提の資料：`03_disc_analysis.md`（Phase 2 の値。以下「03」）、`04_phase3b_plan.md` の 17 章（3B のまとめ）、
 `05_jp_disabled_features.md`（無効な機能と働きの表）、`02_build_layout.md` の 4.3・6 章。
 
@@ -69,8 +70,8 @@
 | 段 | 部分 | 有効になるもの | 値の状態（03） | 注意 |
 |---|---|---|---|---|
 | 3C-3 | `dialog` | instant dialog | シグネチャ・`SPEED` $27F6・PC 3 つが [C]（5.6） | ゲームを変える唯一の機能。セッションの `# dialog` を日本版でも確かめる |
-| 3C-4 | `music` | menu music | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | — |
-| 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | — |
+| 3C-4 | `music` | CD track switch fix（3C-3 までの名前は menu music。誤り：10 章） | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | 道具だけ、無効のまま（10 章）。記録 S6 を待つ |
+| 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
 | 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | 幾何が [U] の間は crop を有効にしない |
 | 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | 「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
 | 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない |
@@ -104,6 +105,12 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-3a | 3C-3 | `.\build\Release\ys_trace_jp.exe --help` | `--instant-dialog`・`--dialog-log`・`--ram-access FILE` の説明 |
 | W3C-3b | 3C-3 | `.\build\Release\ys_trace_jp.exe --frame --dialog-log --input tests\input\ys_jp_boot.txt --bios roms\bios\syscard3.pce "roms\jp\Ys I & II (Japan).cue" 6000 x.ppm` | `dialog: 0 slow stretches, 0 frames; per-letter waits: 0; zeroed speeds: 0 (option off)`（profile に `dialog` がないので、何も認めない） |
 | W3C-3c | 3C-3 | `ctest --test-dir build -C Release -R "^dialog_ys$" --output-on-failure` | 合格（北米版の `--dialog-log` の出力は、共通のファイルへ移した後も同じ） |
+| W3C-4a | 3C-4 | `.\build\Release\ys_trace_jp.exe --frame --music-log --input tests\input\ys_jp_boot.txt --bios roms\bios\syscard3.pce "roms\jp\Ys I & II (Japan).cue" 6000 x.ppm` | `music: 0 song plays, 0 with a CD fade on and a track playing` と `music: old CD track silenced: 0:`（profile に `music` がないので、何も認めない） |
+| W3C-4b | 3C-4 | `ctest --test-dir build -C Release -R "^app_cd_menu_music" --output-on-failure` | 2 本（北米版と `_ysjp`）とも合格。`CD music with the menu (looping): same as played without stopping` |
+| W3C-4c | 3C-4 | `.\build\Release\YsIandII_JP.exe --features` | `profile jp: feature 'CD track switch fix' disabled (music UNKNOWN)` の行（`menu music` の行はない）。`11 of 12`（3C-5 の後は W3C-5c） |
+| W3C-5a | 3C-5 | `ctest --test-dir build -C Release -R "^fade_log_ysjp$" --output-on-failure` | 合格。`caller writes: 17776 in $3C00-$3FFE, 0 odd`、`bg $3C00 x16 (145), spr $3E00 x16 (145)`、`VCE equal to RAM: 74240 of 74240 (8642 not black)`、`fade steps: [63, 665, 4457]` |
+| W3C-5b | 3C-5 | `.\build\Release\ys_trace.exe --frame --fade-log --input tests\input\ys_game.txt --bios "roms\[BIOS] TurboGrafx CD System Card (USA) (v2.0).pce" "roms\Ys Book I & II (USA).cue" 6000 x.ppm` | 北米版も同じ形：`caller writes 20592 in $3C00-$3FFE, 20592 inside $3C00-$3FFF, 0 odd`、`bg $3C00 x16 blocks (217)`、`111104 of 111104 colors (12581 not black)`、`frames with a fade step 112 (first 554, last 4459)` |
+| W3C-5c | 3C-5 | `.\build\Release\YsIandII_JP.exe --features` | `smooth fades` の行がない。`10 of 12` |
 
 ## 5. 危険と扱い
 
@@ -119,7 +126,7 @@ Geargrafx との比較、日本版のセッション試験。
 
 | ID | 内容 | 段 |
 |---|---|---|
-| B8-1 | `app_prep_ys`（04 の 17.9・17.10）。2026-12-20 も負荷 5.72 で測っていない（9.1） | 負荷が 2 を下回るとき、または Windows の実機 |
+| B8-1 | `app_prep_ys`（04 の 17.9・17.10）。2026-12-20 も負荷 5.72（9.1）、6.36（10.1）で測っていない | 負荷が 2 を下回るとき、または Windows の実機 |
 | R2-2 | RAM の帯の境界と例外。**始まりは [C]（北米版 $2ABF から −1）、$3008-$300D は例外ではない [C]、終わり（$367A-$3BFF のどこか）は [U]**（8.7） | 3C-2（記録が来たら終わりを） |
 | R2-4 | 画面の幾何、`fix_window`、プログラムの順序など | 3C-6〜3C-8、3D |
 | R2-5 | 撃破と「分割へ戻す」の日本版の行のシグネチャ | 3C-7、3C-9 |
@@ -348,6 +355,11 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 
 **録る場面（1 つの記録は 5〜15 分。場面ごとに分ける。大事な瞬間に F12 を押すと、その場面の印が記録に残る）**
 
+- 記録は `record_sessions=1` なら遊ぶだけで自動にできる（F12 は録画の開始ではない）。F12 の印はなくてもよい（照合には使わない。
+  場面を探す手がかりだけ）。
+- macOS の Mac のキーボードでは、F12 はふつう音量のキーで、ゲームに届かない。**fn を押しながら F12**（2026-12-20、ユーザーの報告：
+  F12 で印が付かなかった。2026-12-18 の記録 `session_20261218_161957.txt` は 18000 フレーム録れていて、`# marks (F12):` が空）。
+
 | # | 場面 | すること | 確かめる番地（8.6 の [U]） |
 |---|---|---|---|
 | S1 | Ys I の始め：町 | 新しいゲームで始め、町を歩き、人と何人か話す（文字送り）。店でアイテムのウィンドウを開く。セーブする | 文字（$27F6、$2826）、ウィンドウ（$203E-$2042）、パネル |
@@ -355,6 +367,7 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 | S3 | Ys I：ダンジョン | 最初のダンジョン（神殿か鉱山）に入り、中を歩いて戦う。鉱山なら暗い所の明かり | スクロールとカメラ（$2C31、$2C37-$2C3A）、色（$3C00）、フェード |
 | S4 | ロード画面 | タイトルから「つづきから」でセーブを読み込む | プログラム $01（ロードメニュー） |
 | S5 | Ys II の始め | Ys II の始め（Ys I のクリア後。手元にその近くのセーブがあれば、それから）で、歩き、話し、戦う | Ys II のコード（プログラム $30）、Ys II の GOLD・EXP |
+| S6 | GAME OVER（3C-4） | 敵に倒されて GAME OVER の画面まで（曲が流れている所で倒される）。その後タイトルへ戻る | 曲を流すルーチン $80:425D（`--music-log`：CD のフェードの途中の曲替え。10 章） |
 
 録った記録は、**ファイル名を変えずに** `games/ys_jp/sessions/` へ写す（`.brm` があれば一緒に）。Git に入れるのはユーザー
 （コミットのとき）。北米版との照合には、同じ場面の北米版の記録（`games/ys/sessions` の 55 本）を使う。
@@ -429,3 +442,163 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
    syscard3.pce <S1> <フレーム> <フォルダ> --name dialog_ysjp [--bram <S1 の .brm>]`。フレーム数は S1 で遅い文字が終わる所。
 3. `FEATURES_OFF` から `"instant dialog=dialog"` を消し、`05_jp_disabled_features.md` の 2 章の行を「使える」にする
    （`app_features_ysjp` が一致を確かめる）。
+
+## 10. 3C-4 の結果（2026-12-20、macOS arm64）：`music` は道具だけ、無効のまま
+
+### 10.1 始める前
+
+- B8-1：1 分の負荷の平均 6.36（5 分 7.04、15 分 7.65。8 コア）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に
+  追記）。B8-1 は開いたまま。
+- `games/ys_jp/sessions/` はまだない。ユーザーの日本版の記録は 1 本、プレイヤーの書き込み先にある
+  （`~/Library/Application Support/YsIandII_JP/sessions/session_20261218_161957.txt`、`# edition: jp`、18000 フレーム、セーブ付き）。
+  `games/ys_jp/sessions/` に写されていないので、試験には使わず、下の 10.4 の読み取りだけに使った。
+
+### 10.2 見つけたこと：機能の名前が誤っていた [C]
+
+- 3B-4 から、profile の `music` を読む機能を `menu music`（オプションメニューを開いている間、ゲームの音楽を鳴らし続ける）と
+  書いていた。実際の `app/ys_music.c` は、ゲームが CD のフェードの途中で曲を替えるとき（ルーチン `PHX; PHA; CLA; JSR $E02D`
+  の JSR、`cd_fade(0)`）、前の曲を次の音楽の命令まで消す（`CdAudio.pc_mute`。北米版の GAME OVER の雑音の直し、試験 `cd_pop_ys`）。
+- メニューの間の CD の音楽（`main.c` の `menu_music_feed`）は profile を読まない。日本版でも働く。
+- 決定（Q12〜Q14、2026-12-20、ユーザーの回答。すべて推奨案）：
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q12 | 名前と扱い | **名前を働きに合わせて変える**：`CD track switch fix`（`YS_FEATURE_CD_SWITCH_FIX`）。12 の機能のまま（`launcher sound effects` などと同じ、設定の項目のない機能）。05 を訂正 |
+| Q13 | メニューの音楽を日本版で確かめるか | **確かめる**：`app_cd_menu_music_ysjp`（quick、`jp`）＝北米版の `app_cd_menu_music` を日本版のディスクで |
+| Q14 | 起動の台本でフェード中の曲替えがないとき | **無効のまま待つ**（Q11 と同じ）。道具は作る。記録 S6（GAME OVER、8.8）を足す |
+
+### 10.3 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `tools/trace/ys_music_log.c`・`.h`（新） | `--music-log`：曲を流すルーチン（profile の `pc`・`fade_pc`・`sig`、`mpr[2]` が `bank`）の回数、そのうち CD のフェードが働き曲が流れていた回数、前の曲を消したフレーム（`pc_mutes` の増えたフレーム、64 まで）。`music` が NULL なら何も認めない。`--lockstep` とは使えない。命令のフックを鎖でつなぎ、`ys_music_hook` を自分で呼ぶ（北米版で `engine_hooks` が付いているときは呼ばない：二重に数えない） |
+| `tools/trace/ys_trace_jp.c` | `--music-log` を足した（`TraceExt.frame` を使う） |
+| `tools/trace/ys_trace_ext.c` | `--music-log` を足した。ほかの出力（`--game-fixes` の `old CD track silenced:` の行など）は同じ |
+| `runtime/app/ys_features.c`・`.h`、`CMakeLists.txt` | 機能の名前 `menu music` → `CD track switch fix`（`FEATURES_OFF` の行も）。日本版の試験 `app_cd_menu_music_ysjp` を足した |
+| `cmake/ys_edition.cmake`、`CMakeLists.txt` | 3 つのトレースに `ys_music_log.c` を、`ys_trace_jp` に `runtime/app/ys_music.c` も足した |
+
+### 10.4 値（03 の 5.4）と実行での確かめ
+
+- 値：`bank` $80、`pc` $425D、`fade_pc` $4260、シグネチャ `DA 48 62 20 2D E0`（北米版と同じ 6 バイト、別の番地）。
+- 起動のカバレッジ（`games/ys_jp/coverage/boot_ys_jp.txt`）に `2 80 025D`〜`0263` と `$80:005A` からの JSR がある [C]。
+- 値を一時的に `profile_jp.c` に入れて（コミットには入れない）`ys_trace_jp --frame --music-log` を動かした [C]：
+
+| 実行 | フレーム | 結果 |
+|---|---|---|
+| 起動の台本 `tests/input/ys_jp_boot.txt` | 6000 | `music: 2 song plays, 0 with a CD fade on and a track playing`、`old CD track silenced: 0:` |
+| ユーザーの記録 `session_20261218_161957`（`--bram` 付き、読み取りだけ） | 18000 | 同じ（2 回、フェード中 0、消した 0） |
+
+- シグネチャは実行の中で合っている（2 回認めた）[C]。フェードの途中の曲替えは、どちらの記録にもない [C]。直しが日本版で
+  働くこと（と、日本版にも北米版と同じ雑音があること）は確かめられない [U] → Q14 のとおり `music` を `profile_jp.c` に入れない。
+- 北米版で道具を確かめた [C]：`ys_trace --frame --game-fixes --music-log --volumes 100,100,100,100,100 --input
+  games/ys/sessions/session_20261021_214858.txt --bram ….brm <USA cue> 62200` → `music: 9 song plays, 2 with a CD fade on and a
+  track playing`、`music: old CD track silenced: 2: 59944 62076`（`cd_pop_ys` の期待値と同じフレーム）。既存の行
+  `old CD track silenced: 2: 59944 62076` も出る。
+
+### 10.5 試験の定義と結果（macOS）
+
+- 足した試験：`app_cd_menu_music_ysjp`（quick、`jp`。ディスクがなければ 77）。ほかの `add_test` は変えていない。
+- 本数：全体 122（`history` を除いて 112）、`usa` 82（変わらず）、`jp` 18 [C]。
+- 結果：`scripts/build.sh --test`（quick）35 本合格、警告なし。`ctest -L jp` 18 本合格（`app_features_ysjp` の行は
+  `profile jp: feature 'CD track switch fix' disabled (music UNKNOWN)`、`11 of 12`）。`scripts/build.sh --test-all`（負荷 5〜16 の中で）
+  112 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。`app_prep_ys` も今回は合格したが、負荷が 2 を
+  下回る状態での 5 回ではないので、B8-1 は開いたまま。
+
+### 10.6 記録 S6 が来たら（3C-4 の残り）
+
+1. `games/ys_jp/sessions/` の S6（GAME OVER、`# edition: jp`）で、値を入れた `ys_trace_jp --frame --music-log` を動かし、
+   `with a CD fade on` が 1 以上、`old CD track silenced:` にフレームが出ることを確かめる。そのときに `profile_jp.c` に 10.4 の値を入れる。
+2. 試験 `cd_pop_ysjp`（`jp`、`history` か `recomp`、ディスクと BIOS がなければ 77）：`ys_trace_jp --frame --music-log --input <S6>
+   [--bram <S6 の .brm>] --bios <syscard3.pce> <JP cue> <フレーム> x.ppm` の `music: old CD track silenced: N: <フレーム>` を期待値に。
+3. `FEATURES_OFF` から `"CD track switch fix=music"` を消し、05 の 2 章の行を「使える」にする（`app_features_ysjp` が一致を確かめる）。
+
+## 11. 3C-5 の結果（2026-12-20、macOS arm64）：`fade` を有効にした（smooth fades が使える）
+
+### 11.1 始める前
+
+- B8-1：1 分の負荷の平均 4.64（5 分 5.38、15 分 5.66。8 コア）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に
+  追記）。B8-1 は開いたまま。
+- `games/ys_jp/sessions/` はまだない。S1・S6 を待つ作業（9.6、10.6）と、8.6 の [U]・帯の終わり・カバレッジとロックステップを
+  広げる作業は進めていない。
+- 3C-4 の変更はコミットされていなかった。3C-5 と 1 つのコミットにまとめる（Q17）。
+
+### 11.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q15 | 色の RAM $3C00 は 8.6（命令の対）で [U]。どう確かめるか | **実行のデータの流れで確かめる**：起動の台本で、(1) フェードのルーチン（命令列 [C]）の呼び手が書く番地、(2) 色の要求 $221F が終わったときに $2220/$2223 が指す番地、(3) そのときの VCE の色と RAM の一致。3 つが $3C00-$3FFF で合えば [C]、違えば UNKNOWN で止める |
+| Q16 | 起動の台本にゲームのフェードがないとき | 道具だけ作り無効のまま（3C-3、3C-4 と同じ）。→ 実際にはフェードがあった（11.4） |
+| Q17 | 3C-4 の変更のコミット | 3C-5 とまとめる |
+
+### 11.3 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `tools/trace/ys_fade_log.c`・`.h`（新） | `--fade-log`：(1) ルーチンの入口で、スタックの戻り先から呼び手の `DEY; STA (zp),Y` を探し、その `STA` が実行されたときの番地（`(zp)+Y`）を数える（範囲、$3C00-$3FFF の中の数、奇数の数）。(2) $221F が 0 でない値から 0 になったとき、$2220/$2221・$2223/$2224 の番地と $2222/$2225 のブロック数を種類ごとに数える。(3) そのとき、指す先の RAM の語と VCE の色（背景 0-255、スプライト 256-511）を比べる。さらに `app/ys_fade.c` を動かし、マップのフェードの段階をフレームごとに出す（北米版の `--fades` と同じ形の行、`fade-log: frame …`）。profile の `colors` は比べる相手として最後の行に出すだけで、(1)〜(3) には使わない。`fade` が NULL なら何も認めない。`--lockstep` とは使えない |
+| `tools/trace/ys_trace_jp.c`、`tools/trace/ys_trace_ext.c` | `--fade-log` を足した（北米版の `--fades` などの出力は同じ） |
+| `cmake/ys_edition.cmake`、`CMakeLists.txt` | 3 つのトレースに `ys_fade_log.c` を、`ys_trace_jp` に `runtime/app/ys_fade.c` も足した。`FEATURES_OFF` から `"smooth fades=fade"` を消した。`profile_ysjp` の期待する部分に `fade` を足した。試験 `fade_log_ysjp` を足した |
+| `tools/trace/run_fade_log_test.py`（新） | 試験 `fade_log_ysjp`：(1) 書き込みがすべて profile の `colors`〜`colors+$3FF` の中、最小が `colors`、奇数なし。(2) 背景の転送が `colors`、スプライトが `colors+$200` から 16 ブロック。(3) VCE と RAM がすべて一致（黒でない色もある）。(4) フェードの段階のあるフレームの数・最初・最後（`--steps`）と最低の段階 0 |
+| `runtime/profile/profile_jp.c` | `k_fade` を足した（11.5） |
+
+### 11.4 データの流れでの確かめ [C]
+
+値を入れた `ys_trace_jp --frame --fade-log --input tests/input/ys_jp_boot.txt --bios syscard3.pce <JP cue> 6000`：
+
+| 項目 | 日本版（起動の台本 6000 フレーム） | 北米版（`ys_trace`、`tests/input/ys_game.txt`、6000 フレーム） |
+|---|---|---|
+| ルーチンの入口（ほかの呼び方） | 18006（230） | 21054（462） |
+| 呼び手の書き込み | 17776、すべて $3C00-$3FFE、奇数 0 | 20592、すべて $3C00-$3FFE、奇数 0 |
+| 転送（$221F が 0 に） | 146（読み出し 0）：背景 $3C00・スプライト $3E00 を 16 ブロックずつ 145 回、背景・スプライトとも $C800 を 4 ブロック 1 回 | 218：$3C00・$3E00 が 217 回、$C800（3 ブロック）が 1 回 |
+| 転送の直後の VCE と RAM | 74240 色のうち 74240 が一致（黒でない 8642） | 111104 のうち 111104（黒でない 12581） |
+| マップのフェードの段階 | 63 フレーム（最初 665、最後 4457）、最低 0。1449〜1515 に段階 1→7（11 フレームごと） | 112 フレーム（最初 554、最後 4459） |
+
+- 結論 [C]：日本版のゲームも、表示する色を **$3C00-$3DFF（背景）と $3E00-$3FFF（スプライト）** に作り、System Card 3.0 が $221F の
+  要求で $2220/$2223 の指す先から VCE へ写す。北米版の記録（`docs/ys_notes.md`、"Game fades"）と同じ流れ。8.6 の $3C00（[U]）は、
+  この方法で [C]。作業域の $221F・$2220-$2225 も、3.0 で同じ意味に使われている [C]（05 の 14.2 の「3.0 で同じ意味か」のうち、この
+  番地の分）。$C800 の 1 回は作業 RAM の外（$C000-$DFFF の窓）を指す転送で、比べていない（北米版にもある）。
+- ほかの呼び方（日本版 230、北米版 462）は、`app/ys_fade.c` が `unknown_dest` として数えるだけで使わない（北米版ではイントロの
+  `$80:53F5`。日本版のどこから呼ばれたかは調べていない）。
+- わざと変えたとき [C]：`colors` を `0x3C01` にすると、`fade_log_ysjp` が 3 つの理由（書き込みが範囲の外、背景・スプライトの転送元が
+  違う）で失敗した。`0x3C00` に戻して合格（ファイルは元と同じ）。
+- 8.6 の表と `ram_match_ysjp` の `--expect-c` は変えていない（命令の対の結果はそのまま。$3C00 の [C] はこの節の方法による）。
+
+### 11.5 profile に入れた値
+
+- `transform`（16 バイト、ワイルドカード付き）・`flash`（20 バイト）：03 の 5.8 で日本版のディスクに同じバイト・同じ数・同じファイルで
+  ある [C]。その中の位置（`level_at` 11、`table_at` 14、`flash_zp_at` 1）は命令列のバイトから決まる。
+- `family_at` 16・`scenes_op` $65（ルーチンの後ろの 1 バイトで種類を分ける）、`caller_skip_op` $A5・`caller_op` $88 $91（呼び手）：
+  呼び手の形は、11.4 の実行で 17776 回この形で、書き込みの番地がすべて色の RAM に入った [C]。`family_at`・`scenes_op`（「場面の
+  種類」で明るくする値を足すか）は命令列の後ろのバイトで、起動の台本でどちらの種類が何回使われたかは数えていない [A]。
+  違っていても、`app/ys_fade.c` は計算が表示の色と合わない色を「フェードの色でない」として外す（`color_ok`）ので、絵を誤って
+  変えることはない（滑らかにならないだけ）。
+- `colors` $3C00：11.4 [C]。
+
+### 11.6 プレイヤーでの確かめ [C]
+
+`YsIandII_JP --config <smooth_fades=0|1> --prep-hashes <ファイル> --bios syscard3.pce --input tests/input/ys_jp_boot.txt --turbo
+--frames 1700 <JP cue>`（`PCE_HIDDEN_WINDOW=1`、`SDL_AUDIO_DRIVER=dummy`、`PCE_USER_DIR` は一時フォルダ）の 2 回で、用意した絵の
+ハッシュが違うのは 77 フレームだけ：671-673、677-681、…、1209-1211、…、1449-1451、1460-1462、…、1515-1517。どれもゲームの
+フェードの段階の直後で、ほかのフレームは同じ。滑らかなフェードが日本版で働き、フェードのない場面を変えない。
+
+- 気づいたこと [C]：1449〜1515 のフェードは 11 フレームごとの段階で、滑らかにするのは各段階の後の 3 フレームだけ。`fade.c` の
+  `FADE_MAX_PERIOD`（8）より長い間隔の扱いで、北米版と同じ規則（コードは変えていない）。日本版に固有の欠陥かは、北米版の同じ場面
+  と画像で比べていないので [U]。目で見て気になるかはユーザーの確認を待つ。
+
+### 11.7 試験の定義と結果（macOS）
+
+- 足した試験：`fade_log_ysjp`（console、`jp`。ディスクか BIOS がなければ 77）。変えた試験：`profile_ysjp`（期待する部分に `fade`）、
+  `app_features_ysjp`（`FEATURES_OFF` から `smooth fades`。`10 of 12`）。北米版の `add_test` は変えていない。
+- 本数：全体 123（`history` を除いて 113）、`usa` 82（変わらず）、`jp` 19 [C]。
+- 結果：`scripts/build.sh --test`（quick）35 本合格、警告なし。`ctest -L jp` 19 本合格。全体：11.8。
+
+### 11.8 全体の試験
+
+`scripts/build.sh --test-all`（負荷 6〜8 の中で）：113 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。
+`app_prep_ys` も今回は合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま。
+
+### 11.9 次
+
+- 3C-6（`screen`）：画面の幾何が [U] の間は crop を有効にしない（3 章の表）。`BOOT_PC`・`LOADER_PC` は [C]、プログラム $01・$04 の
+  役割は [A]。
+- 記録 S1・S6 が `games/ys_jp/sessions/` に来たら、9.6・10.6 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを広げる作業。
+
