@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -225,6 +225,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3B-8 (B6-3): the image fixes that run without an option
     "torn window fix=windows" "late scroll split fix=scroll" "late frame fix=engine"
     "item window in front of the portrait=windows"
+    # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part)
+    "border and panel follow the map fade=screen"
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
     OTHER_CUE "${YS_USA_CUE}")
 

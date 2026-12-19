@@ -72,7 +72,7 @@
 | 3C-3 | `dialog` | instant dialog | シグネチャ・`SPEED` $27F6・PC 3 つが [C]（5.6） | ゲームを変える唯一の機能。セッションの `# dialog` を日本版でも確かめる |
 | 3C-4 | `music` | CD track switch fix（3C-3 までの名前は menu music。誤り：10 章） | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | 道具だけ、無効のまま（10 章）。記録 S6 を待つ |
 | 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
-| 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | 幾何が [U] の間は crop を有効にしない |
+| 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる |
 | 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | 「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
 | 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない |
 | 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない） |
@@ -602,3 +602,102 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
   役割は [A]。
 - 記録 S1・S6 が `games/ys_jp/sessions/` に来たら、9.6・10.6 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを広げる作業。
 
+
+## 12. 3C-6 の結果（2026-12-20、macOS arm64）：`screen` は道具だけ、無効のまま
+
+### 12.1 始める前
+
+- B8-1：1 分の負荷の平均 7.45（5 分 6.30、15 分 6.19。8 コア）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に
+  追記）。B8-1 は開いたまま。
+- `games/ys_jp/sessions/` はまだない。9.6・10.6 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを広げる作業は進めていない。
+
+### 12.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q18 | `screen` だけでは有効になる機能がない（crop は panel・windows も、「オープニングの間は設定画面を開かない」は intro_skip も要る） | **今 `screen` を入れる**（[C] の値と、実行で確かめたプログラム番号だけ）。道具 `--screen-log` を作る |
+| Q19 | プログラム $01（ロード画面）の確かめ方 | **ユーザーの記録を読み取りだけに使う**（10.4 と同じ。`games/ys_jp/sessions/` には写さず、試験に使わない）。$01 が出なければ記録 S4 を待つ |
+| Q20 | 画面の幾何（`YS_IMG_*`、`CROP_MAP_*`）を測るか | **3C-8 で測る**（crop は panel も要る） |
+| Q21 | `screen` を入れても絵が変わらないことの確かめ方 | **1 回比べて記録**（11.6 と同じ `--prep-hashes`。試験にはしない） |
+| Q22 | 比べると絵が変わった（12.5）。どうするか | **道具だけ、無効のまま**（3C-3、3C-4 と同じ）。`profile_jp.c` に `screen` を入れない。値は 12.4 に残し、3C-8 で幾何を確かめたときに入れる |
+| Q23 | 枠とパネルをフェードに合わせて暗くする働きが、今の日本版で黙って無効（作業規則 v2 の 10） | **働きの表に足す**：`YS_BEHAVIOUR_BORDER_FADE`「border and panel follow the map fade」（screen）。ログ・`--features`・`BEHAVIOURS_OFF`・05 の 3 章 |
+
+### 12.3 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `tools/trace/ys_screen_log.c`・`.h`（新） | `--screen-log`：自分の `YsScreen` で `ys_screen_hook` を動かし、最初のプログラムの直接の呼び出し（`boot_pc`）と、ローダーが始めた各プログラム（フレーム、A の番号、profile が与える画面の種類、ローダーの呼び手）を出し、最後に順序を出す。`screen` が NULL なら何も認めない。`--lockstep` とは使えない |
+| `tools/trace/ys_trace_jp.c`、`tools/trace/ys_trace_ext.c` | `--screen-log` を足した（北米版のほかの出力は同じ） |
+| `cmake/ys_edition.cmake`、`CMakeLists.txt` | 3 つのトレースに `ys_screen_log.c` を、`ys_trace_jp` に `runtime/app/ys_screen.c` も足した。`BEHAVIOURS_OFF` に `"border and panel follow the map fade=screen"` を足した（試験 `app_features_ysjp` の期待） |
+| `runtime/app/ys_features.h`・`.c` | 働き `YS_BEHAVIOUR_BORDER_FADE`（読む部分 screen）。入口の守りは前からある：`ys_screen_layout` は `screen` が NULL なら `CROP_SCREEN_NONE` を返し、`crop_frame` は枠を暗くも白くもしない |
+| `tools/trace/README.md` | `--screen-log` |
+
+`runtime/profile/profile_jp.c` は変えていない（Q22）。
+
+### 12.4 値（03 の 5.4）と実行での確かめ
+
+値を一時的に `profile_jp.c` に入れて（コミットには入れない）`--screen-log` を動かした [C]：
+
+- 値：`bank` $80、`loader_pc` $40E7・`loader_sig` `DA 20 7E 41`（PHX; JSR $417E）、`boot_pc` $40DC・`boot_sig` `20 00 48`（JSR $4800）、
+  `intro_program` $04、`game1_program` $08、`game2_program` $30、`load_program` $01。
+
+| 実行 | 結果（`screen:` の行） |
+|---|---|
+| 日本版、起動の台本 `tests/input/ys_jp_boot.txt` 6000 フレーム | 359 で最初のプログラム（直接）、362 で $04、3056 で $28、4003 で $08（GAME） |
+| 北米版、`tests/input/ys_game.txt` 6000 フレーム（北米版の profile） | 同じフレームで同じ順（$04、$28、$08） |
+| 日本版、ユーザーの記録 `session_20261218_161957`（`--bram` 付き、25200 フレームの記録の初めの部分。読み取りだけ） | 379 で直接、382 で $04、**2083 で $01（LOAD）**、2831 で $28、4067 で $08 |
+
+- ローダーの呼び手は、どの番号でも常駐部の $40E2（プログラムが返した A でローダーを呼ぶ所）で、役割の手がかりにならない。
+- 次の番号を選ぶコード [C]：両方の版で `--ram-access` を取り、ゼロページ $3B（メニューのカーソル）を読む命令を比べた。どちらも
+  `$80:488D` に同じ 32 バイト `A6 3B F0 02 D7 2E BD 9C 48 6F 2E 02 A9 52 60 28 01 …`：`LDX $3B` … `LDA $489C,X`、表 `$489C` = `28 01`。
+  北米版の記録（`docs/ys_notes.md`、"The intro program"：`$28` Beginning、`$01` Continue）と同じ。日本版でも **$01 はタイトルの
+  メニューの 2 つ目の項目で選ばれるプログラム**、**$04 はそのメニューを動かすプログラム** [C]。$08・$30 は 03 の 5.4 で [C]。
+- まだ確かめていないこと：$01 の画面が北米版と同じ形（枠が 234 行まで）か、ゲームの $08・$30 の枠・マップ・パネルの位置 [U]（Q20、3C-8）。
+- 記録の `$01 → $28` は、ユーザーが「つづきから」の後で始めからを選んだか、ロード画面から戻ったものと思われる [A]（場面は見ていない）。
+
+### 12.5 プレイヤーでの比べ：絵が変わった [C]
+
+`YsIandII_JP --config <crop=1, hud_background=1, smooth_fades=1> --prep-hashes <ファイル> --bios syscard3.pce --turbo`（`PCE_HIDDEN_WINDOW=1`、
+`SDL_AUDIO_DRIVER=dummy`、`PCE_USER_DIR` は一時フォルダ。crop は `app_features_clamp` で 0 になる）を、`screen` を入れたビルドと入れない
+ビルドで動かし、フレームの番号ごとに比べた：
+
+| 実行 | 違うフレーム |
+|---|---|
+| 起動の台本 6000 フレーム | 31（4429〜4459。マップのフェードの最後の段階 4457 の前後。ほかに、入れないビルドだけにフレーム 2877 の行があった：用意の飛ばしで、`screen` と関係ない [A]） |
+| ユーザーの記録（セーブの写しを `--save` で）8000 フレーム | 453（4284〜7446。すべてプログラム $08 の間） |
+
+- 原因 [C]（コードを読んで）：`ys_screen_layout` が GAME を返すと、`crop_frame`（`app/crop.c`）の `s->active` が GAME になり、crop の
+  設定が 0 でも、`darken`（ゲームのマップのフェードの段階）と `whiten`（閃光）が働く。`main.c` の用意（`prep_run`、
+  `if (crop->darken_q)` の所）は、マップの外（`CROP_MAP_X`・`CROP_MAP_Y` の外：枠とパネル）をその段階で暗くする。北米版の
+  「ゲームは枠とパネルを明るいまま残すので、窓の側で同じ段階だけ暗くする」直し。
+- その範囲は crop の幾何で、日本版では [U]。このため `screen` を入れると、[U] の幾何を使う働きが有効になる → Q22 のとおり入れない。
+- 今の日本版で、この働きは黙って無効だった（`smooth fades` の表には fade しか書いていなかった）→ Q23 の働きを足した。
+
+### 12.6 試験の定義と結果（macOS）
+
+- 足した試験はない。変えた試験：`app_features_ysjp`（`BEHAVIOURS_OFF` に 1 行）。北米版の `add_test` は変えていない
+  （`app_features_ys` は北米版で何も出ないことを確かめる：働きの行も出ない）。
+- 本数：全体 123（`history` を除いて 113）、`usa` 82、`jp` 19（3C-5 と同じ）。
+- 結果：`scripts/build.sh --test`（quick）35 本合格、警告なし。`ctest -L jp` 19 本合格（`app_features_ysjp` の行に
+  `profile jp: behaviour 'border and panel follow the map fade' disabled (screen UNKNOWN)`、`10 of 12`）。全体：12.7。
+
+### 12.7 全体の試験
+
+`scripts/build.sh --test-all`（負荷 10〜24 の中で）：113 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。
+`app_prep_ys` も今回は合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま。
+
+### 12.8 `screen` を入れるとき（3C-8）
+
+1. 画面の幾何を日本版で確かめる：プログラム $08・$30 の枠・マップ・パネルの行と列、$01 のロード画面（`YS_IMG_*`、`CROP_MAP_*`）。
+2. `profile_jp.c` に 12.4 の値を入れ、`--screen-log` の試験 `screen_log_ysjp`（`jp`、ディスクと BIOS がなければ 77）を作る：起動の台本で
+   `$04 $28 $08` と各フレーム。$01 は記録 S4 で（`games/ys_jp/sessions/` に来たら）。
+3. `BEHAVIOURS_OFF` から `"border and panel follow the map fade=screen"` を消し（有効になる）、`"options menu closed during the opening=screen"`
+   を `=intro_skip` に、`FEATURES_OFF` の `"crop=screen"` を `"crop=panel"` にする（最初に足りない部分が変わる）。05 の 2・3 章。
+4. 12.5 の比べをもう一度：違うフレームが、幾何を確かめた枠とパネルの暗さだけであること。
+
+### 12.9 次
+
+- 3C-7（`windows`、`scroll`）：フックは [C]（03 の 5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは 8.6 の対の結果を見る。
+  「分割へ戻す」は日本版の行に自分のシグネチャ（R2-5）。
+- 記録 S1・S4・S6 が `games/ys_jp/sessions/` に来たら、9.6・10.6・12.8 の 2 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを
+  広げる作業。

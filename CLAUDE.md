@@ -280,8 +280,10 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   その一覧と件数を出して終わる（試験 `app_features_ysjp`・`app_features_ys`。期待する一覧は `ys_edition()` の `FEATURES_OFF`）。
   設定の項目のない PC 側の働きで profile を読むもの（3B-6、B5-6）は、12 の機能とは別の表 `YsBehaviour`（同じ `ys_features.c`）
   に置き、`profile jp: behaviour '<名前>' disabled (<部分> UNKNOWN)` の行で出す（件数の「N of 12」には数えない。期待する一覧は
-  `BEHAVIOURS_OFF`）。今は 5 つ：「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）と、設定なしで働く画像の
-  直し 4 つ（3B-8、B6-3 の洗い出し：`fix_torn_window`・`fix_scroll`・`motion_fix_late`・`fix_window`）。
+  `BEHAVIOURS_OFF`）。今は 6 つ：「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）と、設定なしで働く画像の
+  直し 4 つ（3B-8、B6-3 の洗い出し：`fix_torn_window`・`fix_scroll`・`motion_fix_late`・`fix_window`）と、「枠とパネルをマップの
+  フェードに合わせて暗くする」（3C-6、`border and panel follow the map fade`：screen。crop の設定によらず `crop_frame` の
+  `darken`・`whiten` が働く。範囲は crop の幾何）。
   無効な機能と働きの表（作業規則 v2 の 10 の文書の側）：`review_jp/05_jp_disabled_features.md`。ログと一致することは
   `app_features_ysjp`（完全一致）が確かめる。ini（3B-8、B5-3）：使えない機能の項目は、ini になければ書き足さない（`main.c` の
   `k_feature_keys`。すでにある値は消さない。メニューで変えたときは 0 を書く）。`app_start_ysjp` が確かめる。
@@ -371,7 +373,9 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   `app_cd_menu_music_ysjp`）。日本版の `music` は記録 S6（GAME OVER）を待って無効のまま、06 の 10 章。3C-5 から fade の部分を読む `--fade-log`：
   `tools/trace/ys_fade_log.c`、両方の版で共通。日本版の `fade` は有効（`smooth fades` が使える）：色の RAM $3C00 は 8.6 の対では [U] だが、
   実行のデータの流れ（呼び手の書き込み先・$2220/$2223 の指す先・VCE と RAM の一致）で [C]、06 の 11 章。試験 `fade_log_ysjp`
-  （console、`jp`））。`tools/trace/ram_match.py` が
+  （console、`jp`）。3C-6 から screen の部分を読む `--screen-log`：`tools/trace/ys_screen_log.c`、両方の版で共通。日本版の `screen` は
+  無効のまま：値とプログラム番号（$04・$01 も）は実行で [C] だが、入れると枠とパネルのフェードが [U] の幾何で働くので、幾何を
+  確かめる 3C-8 で入れる、06 の 12 章）。`tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
   03 のシグネチャの [C] だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで

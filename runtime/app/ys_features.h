@@ -36,6 +36,10 @@ typedef enum YsBehaviour {
     YS_BEHAVIOUR_LATE_SCROLL_FIX,   /* app/game_fixes.c, fix_scroll: the scroll the game wanted (YsScrollFrame) */
     YS_BEHAVIOUR_LATE_FRAME_FIX,    /* app/motion.c, motion_fix_late: the engine's sprite list (YsFrameList) */
     YS_BEHAVIOUR_WINDOW_FRONT_FIX,  /* app/game_fixes.c, fix_window: the game's windows (YsWinFrame) */
+    /* Phase 3C-6 (review_jp/06_phase3c_plan.md chapter 12): on the framed game screen (ys_screen_layout), the border
+     * and the panel darken with the game's map fade and whiten with its flash, with any crop setting (app/crop.c,
+     * crop_frame: darken, whiten; main.c, prep_run). Where the map ends is the crop's geometry (CROP_MAP_X/Y) */
+    YS_BEHAVIOUR_BORDER_FADE,       /* app/ys_screen.c, ys_screen_layout: the program running */
     YS_BEHAVIOUR_COUNT
 } YsBehaviour;
 

@@ -28,7 +28,7 @@
 |---|---|---|---|---|---|
 | `smooth motion` | `smooth_motion` | 灰色 | engine, common, windows, scroll, screen | engine | 無効 |
 | `crop` | `crop`, `hud_background` | 灰色 | screen, panel, windows | screen | 無効 |
-| `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`） |
+| `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。ただし枠とパネルをフェードに合わせて暗くする部分は、働き `border and panel follow the map fade`（3 章、screen）として無効 |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
 | `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
 | `reward popups` | `reward_popups` | 灰色 | reward, common, engine, panel, windows | reward | 無効 |
@@ -50,7 +50,7 @@
 
 ---
 
-## 3. 設定の項目のない働き（`YsBehaviour`、日本版はすべて無効）
+## 3. 設定の項目のない働き（`YsBehaviour`、日本版はすべて無効。6 つ）
 
 | 働き（ログの名前） | 読む部分 | 日本版で最初に足りない部分 | 北米版でしていること | 日本版で起きること | 入れた段 |
 |---|---|---|---|---|---|
@@ -59,6 +59,7 @@
 | `late scroll split fix` | scroll | scroll | ゲームが遅れて切り替えたスクロールを、ゲームが望んだ値で描き直す（`fix_scroll`） | スクロールの記録が `valid` にならないので、直さない [A] | 3B-8 |
 | `late frame fix` | engine, common | engine | 遅れたフレームで、繰り返しのスプライトの一覧の代わりに、コンソールが出さなかった一覧で描く（`motion_fix_late`。滑らかな動きがオフでも） | エンジンの一覧がないので、直さない [A] | 3B-8 |
 | `item window in front of the portrait` | windows | windows | 会話の肖像の前にアイテムのウィンドウを描く（`fix_window`） | ゲームのウィンドウの記録がないので、直さない [A] | 3B-8 |
+| `border and panel follow the map fade` | screen | screen | ゲームの画面（プログラム $08・$30）で、マップのフェードの段階に合わせて枠とパネルも暗くし、閃光で白くする（`crop_frame` の `darken`・`whiten`、`main.c` の用意。crop の設定によらない） | 画面の種類が分からないので、枠とパネルはゲームのとおり明るいまま（`smooth fades` はマップの色だけを滑らかにする）[C]。暗くする範囲が crop の幾何（`CROP_MAP_X`・`CROP_MAP_Y`）で、日本版では [U] のため（`06_phase3c_plan.md` の 12.5） | 3C-6 |
 
 - 「日本版で起きること」の [A]：3B-8 では、コードを読んで「直しが何もしない」ことを確かめただけ（入力の記録が空のとき、
   4 つの直しは最初の判定で 0 を返す [C]）。日本版のゲームに、北米版と同じ画像の欠陥が出るかどうかは確かめていない [U]。

@@ -53,13 +53,15 @@ static const FeatureParts k_features[YS_FEATURE_COUNT] = {
 
 /* B5-6: ys_screen_in_opening reads the screen part (the intro program) and needs intro_skip (the intro's last frame).
  * B6-3: the image fixes read what the hooks put in the frame: the windows (app/ys_windows.c), the scroll
- * (app/ys_scroll.c) and the engine's sprite list (app/ys_engine.c, which needs engine and common) */
+ * (app/ys_scroll.c) and the engine's sprite list (app/ys_engine.c, which needs engine and common).
+ * 3C-6: the border's fade and flash need the framed screen, which comes from the program running (the screen part) */
 static const FeatureParts k_behaviours[YS_BEHAVIOUR_COUNT] = {
     [YS_BEHAVIOUR_OPENING_MENU_LOCK] = { "options menu closed during the opening", 2, { P_SCREEN, P_INTRO_SKIP } },
     [YS_BEHAVIOUR_TORN_WINDOW_FIX] = { "torn window fix", 1, { P_WINDOWS } },
     [YS_BEHAVIOUR_LATE_SCROLL_FIX] = { "late scroll split fix", 1, { P_SCROLL } },
     [YS_BEHAVIOUR_LATE_FRAME_FIX] = { "late frame fix", 2, { P_ENGINE, P_COMMON } },
     [YS_BEHAVIOUR_WINDOW_FRONT_FIX] = { "item window in front of the portrait", 1, { P_WINDOWS } },
+    [YS_BEHAVIOUR_BORDER_FADE] = { "border and panel follow the map fade", 1, { P_SCREEN } },
 };
 
 static const char *first_missing(const FeatureParts *fp)

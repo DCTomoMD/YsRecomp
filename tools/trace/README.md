@@ -153,3 +153,8 @@ write (their `STA (zp),Y` after the routine returns), the pointers of each copy 
 `$2220`/`$2223`) and whether the VCE colors then equal the RAM they point to; it also prints the map fade's steps
 (`fade-log: frame ...`, as `--fades`). `run_fade_log_test.py` = test `fade_log_ysjp` (the profile's `colors` must be
 where those writes and copies go).
+
+The game programs started (Phase 3C-6, `review_jp/06_phase3c_plan.md` chapter 12): `--screen-log` (`ys_screen_log.c`;
+in `pce_trace`, `ys_trace` and `ys_trace_jp`) runs `app/ys_screen.c`'s hook on its own state and prints each call of
+the 1st program without the loader and each program the loader starts (the frame, the number in A, the screen layout
+the profile gives it, the caller of the loader), then the sequence. Reads the profile's screen part: nothing without it.
