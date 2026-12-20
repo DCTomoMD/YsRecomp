@@ -211,12 +211,14 @@ typedef struct YsEngineProfile {
 } YsEngineProfile;
 
 /* app/ys_panel.c, .h: the panel's RAM and the fixed tiles the game writes in it (docs/ys_notes.md, "Panel") */
+#define YS_TILE_UNKNOWN 0xFFFF /* a panel tile not confirmed on this disc: never a map cell's tile (12 bits) */
 typedef struct YsPanelProfile {
     uint16_t next_level; /* EXP of the next level (24 bits, low byte first) */
     uint16_t hp_max;     /* max H.P */
     uint16_t tile_blank;
     uint16_t tile_label_first, tile_label_last; /* label letters */
-    uint16_t tile_h, tile_e, tile_g, tile_m;    /* 1st letter of each label: H.P, E(XP), G(OLD), M.P */
+    uint16_t tile_h, tile_e, tile_g, tile_m;    /* 1st letter of each label: H.P, E(XP), G(OLD), M.P (Ys II; may be
+                                                 * YS_TILE_UNKNOWN: only the tests read it) */
     uint16_t tile_digit_first, tile_digit_last; /* 0-9, ':' and '/' */
     uint16_t tile_slash;
     uint16_t tile_bar_side;

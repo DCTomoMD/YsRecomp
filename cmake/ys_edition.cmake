@@ -219,11 +219,14 @@ macro(ys_edition_recomp_other)
         # PCERecomp's pce_trace with the Ys options of the parts this profile has (tools/trace/ys_trace_jp.c:
         # --ram-access reads no profile; --instant-dialog and --dialog-log read its dialog part, Phase 3C-3;
         # --music-log its music part, Phase 3C-4; --fade-log its fade part, Phase 3C-5; --screen-log its screen part,
-        # Phase 3C-6; --scroll-flow and --windows-flow its scroll and windows parts, Phase 3C-7)
+        # Phase 3C-6; --scroll-flow and --windows-flow its scroll and windows parts, Phase 3C-7; --data-flow reads no
+        # profile and --engine-check its engine and common parts, Phase 3C-8b; --panel-flow reads no profile and --panel-check its panel and common parts,
+        # Phase 3C-8c)
         pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_jp.c tools/trace/ys_ram_watch.c
             tools/trace/ys_dialog_log.c runtime/app/ys_dialog.c tools/trace/ys_music_log.c runtime/app/ys_music.c
             tools/trace/ys_fade_log.c runtime/app/ys_fade.c tools/trace/ys_screen_log.c runtime/app/ys_screen.c runtime/app/crop.c
-            tools/trace/ys_scroll_flow.c runtime/app/ys_scroll.c tools/trace/ys_windows_flow.c runtime/app/ys_windows.c)
+            tools/trace/ys_scroll_flow.c runtime/app/ys_scroll.c tools/trace/ys_windows_flow.c runtime/app/ys_windows.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c
+            tools/trace/ys_engine_check.c runtime/app/ys_engine.c runtime/app/ys_panel.c)
         target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
         target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${ARG_PROFILE})
         add_test(NAME recomp_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/recomp/recomp.py" disc
@@ -476,7 +479,7 @@ function(ys_edition)
         add_test(NAME equip_c_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_c_test.py"
             $<TARGET_FILE:equip_check> "${CMAKE_BINARY_DIR}/ys_output/equip_check.bin")
         set_tests_properties(equip_c_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_c_test: OK")
-        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
         runtime/app/equip.c
         runtime/app/gpu_draw.c
         runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)

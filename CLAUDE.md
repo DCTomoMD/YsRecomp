@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`、3C-8b の `common`・`engine`（smooth motion と late frame fix が働く）、3C-8c の `panel`（crop と enemy bars が働く。M.P のタイル `tile_m` は `YS_TILE_UNKNOWN`）。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -378,10 +378,21 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   確かめる 3C-8 で入れる、06 の 12 章）。3C-7 から scroll・windows の部分を読む `--scroll-flow`・`--windows-flow`（`tools/trace/ys_scroll_flow.c`・
   `ys_windows_flow.c`、両方の版で共通）。日本版の `scroll`・`windows` は有効（RAM は実行のデータの流れで [C]：VDC の BXR・BYR・CR、
   窓の数とスタック、窓を描くマップのセル。`camera_x` はユーザーの記録で確かめた。06 の 13 章）。3 つの画像の直し（torn window fix・
-  late scroll split fix・item window …）が働く。試験 `scroll_flow_ysjp`・`windows_flow_ysjp`（console、`jp`）。`tools/trace/ram_match.py` が
+  late scroll split fix・item window …）が働く。試験 `scroll_flow_ysjp`・`windows_flow_ysjp`（console、`jp`）。3C-8b から、profile を読まない `--data-flow`（`tools/trace/ys_data_flow.c`：A・X・Y とキャリーがどの命令から
+  来たか、(zp) の読みのバンクを決めた TAM、減って 0 になった abs,X、`--data-flow-watch` の番地の変化、VDC の MWR）と、engine・common を読む
+  `--engine-check`（`ys_engine_check.c`：組んだスプライトの一覧＝VDC の表、歩く者の歩み、HP ≤ 最大）。`tools/trace/engine_flow.py` が
+  `--data-flow` の出力から歩く者の速さ・unit・マスク・HP・最大 HP・手前のセル・歩く者の数を導く。試験 `engine_flow_ysjp`（console、`jp`。
+  北米版の記録で方法を確かめる対照つき）・`screen_log_load_ysjp`（ロード画面 $01、ユーザーの記録）・`app_rhythm_ysjp`（プレイヤーの
+  滑らかな動き、実時間。`--engine-dump FROM TO` は主人公の歩く者の値をフレームごとに出す）。3C-8c から、profile を読まない
+  `--panel-flow FILE`（`tools/trace/ys_panel_flow.c`：パネルのセルを書いた命令と、セルが変わったときのセルと `--panel-flow-ram` の RAM）と、
+  panel・common を読む `--panel-check`（`ys_panel_check.c`：RAM の次のレベル＝パネルの表示、バーの長さ＝最大 HP）。`tools/trace/panel_flow.py` が
+  GOLD・EXP・H.P を手がかりに最大 HP・次のレベルの番地とタイルを導く。試験 `panel_flow_ysjp`（console、`jp`。北米版の対照つき）・
+  `app_crop_ysjp`（プレイヤーの crop と敵の HP バー、北米版の絵と地図の外が同じ。実時間で単独。プレイヤーの要約に `Enemy HP bars:` の行）。
+  日本版の HUD の NEXT の数字は代わりのフォント（`menu_font` は 3D）。`tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
-  03 のシグネチャの [C] だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで
+  03 のシグネチャの [C]、実行のデータの流れで [C] にしたもの（06 の 11〜16 章）だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8。最初の 1 本 `session_20261218_161957` を 3C-8b で
+  写した。ヘッダーの game・bios・save は北米版の記録と同じく相対パスに書き直した）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで
   動かすと、ini（`~/Library/Application Support/YsIandII_JP/YsIandII_JP.ini`）の `bios_file` → なければファイル選択 →
   ゲームのフォルダの順に確かめる（BIOS が先）。CRC32 が profile と違えば警告して続ける（ログは毎回、窓はそのとき選んだ
   ときだけ）。開発（`.cue` を引数で渡す）は `--bios <syscard3.pce> <cue>` だけで、`--bios` がないと文を出して終了コード 1

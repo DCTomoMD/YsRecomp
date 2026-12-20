@@ -115,6 +115,86 @@ static const YsScreenProfile k_screen = {
     .load_program = 0x01,
 };
 
+/* RAM read by more than one module (06_phase3c_plan.md 8.6: tools/trace/ram_match.py on the boot script) */
+static const YsCommonRam k_common = {
+    .walker_actor = 0x2736,
+    .exp = 0x2ABB,
+    .gold = 0x2C40,
+};
+
+/* The engine's sprite list (app/ys_engine.c; 06_phase3c_plan.md chapter 15). Routines: 03, 5.1 (the JP code bytes).
+ * Characters, camera and the walker accumulator, steps left and next mask: 8.6 (ram_match.py). The walkers' speed,
+ * unit, current mask, HP and max HP, and the front cells: the run's data flow (tools/trace/ys_data_flow.c,
+ * tools/trace/engine_flow.py on the user's recording games/ys_jp/sessions/session_20261218_161957; chapter 15) */
+static const YsEngineProfile k_engine = {
+    .bank = 0x80,
+    .hooks = {
+        /* start of the build: LDA #1 / EOR $2215 */
+        [YS_ENGINE_HOOK_START] = { 0x4D55, { 0xA9, 0x01, 0x4D, 0x15, 0x22 } },
+        /* a character (X): LDA $2F37,X / BIT #8 */
+        [YS_ENGINE_HOOK_ACTOR] = { 0x4DA9, { 0xBD, 0x37, 0x2F, 0x89, 0x08 } },
+        /* a piece (line already written): STY $0002 / STA $0003 */
+        [YS_ENGINE_HOOK_PIECE] = { 0x4E5D, { 0x8C, 0x02, 0x00, 0x8D, 0x03 } },
+        /* end (after ex_sprdma): CLI / RTS */
+        [YS_ENGINE_HOOK_END] = { 0x4DA7, { 0x58, 0x60, 0xBD, 0x37, 0x2F } },
+    },
+    /* Ys I mine light: $86:7133 (window $6000) LDX $769C / LDA $2F77,Y / STA $2F77,X ... */
+    .copy_bank = 0x86,
+    .copy_pc = 0x7133,
+    .copy_sig = { 0xAE, 0x9C, 0x76, 0xB9, 0x77, 0x2F },
+    .copy_light = 0x769C,
+    /* $7514 in Ys I, $7516 in Ys II (window $6000), with the new number in A: STA $76 / TAY / CLA / STA $2EF7,Y */
+    .hero_pc = { 0x7514, 0x7516 },
+    .hero_sig = { 0x85, 0x76, 0xA8, 0x62, 0x99, 0xF7, 0x2E },
+    .actor_x_lo = 0x2F77,
+    .actor_x_hi = 0x2FB7,
+    .actor_y_lo = 0x2FF7,
+    .actor_y_hi = 0x3037,
+    .actor_flags = 0x2F37,
+    .actor_pose = 0x2EF7,
+    .actor_state = 0x2EB5,
+    .camera_x = 0x2C32,
+    .camera_y = 0x2C34,
+    .walker_vel = 0x2A66,    /* STA $2ADE,X <- LDA $2A66,X | ADC $2ADE,X */
+    .walker_acc = 0x2ADE,
+    .walker_left = 0x2B3E,
+    .walker_mask = 0x2B9E,   /* STA $2B9E,X <- LDA $2BCE,X (the next step's mask becomes the current one) */
+    .walker_next = 0x2BCE,
+    .walker_hp = 0x2A36,     /* SBC (the damage) to 0, and EXP and GOLD rise in the same frame */
+    .walker_hpmax = 0x28E6,  /* STA $2A36,X <- LDA $28E6,X; the enemy bar copies $2A36,X and $28E6,X */
+    .unit = 0x2092,          /* STA $2ADE,X <- LDA $2ADE,X | SBC $2092 */
+    .front_base = 0x205F,    /* tile - ($5F/$60) ... */
+    .front_count = 0x205D,   /* ... compared with $5E (CMP) and $5D (CPY) */
+    .front_attr = 0x2052,    /* LDA ($52),Y in the bank TAM got from $2C51 */
+    .front_attr_bank = 0x2C51,
+    .front_bits = 0x2C54,
+    .front_bits_bank = 0x2C56,
+};
+
+/* The HUD panel (app/ys_panel.c; 06_phase3c_plan.md chapter 16): what the game writes on it, from the run
+ * (tools/trace/ys_panel_flow.c, tools/trace/panel_flow.py on the user's recording; the same method finds the USA
+ * profile's values on a USA recording). The numbers: in every frame of the panel, the text row's runs are the decimal
+ * digits (tiles from 449) of H.P $2C42, of $2C47, of EXP $2ABB, of $2C49 and of GOLD $2C40 (GOLD, EXP: 8.6); the
+ * digits come from the game's text routine ($81:6600 STA $0002 <- LDA $660E,X | ADC $307B: ASCII through a table).
+ * The bars: the bar routine's own immediates ($82:74A1: LDA #$FA, #$FB, #$1A | ADC $307B), as the cells show */
+static const YsPanelProfile k_panel = {
+    .next_level = 0x2C49, /* the run right of EXP's "/" (3 values in the run); 8.6's [C] byte $2C48 is another */
+    .hp_max = 0x2C47,     /* the run right of H.P's "/"; the game copies it to the bar ($366C <- $2C47, chapter 15) */
+    .tile_blank = 256,
+    .tile_label_first = 257,
+    .tile_label_last = 265, /* the labels of Ys I (H.P, EXP, GOLD); Ys II's M.P not seen */
+    .tile_h = 257,
+    .tile_e = 260,
+    .tile_g = 262,
+    .tile_m = YS_TILE_UNKNOWN, /* M.P: Ys II only, whose program is not confirmed yet (screen.game2_program) */
+    .tile_digit_first = 449,
+    .tile_digit_last = 460, /* the "/" ends the range, as on the USA disc */
+    .tile_slash = 460,
+    .tile_bar_side = 282,
+    .tile_bar_yellow = 506,
+    .tile_bar_red = 507,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
@@ -123,6 +203,9 @@ const YsProfile g_ys_profile = {
     .screen = &k_screen,
     .scroll = &k_scroll,
     .windows = &k_windows,
-    /* music, reward, intro, dialog, common, engine, panel, equip, menu_font,
+    .common = &k_common,
+    .engine = &k_engine,
+    .panel = &k_panel,
+    /* music, reward, intro, dialog, equip, menu_font,
      * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

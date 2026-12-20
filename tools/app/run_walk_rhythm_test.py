@@ -6,7 +6,10 @@ out without a constant speed (19 stops and 48 frames off the rhythm in 9031-1009
 session in real time, alone (with --turbo and a busy computer the preparation skips frames, and the rhythm is counted
 per prepared frame), and checks --walk-rhythm: every frame walking at the rhythm, no stops.
 
-Usage: run_walk_rhythm_test.py EXE CUE SESSION.txt SESSION.brm FROM TO WALKING RHYTHM FOLDER
+Also app_rhythm_ysjp (Phase 3C-8b, review_jp/06_phase3c_plan.md chapter 15): the same check on the JP player, whose
+development mode needs the real BIOS (BIOS, the 10th argument).
+
+Usage: run_walk_rhythm_test.py EXE CUE SESSION.txt SESSION.brm FROM TO WALKING RHYTHM FOLDER [BIOS]
 """
 import os
 import re
@@ -17,8 +20,12 @@ import sys
 
 def main():
     exe, cue, session, bram, de, ate, andando, ritmo, work = sys.argv[1:10]
+    bios = sys.argv[10] if len(sys.argv) > 10 else None
     if not os.path.exists(cue):
         print(f"No Ys disc ({cue}): test skipped.")
+        return 77
+    if bios and not os.path.exists(bios):
+        print(f"No BIOS ({bios}): test skipped.")
         return 77
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -28,7 +35,7 @@ def main():
                 "visual_equipment=1\nenemy_hp_bars=1\nreward_popups=1\nsmooth_fades=1\n")
     save = os.path.join(work, "rhythm.brm")
     shutil.copyfile(bram, save)
-    r = subprocess.run([exe, cue, "--input", session, "--save", save, "--frames", ate, "--config", ini,
+    r = subprocess.run([exe] + (["--bios", bios] if bios else []) + [cue, "--input", session, "--save", save, "--frames", ate, "--config", ini,
                         "--walk-rhythm", de, ate],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     if r.returncode != 0 or f"Window closed after {ate} frames" not in r.stdout:

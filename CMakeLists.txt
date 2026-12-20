@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -170,10 +170,10 @@ set_tests_properties(app_cd_menu_music PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_BINARY_DIR}/app_output/host_paths")
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
 # is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
-# windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14). Label jp
+# windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14), common and engine (3C-8b, 06 chapter 15). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -219,14 +219,16 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # missing part of each (runtime/app/ys_features.c); the disc check is not here (the disc part is given)
     # Phase 3C-5: smooth fades on (the fade part, review_jp/06_phase3c_plan.md chapter 11)
     # Phase 3C-8a: the screen part on, so crop's first missing part is the panel
-    FEATURES_OFF "smooth motion=engine" "crop=panel" "visual equipment=equip"
-    "instant dialog=dialog" "reward popups=reward" "enemy bars=engine" "intro skip=intro" "CD track switch fix=music"
+    # Phase 3C-8b: the engine and common parts on: smooth motion works, enemy bars wait for the panel (06 chapter 15)
+    # Phase 3C-8c: the panel part on: crop and enemy bars work (06 chapter 16)
+    FEATURES_OFF "visual equipment=equip"
+    "instant dialog=dialog" "reward popups=reward" "intro skip=intro" "CD track switch fix=music"
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
     BEHAVIOURS_OFF "options menu closed during the opening=intro_skip"
     # Phase 3B-8 (B6-3): the image fixes that run without an option. Phase 3C-7: the windows and scroll parts turn on
-    # the torn window fix, the late scroll split fix and the item window in front of the portrait (06 chapter 13)
-    "late frame fix=engine"
+    # the torn window fix, the late scroll split fix and the item window in front of the portrait (06 chapter 13);
+    # Phase 3C-8b: the engine and common parts turn on the late frame fix (06 chapter 15)
     # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part);
     # Phase 3C-8a: on with the screen part, but Ys II's program is not confirmed (06 chapter 14)
     "Ys II framed screen=screen.game2_program"
@@ -293,6 +295,85 @@ if(PYTHON_EXE AND TARGET ys_trace_jp)
         "${CMAKE_BINARY_DIR}/screen_log_ysjp" --programs 04@362 28@3056 08@4003 --geometry 1998 1781 0 0)
     set_tests_properties(screen_log_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "screen_log_test: OK" SKIP_RETURN_CODE 77
         LABELS jp)
+    # Phase 3C-8b (chapter 15): the load screen ($01) on the user's recording (games/ys_jp/sessions, from its save):
+    # every frame of the load program has the border shape or is black, except the 4 frames where the game erases it
+    # right before the next program (the USA edition does the same: windows_ys1). Label jp.
+    add_test(NAME screen_log_load_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_screen_log_test.py"
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" 2900 "${CMAKE_BINARY_DIR}/screen_log_load_ysjp"
+        --bram "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.brm"
+        --programs 04@382 01@2083 28@2831 --geometry 0 0 748 605 --load-without 4 2826 2829)
+    set_tests_properties(screen_log_load_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "screen_log_test: OK"
+        SKIP_RETURN_CODE 77 LABELS jp)
+endif()
+
+# Phase 3C-8b: the engine and common parts of the JP profile (review_jp/06_phase3c_plan.md chapter 15). engine_flow_ysjp:
+# --data-flow and --engine-check on the user's recording (fights and kills) and, as the control of the method, on a USA
+# recording with fights: tools/trace/engine_flow.py must find each edition's profile values (walkers' speed, unit, mask,
+# HP and max HP, front cells, 48 walkers) from what the game does with them, and the sprite list built from the hooks
+# must equal the VDC's table in every frame, with every walker step and HP as the values say. Label jp.
+if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
+    add_test(NAME engine_flow_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_engine_flow_test.py"
+        $<TARGET_FILE:ys_trace> "${YS_USA_CUE}" "${YS_USA_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261017_153505.txt"
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" "${CMAKE_BINARY_DIR}/engine_flow_ysjp"
+        --usa-anchors 2ADF 2BCF 2736 2ABB 2C52
+        --usa-expect speed=2A66 unit=2092 mask=2B9F hp=2A36 hpmax=28E6 front_base=205F front_count=205D
+            front_attr=2052 walkers=30
+        --jp-anchors 2ADE 2BCE 2736 2ABB 2C51
+        --jp-expect speed=2A66 unit=2092 mask=2B9E hp=2A36 hpmax=28E6 front_base=205F front_count=205D
+            front_attr=2052 walkers=30
+        --jp-counts 38917 158023 99612)
+    set_tests_properties(engine_flow_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "engine_flow_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+# Phase 3C-8c: the panel part of the JP profile (review_jp/06_phase3c_plan.md chapter 16). panel_flow_ysjp: --panel-flow,
+# --data-flow and --panel-check on the user's recording and, as the control of the method, on a USA recording:
+# tools/trace/panel_flow.py must find each edition's profile values (next level, max H.P and the panel's tiles) from what
+# the game writes on the panel, with GOLD, EXP and H.P as anchors, and the HUD read with the profile must show the NEXT
+# and the player's bar the RAM gives in every frame. The labels of the run are Ys I's (no M.P: the JP tile_m stays
+# UNKNOWN, and the USA label range found ends at 265). Label jp.
+if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
+    add_test(NAME panel_flow_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_panel_flow_test.py"
+        $<TARGET_FILE:ys_trace> "${YS_USA_CUE}" "${YS_USA_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261017_153505.txt"
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" "${CMAKE_BINARY_DIR}/panel_flow_ysjp"
+        --usa-anchors 2C41 2ABB 2C43 2C30-2C4F,2ABB-2ABD,3660-3670
+        --usa-expect next_level_addr=2C4A hp_max_addr=2C48 tile_blank=256 tile_label_first=257 tile_label_last=265 tile_h=257 tile_e=260 tile_g=262
+            tile_digit_first=449 tile_digit_last=460 tile_slash=460 tile_bar_side=282 tile_bar_yellow=506 tile_bar_red=507
+        --jp-anchors 2C40 2ABB 2C42 2C30-2C4F,2ABB-2ABD,3660-3670
+        --jp-expect next_level_addr=2C49 hp_max_addr=2C47 tile_blank=256 tile_label_first=257 tile_label_last=265 tile_h=257 tile_e=260 tile_g=262
+            tile_digit_first=449 tile_digit_last=460 tile_slash=460 tile_bar_side=282 tile_bar_yellow=506 tile_bar_red=507
+        --jp-counts 38918 38918 766)
+    set_tests_properties(panel_flow_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "panel_flow_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+# Phase 3C-8c: the border crop and the enemy health bars in the JP player (06 chapter 16). "frame" and "fill" give the same
+# game; the "frame" image at frame 8000 equals the USA player's at frame 15000 of a USA recording (the same panel numbers)
+# outside the map (rows 73-479, columns 43-834 of the 878x726 image): the border and the panel are the USA's, nothing of
+# the frame's top shows below the panel (06 13.8, report 1). The whole recording in "fill" with smooth motion draws the
+# enemy bars (the summary's "Enemy HP bars" line). --turbo; counts what the window drew: alone (TESTS_TEMPO_REAL).
+if(PYTHON_EXE AND TARGET YsIandII_JP AND TARGET YsRecomp)
+    add_test(NAME app_crop_ysjp COMMAND ${CMAKE_COMMAND} -E env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_crop_jp"
+        ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_crop_jp_test.py" $<TARGET_FILE:YsIandII_JP> "${YS_JP_CUE}"
+        "${YS_JP_BIOS}" "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" 8000
+        $<TARGET_FILE:YsRecomp> "${YS_USA_CUE}" "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261017_153505.txt" 15000
+        "${CMAKE_BINARY_DIR}/app_output/crop_ysjp" --map 73 479 43 834 --min-bars 1000)
+    set_tests_properties(app_crop_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "crop_jp_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+# Phase 3C-8b: smooth motion in the JP player (as app_rhythm_sewer_ys): on the user's recording, in real time, Adol walks
+# at the rhythm of 1.6 pixels per frame in every walking frame of 7416-8999 (normal walking, unit 16), with no stop
+# midway. Real time, alone (TESTS_TEMPO_REAL). Label jp.
+if(PYTHON_EXE AND TARGET YsIandII_JP)
+    add_test(NAME app_rhythm_ysjp COMMAND ${CMAKE_COMMAND} -E env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_jp"
+        ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_walk_rhythm_test.py" $<TARGET_FILE:YsIandII_JP> "${YS_JP_CUE}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.brm" 7416 9000 250 1.6
+        "${CMAKE_BINARY_DIR}/app_output/rhythm_ysjp" "${YS_JP_BIOS}")
+    set_tests_properties(app_rhythm_ysjp PROPERTIES SKIP_RETURN_CODE 77 LABELS jp)
 endif()
 
 # ---- Test groups (LABELS) ----
@@ -312,14 +393,14 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
-    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp)
+    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys
     equip_ys1 equip_ys2 battle_ys2 equip_blue_monster_ys equip_yellow_monster_ys equip_monster_back_ys equip_list_ys
     equip_fade_bios_ys equip_ice_ys
     app_menu_image_ys app_menu_chip_ys app_hiccup_ys app_stall_ys app_stall_device_ys scroll_ys scroll_back_ys
-    app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp)
+    app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp app_rhythm_ysjp app_crop_ysjp)
 set(TESTS_HISTORY cd_pop_ys motion_save_ys crop_flash_ys item_window_ys motion_intro2_ys
     motion_cave_ys motion_light_ys motion_ys motion_temple_ys gpu_window_ys)
 set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_ysjp)
@@ -328,7 +409,7 @@ set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_y
 # the sound queues of the real-time tests still count). Tests that measure real time or count what the window
 # drew run alone (RUN_SERIAL): other heavy tests alongside would change the pacing.
 set(TESTS_TEMPO_REAL app_stall_ys app_stall_device_ys app_hiccup_ys app_torn_window_ys app_load_no_border_ys app_rhythm_sewer_ys app_ring_list_ys
-    app_menu_chip_ys app_mark_ys app_intro_ys app_menu_intro_ys app_crop_ys app_prep_ys)
+    app_menu_chip_ys app_mark_ys app_intro_ys app_menu_intro_ys app_crop_ys app_prep_ys app_rhythm_ysjp app_crop_ysjp)
 foreach(group QUICK CONSOLE RECOMP HISTORY PACKAGE)
     string(TOLOWER ${group} label)
     foreach(t ${TESTS_${group}})

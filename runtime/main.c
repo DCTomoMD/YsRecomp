@@ -1712,6 +1712,7 @@ static struct {
     uint8_t ring_rows[VCE_ACTIVE_LINES];
     /* Counters */
     long late_splits, torn_win_fixed, jobs[2]; /* jobs: on the window, on the preparation thread */
+    long bar_frames; /* frames with an enemy health bar drawn (battle.h; the summary at the end) */
     MotionRhythm rhythm; /* --walk-rhythm */
     FILE *hashes; /* --prep-hashes */
 } g_prep;
@@ -1860,9 +1861,14 @@ static void prep_run(int k, const PrepSettings *st)
      * images, at the positions of each one */
     battle->bars = vs->enemy_bars;
     battle->popups = vs->reward_popups;
-    if ((battle->bars || battle->popups) && cur && crop->active == CROP_SCREEN_GAME)
+    if ((battle->bars || battle->popups) && cur && crop->active == CROP_SCREEN_GAME) {
         battle_frame(battle, sf);
-    else
+        for (int k = 0; k < battle->count; k++)
+            if (battle->st[k].kind == BATTLE_BAR) {
+                g_prep.bar_frames++;
+                break;
+            }
+    } else
         battle_init(battle);
     draw_cost_mark(4, &t);
     part_t = t;
@@ -3838,6 +3844,8 @@ int main(int argc, char **argv)
             printf("Border crop: %ld of %ld frames with the border; %ld cropped images (%ld with the menu on "
                    "top); late scroll switch fixed in %ld.\n", g_prep.crop.framed, g_prep.crop.frames, crop_images,
                    crop_menu_images, g_prep.late_splits);
+        if (g_screen.video.enemy_bars)
+            printf("Enemy HP bars: %ld frames with a bar.\n", g_prep.bar_frames);
         printf("Images with a shrunk window missing its outside sprites: %ld; torn frames inside the game's "
                "windows: %ld (%ld fixed).\n", ring_images_missed, g_emu.torn_win_frames, g_prep.torn_win_fixed);
         if (g_prep.rhythm.to > 0)

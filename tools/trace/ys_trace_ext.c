@@ -41,6 +41,10 @@
 #include "ys_music_log.h"
 #include "ys_screen_log.h"
 #include "ys_scroll_flow.h"
+#include "ys_data_flow.h"
+#include "ys_panel_check.h"
+#include "ys_panel_flow.h"
+#include "ys_engine_check.h"
 #include "ys_windows_flow.h"
 
 static const char YS_HELP[] =
@@ -79,7 +83,7 @@ static const char YS_HELP[] =
     "  --equip-log            Adol and the equipment colors from the game against the old way (implies\n"
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
     YS_DIALOG_LOG_HELP
-    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP
+    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_ENGINE_CHECK_HELP
     "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
     YS_RAM_WATCH_HELP;
 
@@ -1360,6 +1364,17 @@ static void panel_log(const Pce *pce, int frame)
 static int ys_arg(int argc, char **argv, int *pi)
 {
     int i = *pi;
+    if (ys_engine_check_arg(argc, argv, &i) || ys_panel_check_arg(argc, argv, &i)) {
+        *pi = i;
+        return 1;
+    }
+    int d = ys_data_flow_arg(argc, argv, &i);
+    if (!d)
+        d = ys_panel_flow_arg(argc, argv, &i);
+    if (d) {
+        *pi = i;
+        return d;
+    }
     if (strcmp(argv[i], "--fades") == 0)
         g_fades_log = 1;
     else if (strcmp(argv[i], "--crop-log") == 0)
@@ -1512,7 +1527,8 @@ static int ys_setup(TraceRun *r)
         g_windows_on = &g_windows;
         g_windows_quiet = 1; /* without the windows summary at the end (only with --windows) */
     }
-    if ((g_smooth_on || g_fixes_on || g_windows_on || g_scroll_out_on || g_fades_log || g_crop_shot_path || g_equip_log) &&
+    if ((g_smooth_on || g_fixes_on || g_windows_on || g_scroll_out_on || g_fades_log || g_crop_shot_path || g_equip_log ||
+         ys_engine_check_on()) &&
         !r->lockstep) {
         /* Ys engine: the new motion */
         ys_engine_init(&g_engine);
@@ -1538,6 +1554,14 @@ static int ys_setup(TraceRun *r)
         return 1;
     if (ys_windows_flow_setup(r) != 0)
         return 1;
+    if (ys_data_flow_setup(r) != 0)
+        return 1;
+    if (ys_panel_flow_setup(r) != 0)
+        return 1;
+    if (ys_panel_check_setup(r) != 0)
+        return 1;
+    if (ys_engine_check_setup(r, 0) != 0)
+        return 1;
     return ys_ram_watch_setup(r); /* last: it chains the observers set above */
 }
 
@@ -1562,10 +1586,14 @@ static void ys_frame(TraceRun *r, long frame)
     ys_screen_log_frame(r, frame);
     ys_scroll_flow_frame(r, frame);
     ys_windows_flow_frame(r, frame);
+    ys_data_flow_frame(r, frame);
+    ys_panel_flow_frame(r, frame);
+    ys_panel_check_frame(r, frame);
     Pce *pce = r->pce;
     long i = frame - 1;
         if (g_ys_engine)
             ys_engine_frame(&g_engine, &g_eng_frame);
+        ys_engine_check_frame(r, i + 1, g_ys_engine ? &g_eng_frame : NULL);
         if (g_windows_on)
             windows_frame(pce, i + 1, &g_eng_frame);
         ys_scroll_frame(&g_scroll, &g_scroll_frame);
@@ -1744,6 +1772,12 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     ys_screen_log_done();
     ys_scroll_flow_done();
     ys_windows_flow_done();
+    ys_engine_check_done();
+    ys_panel_check_done();
+    if (ys_data_flow_done(r, frames) != 0)
+        return 1;
+    if (ys_panel_flow_done() != 0)
+        return 1;
     if (g_scroll_out_on)
         printf("scroll: %ld frames with the game's changes, %ld with a late change; %ld fixed (1st: %ld; %ld on the "
                "map, %ld at the bottom); not matching the game: %ld with the screen blanked, %ld with it lit (1st: %ld)\n",

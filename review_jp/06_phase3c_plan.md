@@ -74,7 +74,7 @@
 | 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
 | 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる。**3C-8a で入れた（14 章）**：$08・$01 の幾何は [C]、Ys II の $30 は UNKNOWN |
 | 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | **済み（13 章）**：RAM は実行のデータの流れで [C]、2 つの部分を入れて 3 つの働きを有効。「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
-| 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない |
+| 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない。**3C-8b で engine・common を入れた（15 章）**：歩く者・手前のセル・`YS_WALKERS`・`RING` は実行のデータの流れで [C]。**3C-8c で panel を入れた（16 章）**：crop と enemy bars が使える。`tile_m`（M.P）だけ UNKNOWN |
 | 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない） |
 
 各段でやること：
@@ -116,6 +116,12 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-7c | 3C-7 | `ctest --test-dir build -C Release -R "^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 合格。`scroll present`・`windows present`。働きの行は `options menu closed during the opening`・`late frame fix`・`border and panel follow the map fade` の 3 つだけ、`10 of 12` |
 | W3C-8a | 3C-8a | `ctest --test-dir build -C Release -R "^screen_log_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 3 本とも合格。`programs: 04@362 28@3056 08@4003`、`game: 1998 frames, 1781 with the shape, 217 black, 0 without it`、`screen present`。働きの行は `options menu closed during the opening`（intro_skip）・`late frame fix`（engine）・`Ys II framed screen`（screen.game2_program）の 3 つ、`crop` は `panel UNKNOWN`、`10 of 12` |
 | W3C-8b | 3C-8a | `.\build\Release\ys_trace.exe --frame --screen-log --input games\ys\sessions\session_20261017_161018.txt --bios "roms\[BIOS] TurboGrafx CD System Card (USA) (v2.0).pce" "roms\Ys Book I & II (USA).cue" 9564 x.ppm` | 北米版：`game program: 4573 frames, 4354 with that border shape …, 219 black, 0 without it`、`load program: 1461 frames, 1316 …, 141 black, 4 without it (1st: 4165, last: 4168)`、`no border: 3530 frames, 896 black, 0 with a border shape`（`windows_ys1` の期待と同じ数） |
+| W3C-8b-1 | 3C-8b | `ctest --test-dir build -C Release -R "^engine_flow_ysjp$\|^screen_log_load_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 4 本とも合格。`engine_flow_ysjp`：日米とも `engine_flow: OK`（日本版 mask $2B9E、ほかは北米版と同じ番地）、日本版 `38917 frames with a list, sprite table equal 38917; steps 158023, as predicted 158023, held still 3433; HP 99612, at most the max 99612; hero character 0`、北米版 `33593 … 33593; steps 117716 … 117716, held still 72; HP 110570 … 110570`。`screen_log_load_ysjp`：`programs: 04@382 01@2083 28@2831`、`load: 748 frames, 605 with the shape, 139 black, 4 without it`。`profile_ysjp` に `common present`・`engine present`。`app_features_ysjp`：働きの行は `options menu closed during the opening`・`Ys II framed screen` の 2 つ、`9 of 12` |
+| W3C-8b-2 | 3C-8b | `.\build\Release\YsIandII_JP.exe --features` | `smooth motion` の行がない。`enemy bars` は `panel UNKNOWN`。`9 of 12` |
+| W3C-8b-3 | 3C-8b | `ctest --test-dir build -C Release -R "^app_rhythm_ysjp$" --output-on-failure`（ほかの試験と同時に動かさない） | 合格。`Adol rhythm (frames 7416-8999): 250 walking, 250 at the rhythm of 1.6, 0 stops midway` |
+| W3C-8c-1 | 3C-8c | `ctest --test-dir build -C Release -R "^panel_flow_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 3 本とも合格。`panel_flow_ysjp`：日米とも `panel flow:` の値が profile と同じ（日本版 `next_level_addr 2C49`・`hp_max_addr 2C47`、北米版 `2C4A`・`2C48`、タイルは両方 256・257・265・257・260・262・449・460・460・282・506・507）、日本版 `HUD in 38919 frames (template's zeros 766); next level as shown 38918 of 38918 (not shown 1); player bar as long as the max H.P 38918 of 38918`。`profile_ysjp` に `panel present`。`app_features_ysjp`：`7 of 12`、`crop` と `enemy bars` の行がない |
+| W3C-8c-2 | 3C-8c | `ctest --test-dir build -C Release -R "^app_crop_ysjp$" --output-on-failure`（ほかの試験と同時に動かさない） | 合格。frame と fill_short の `Console state` が同じ、`frame image 878x726 against the USA one: … different pixels in the map, 0 outside`、全体の fill で `Enemy HP bars: N frames with a bar`（N ≥ 1000）。Windows の窓の大きさが違って絵の大きさが変わると `image sizes` で失敗しうる（そのときは数を報告） |
+| W3C-8c-3 | 3C-8c | `.\build\Release\YsIandII_JP.exe` で crop=fill（Esc → Image）、記録の戦闘まで遊ぶ | 枠が切られ、HUD が下に出る（NEXT の数字は代わりのフォント）。敵の上に HP バーが出る。画面の下に枠の上の部分が出ない |
 
 ## 5. 危険と扱い
 
@@ -913,7 +919,7 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
   が [C]。[U]：`walker_vel`（北米版 $2A66）・`walker_mask`（$2B9F→候補 $2B9E）・`walker_hp`（$2A36）・`walker_hpmax`（$28E6）・`unit`（$2092）・
   `front_base`（$205F）・`front_count`（$205D）・`front_attr`（$2052）、`YS_WALKERS`、`RING`。確かめ方：`--engine-flow`（フックから組んだ
   スプライトの一覧と、VRAM のスプライトの表への書き込みを比べる。歩く者の値は記録の戦闘で HP の減りなど）。残れば engine は NULL（Q30）。
-- **3C-8c**（panel）：`next_level` $2C49 は [C]。[U]：`hp_max`（候補 $2C47）、タイルの番号 11 個（VRAM の中）。確かめ方：パネルに書かれる
+- **3C-8c**（panel）：`next_level` $2C49 は [C]（**訂正 3C-8c：誤り。8.6 の [C] は日本版 $2C48＝北米版 $2C49 で、next_level ではない。$2C49 は 16 章で [C]**）。[U]：`hp_max`（候補 $2C47）、タイルの番号 11 個（VRAM の中）。確かめ方：パネルに書かれる
   数字のタイルを、[C] の GOLD・EXP と突き合わせる（BAT への書き込み）。`hp_max` は H.P の表示と突き合わせる。入れば crop が使え、13.8 の 1 が
   北米版と同じに見える。
 - **記録**：ユーザーが `session_20261218_161957`（`.txt`・`.brm`）を `games/ys_jp/sessions/` に写したら（Q31）、ロード画面 $01 を
@@ -923,3 +929,257 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
   起きるかを先に確かめる。
 - **ステートセーブ・ロード（提案）**：3C の後（3D か、その後の新しい機能の段）。エミュレートされたコンソールの状態を書き換える
   （規則の例外）ので、設計の文書（保存先、セッションの記録との関係、北米版でも使うか）を先に作る。
+
+## 15. 3C-8b の結果（2026-12-20、macOS arm64）：`common`・`engine` を入れた（smooth motion と late frame fix が働く）
+
+### 15.1 始める前
+
+- 3C-8a は、この段を始める前にユーザーがコミットした（`06570b5`、Q33）。
+- B8-1：1 分の負荷の平均 6.34（5 分 6.22、15 分 6.62）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- 記録：`~/Library/Application Support/YsIandII_JP/sessions/session_20261218_161957`（`.txt`・`.brm`）を `games/ys_jp/sessions/` に写した
+  （Q34。元は変えていない）。写しのヘッダーの `# game:`・`# bios:`・`# save:` は、ホームフォルダのパスを Git に入れないため、北米版の記録と
+  同じ形の相対パス（`roms/jp/…`、`roms/bios/syscard3.pce`、`games/ys_jp/sessions/…brm`）に書き直した。ボタンの行は変えていない。
+
+### 15.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q33 | 3C-8a がコミットされていない | **先にコミット**（ユーザー、`06570b5`） |
+| Q34 | 記録を `games/ys_jp/sessions/` に写すのは誰か | **Claude が写す**（Q31 の「ユーザーが写す」を変えた） |
+| Q35 | 歩く者の HP だけが [U] に残ったら | **値ごとに調べる**（3C-8a の `Ys II framed screen` と同じ形で、smooth motion は有効、enemy bars は無効）。結果：HP も [C] になったので使わなかった |
+| Q36 | ロード画面 $01 の試験 | **別の短い試験** `screen_log_load_ysjp`（記録の最初の 2900 フレーム、`--bram`） |
+
+### 15.3 方法
+
+1. **命令の対（`ram_match.py`、3C-2 の方法）**を、戦闘のある記録で日米とも動かした（北米版 `session_20261017_153505` 43953 フレーム、
+   日本版の記録 43200 フレーム）。[C]：`unit` $2092、`front_base` $205F-$2060、`front_count` の上 $205E、`front_attr` の上 $2053
+   （どれも北米版と同じ番地）。[U]（対がない。別の番地と対になったものはない）：`walker_vel`・`walker_hp`・`walker_hpmax`・
+   `walker_mask`、`front_count` の下 $205D、`front_attr` の下 $2052。
+2. **実行のデータの流れ（新しい `--data-flow`、`tools/trace/ys_data_flow.c`）**：profile を読まない。命令ごとに、A・X・Y の値を作った
+   命令の列（LDA から ADC・SBC…、TAX・SAY などの移し、PHA/PLA の積み）、キャリーを作った命令、(zp) の読みのバンクを TAM したときの A、
+   abs,X が SBC で 0 になった書き込み、`--data-flow-watch` の番地の変化、VDC の MWR を数える。`tools/trace/engine_flow.py` が、
+   その版の [C] の番地（`walker_acc`・`walker_next`・`walker_actor`・EXP・`front_attr_bank`）から、ほかの値をゲームのすることで導く。
+3. **対照**：同じ道具を北米版の記録で動かし、北米版の profile の値がすべて出ることを確かめた（方法の確かめ。試験にも入れた）。
+4. **入れた値で読めるか（新しい `--engine-check`、`tools/trace/ys_engine_check.c`）**：プレイヤーと同じ `app/ys_engine.c` が profile で
+   一覧を組み、毎フレーム、組んだスプライトの表が VDC の表と同じか、歩く者の歩みが「accumulator + speed を unit で」のとおりか、
+   HP ≤ 最大か、主人公が作られたかを数える。
+
+### 15.4 結果（値）[C]
+
+| 値 | 北米版 | 日本版 | 日本版での根拠（記録 43200 フレーム） |
+|---|---|---|---|
+| `walker_vel` | $2A66 | **$2A66** | `STA $2ADE,X <- LDA $2A66,X \| ADC $2ADE,X`（81:72AC など、14 万回） |
+| `unit` | $2092 | **$2092** | `STA $2ADE,X <- LDA $2ADE,X \| SBC $2092`（81:72B7 など）。命令の対でも [C] |
+| `walker_mask` | $2B9F | **$2B9E** | `STA $2B9E,X <- LDA $2BCE,X`（81:72D8・81:7604。歩みの終わりに次のマスクが今のマスクになる） |
+| `walker_hp` | $2A36 | **$2A36** | 81:789A の `STA $2A36,X <- LDA $2A36,X \| SBC $30E5`（与えたダメージ）が 0 にした 5 回すべてで、同じフレームに EXP（$2ABB）と GOLD（$2C40）が増えた。それ以外に 0 にした回はない（北米版は 28 回すべて） |
+| `walker_hpmax` | $28E6 | **$28E6** | `STA $2A36,X <- LDA $28E6,X`（81:71CC、HP を最大から入れる）と、敵のバーへの組の写し `STA $366B <- LDA $2A36,X`・`STA $366C <- LDA $28E6,X`（82:737C・7382）。プレイヤーのバーも同じ形（`$366B <- $2C42`、`$366C <- $2C47`。`panel.hp_max` の候補 $2C47 の根拠、3C-8c で使う） |
+| `front_base` | $205F | **$205F** | マスクを作るルーチンの `SBC $205F`・`SBC $2060`（タイル − base、16 ビット）。命令の対でも [C] |
+| `front_count` | $205D | **$205D** | その差の下を `CPY $205D`、上を `CMP $205E`（81:7AAD・81:7AA9） |
+| `front_attr` | $2052 | **$2052** | `LDA ($52),Y`（80:5952）の読む先のバンクを、`LDA $2C51`（`front_attr_bank` [C]）の TAM #$10 が決めた（21 万回）。(zp),Y は $52・$53 を 1 つのポインタとして読む |
+| `YS_WALKERS` | 48 | **48** | 空いた歩く者を探すループ `LDX #$02 / INX … / CPX #$30`（80:4325）が、見つけた番号で $30 バイトおきの 8 つの表（$2616,X〜$2766,X。`walker_actor` $2736 を含む）を初期化する。番号は $30 未満 |
+| `RING` | 256（X 512） | **256（X 512）** | 3C-7 の `--scroll-flow` で、記録の地図の切り替え 38745 回すべてで BYR は 8 ビットの RAM −1（0〜255 の行）、折り返し 25790 回すべてで $1FF（次の行が 0）。VDC の仮想画面は 64×64 タイル（MWR $5A・$50、Geargrafx の `huc6270.h` の表で 512×512）で、256 行の輪はゲームの使い方。日米で MWR の値は同じ |
+
+- 既に [C] だった値（03 の 5.1 のシグネチャ、8.6）：フック 4 つ（$4D55・$4DA9・$4E5D・$4DA7）、鉱山の明かり（$86:7133、`copy_light` $769C）、
+  主人公の生成（$7514・$7516）、アクターの位置・flags・pose・状態、カメラ（$2C32・$2C34）、`walker_acc` $2ADE・`walker_left` $2B3E・
+  `walker_next` $2BCE、`front_attr_bank` $2C51・`front_bits` $2C54・`front_bits_bank` $2C56（`front_bits` は `ADC $2C54 / ADC $2C55` で
+  ポインタを作り、`LDA ($12),Y` のバンクを `LDA $2C56` の TAM が決める：データの流れでも同じ）。common：`walker_actor` $2736・EXP $2ABB・
+  GOLD $2C40（8.6）。
+- UNKNOWN は残らなかった。engine と common を profile に入れた（Q30 の「NULL のまま」は使わなかった）。
+
+### 15.5 入れた値で読めるか（`--engine-check`）[C]
+
+| 実行 | 一覧のあるフレーム | スプライトの表が VDC と同じ | 歩みの予測どおり（止まっていた） | HP ≤ 最大 | 主人公 | unit |
+|---|---|---|---|---|---|---|
+| 日本版、記録 43200 | 38917 | 38917 | 158023 / 158023（3433） | 99612 / 99612 | キャラクター 0 | 16（SLOW）と、ほかの場面の値 |
+| 北米版、`session_20261017_153505` 43953 | 33593 | 33593 | 117716 / 117716（72） | 110570 / 110570 | キャラクター 0 | 12（FAST）・16 ほか |
+
+- 「止まっていた」：ゲームがそのフレームで動かさなかった歩く者（accumulator も残りのドットも同じ。会話中の人物など）。日米とも同じ形で、
+  最初に見たのは同じキャラクター 5（北米版フレーム 13998、日本版 7786）。予測の外れではないので、別に数える。
+- 調べたが検査にしなかったもの：マスクの番号が「ビット $22 のアクター」か。日米とも 2 割ほどしか当てはまらない（北米版 172049 / 801491）。
+  今のマスクは、ゲームが隠す歩く者でしか意味がない（`app/ys_masks.c` の `is_mask` が先に選ぶ）ので、検査として誤り。マスクの番地は 15.4 の
+  データの流れで [C]。カメラが X < 512・Y < 256 にあるかも、地図以外の場面を数えてしまうので外した（`RING` は 15.4 の BYR で確かめた）。
+- わざと変えると失敗する [C]：日本版の `walker_vel` を $2A67 にすると、歩みの予測どおりが 152885 件中 71736 件になり、試験が失敗する。
+
+### 15.6 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/profile/profile_jp.c` | `common`・`engine`（15.4 の値と、既に [C] の値。根拠を注に） |
+| `tools/trace/ys_data_flow.c`・`.h`（新） | `--data-flow FILE`・`--data-flow-watch A,…`（profile を読まない。北米版の `ys_trace`・`pce_trace` と `ys_trace_jp` の両方） |
+| `tools/trace/ys_engine_check.c`・`.h`（新） | `--engine-check`（engine・common を読む。`ys_trace_jp` は自分でエンジンのフックを付け、北米版のトレースは自分のフックの一覧を渡す）。遅れたフレームの差し替えの数。`--engine-dump FROM TO`（主人公の歩く者の値をフレームごとに） |
+| `tools/app/run_walk_rhythm_test.py` | 10 番目の引数 BIOS（日本版の開発の起動に要る）。試験 `app_rhythm_ysjp` |
+| `tools/trace/engine_flow.py`（新） | `--data-flow` の出力から値を導き、`--expect` と比べる |
+| `tools/trace/run_engine_flow_test.py`（新） | 試験 `engine_flow_ysjp`：日米を同時に動かし、1. 各版の値が導けて profile と同じ、2. 一覧・歩み・HP がすべて合う、3. 日本版の数（38917・158023・99612） |
+| `tools/trace/run_screen_log_test.py` | `--bram`、`--load-without N FIRST LAST`（ロード画面を消す途中のフレームの数と範囲を正確に。次のプログラムの 2 フレーム以内で終わること） |
+| `tools/trace/ys_trace_jp.c`、`ys_trace_ext.c` | 2 つのオプションをつないだ |
+| `CMakeLists.txt`、`cmake/ys_edition.cmake` | 試験 `screen_log_load_ysjp`・`engine_flow_ysjp`（`console`、`jp`）。`profile_ysjp` の期待に common・engine。`FEATURES_OFF` から `smooth motion` を消し、`enemy bars=engine` → `=panel`。`BEHAVIOURS_OFF` から `late frame fix` を消した |
+| `games/ys_jp/sessions/session_20261218_161957.txt`・`.brm`（新） | ユーザーの記録の写し（15.1） |
+| `review_jp/05_jp_disabled_features.md` | 2・3 章 |
+
+- 北米版の profile（`profile_usa.c`）と北米版の試験の定義は変えていない。T1（`tools/profile_values.py 06570b5`）：差 64 件はすべて日本版の
+  common・engine に新しく入れた値で、コードから出た値はない（3B-2、3C-8a と同じ扱い）。
+
+### 15.7 ロード画面 $01（Q36）[C]
+
+- `screen_log_load_ysjp`：記録の最初の 2900 フレーム（`--bram`）。プログラム `04@382 01@2083 28@2831`、ロード 748 フレームのうち形あり 605、
+  黒 139、形なし 4（2826〜2829。次のプログラム $28 の 2 フレーム前まで：ロード画面を消している途中。北米版の `windows_ys1` の 4165〜4168 と
+  同じ）。この 4 フレームの数と範囲を試験で固定した（範囲が違えば失敗。`--load-without` なしでは失敗することも確かめた）。
+
+### 15.8 プレイヤーでの滑らかな動きと late frame fix [C]
+
+- 日本版のプレイヤー（`YsIandII_JP`、`smooth_motion=1`、実時間、`PCE_HIDDEN_WINDOW=1`・`SDL_AUDIO_DRIVER=dummy`・`PCE_USER_DIR` は一時フォルダ）を
+  記録で 9000 フレーム動かした：`Smooth motion: 9123 images … 8998 of 9000 frames redrawn identical`、GPU で組み立て。
+- Adol の歩み（`--walk-rhythm`）：
+  | 実行 | 区間 | 歩いた | 1.6 の速さどおり | 途中の止まり |
+  |---|---|---|---|---|
+  | 日本版の記録 | 7416〜8999（ふつうに歩く、unit 16・速さ 32） | 250 | 250 | 0 |
+  | 日本版の記録 | 4300〜8999（下の自動の場面を含む） | 538 | 250 | 192（最初 5783） |
+  | 北米版 `session_20261017_153505`（トレースの `--smooth-frames`） | 14792〜15903（ふつうに歩く） | 800 | 800 | 0 |
+  | 北米版 同 | 11861〜13534（自動の場面） | 288 | 224（1.0） | 192 |
+  | 北米版 `session_20261017_181314`（プレイヤー） | 4300〜8999 | 2715 | 2712 | 3 |
+- 止まり 192 は、ゲームが Adol を自動で動かす場面（日本版 5778〜7231、北米版 11861〜13534。unit 64・速さ 32 で 1 歩 16 フレーム。その前に
+  unit が 48〜128 と変わる）のもので、日米で同じ数。滑らかな動きの処理（`motion.c`）は、この速さの歩みを滑らかにしない（北米版の今の
+  動き。日本版の問題ではない）。`--engine-dump FROM TO`（`ys_engine_check.c`、主人公の歩く者の値をフレームごとに出す）で見つけた。
+- 試験 `app_rhythm_ysjp`（`jp`、`recomp`、実時間で単独）：北米版の `app_rhythm_sewer_ys` と同じランナー（`run_walk_rhythm_test.py` に
+  10 番目の引数 BIOS を足した）で、7416〜8999 の 250 フレームすべてが 1.6、止まり 0。
+- late frame fix：日本版の記録で、遅れたフレームに一覧を差し替えたのが 111 回（北米版の `session_20261017_153505` は 210 回）。
+  日本版でも遅れたフレームは起き、直しが働く。
+
+### 15.9 試験の定義と結果（macOS）
+
+- 足した試験：`engine_flow_ysjp`・`screen_log_load_ysjp`（`console`、`jp`）、`app_rhythm_ysjp`（`recomp`、`jp`、実時間）。変えた試験：
+  `profile_ysjp`（期待に common・engine）、`app_features_ysjp`（`FEATURES_OFF`・`BEHAVIOURS_OFF`）。北米版の `add_test` は変えていない
+  （`run_walk_rhythm_test.py` は引数を足しただけで、北米版の呼び方は同じ。`app_rhythm_sewer_ys` は合格）。
+- 本数：全体 129（`history` を除いて 119）、`usa` 82、`jp` 25（3C-8a より 3 本多い）。
+- 結果：`ctest -L jp` 24 本合格（`app_rhythm_ysjp` を足す前）、`app_rhythm_ysjp` 合格（152 秒）。`scripts/build.sh --test-all`（`app_rhythm_ysjp`
+  を足す前、負荷 3〜6）：118 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。その後に変えた道具について、
+  `app_rhythm_sewer_ys`・`engine_flow_ysjp`・`actors_ys`・`actors_ys1`・`rhythm_cave_ys`・`quick` 35 本を流し直して合格。B8-1 は開いたまま。
+
+### 15.10 次
+
+- **3C-8c**（panel）：`next_level` $2C48 は [C]（8.6）（**訂正 3C-8c：誤り。8.6 の $2C48 は北米版 $2C49 と対の別の値で、日本版の next_level は $2C49。16.1**）。`hp_max` の候補 $2C47 は、15.4 のプレイヤーのバーの写し（`STA $366C <- LDA $2C47`、
+  HP の `$2C42` と組）でデータの流れの根拠がある。タイルの番号 11 個（VRAM の中）は [U]。確かめ方：`--data-flow` で、パネルの数字を
+  BAT に書く値の出どころ（GOLD・EXP・HP からタイルへ）を追う。入れば crop と enemy bars が使え、13.8 の 1 が北米版と同じに見える。
+- **記録**：S1（遅い文字、9.6）・S5（Ys II、Q32）・S6（GAME OVER、10.6）。8.6 の [U]・帯の終わり・カバレッジとロックステップ（日本版の
+  記録ではインタプリタに落ちる命令が多い：`instructions that fell back to the interpreter: 111389175`、9000 フレーム。正しさには関わらない）。
+- **自動の場面の歩み**（15.8）：日米で同じ、滑らかな動きの今の範囲の外。直すなら北米版も含めた別の段（ユーザーが決める）。
+- **3C-9（提案）**・**ステートセーブ・ロード（提案）**：14.8 のとおり。
+
+## 16. 3C-8c の結果（2026-12-20、macOS arm64）：`panel` を入れた（crop と enemy bars が使える）
+
+### 16.1 始める前
+
+- 3C-8b はまだコミットされていない（作業ツリーにある。コミットは 3C-8c と一緒にする：16.9）。
+- B8-1：1 分の負荷の平均 3.86（5 分 4.63、15 分 4.73）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- **訂正**：14.x と 15.10 の「`next_level` は [C]」は誤り。8.6 の [C] の対は北米版 $2C49 ↔ 日本版 $2C48 で、北米版の next_level（$2C4A-$2C4C）
+  ではない。記録の 8000 フレーム目のパネルは `H.P 020/020 EXP 00000/00050 GOLD 01000` で、$2C49 = 50、$2C48 = 0。日本版の next_level の
+  候補は $2C49-$2C4B（8.6 の [U] の表の候補）で、16.3 で確かめた。
+
+### 16.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q37 | next_level の食い違い（16.1） | **$2C49 を確かめ直す**（hp_max と同じく実行で [C] にし、14.x・15.10 を訂正） |
+| Q38 | 確かめ方 | **新しい `--panel-flow`**（profile を読まない）と `--data-flow`、北米版の記録を対照に、試験 `panel_flow_ysjp` |
+| Q39 | M.P のタイル（Ys II だけ）が記録に出ない | **`tile_m` は UNKNOWN で panel を入れる**（新しい定数 `YS_TILE_UNKNOWN`。Ys II は `Ys II framed screen` が無効なので crop が働かず、影響しない。記録 S5 の段で確かめる） |
+| Q40 | 見た目の確かめ | **自動の試験＋ユーザーが見る**（`app_crop_ysjp`） |
+
+### 16.3 方法
+
+1. **パネルに書くもの（新しい `--panel-flow FILE`、`tools/trace/ys_panel_flow.c`）**：profile を読まない。パネルのセル（`app/ys_panel.c` と同じ探し方：
+   System Card の $220E/$2212、MWR、`YS_IMG_PANEL_Y`）への VRAM の書き込みを、書いた命令と下のバイトを $0002 に書いた命令ごとに数え、
+   セルか `--panel-flow-ram` の RAM が変わったフレームでセル（行 0・2・4）と RAM を書く。
+2. **導く（新しい `tools/trace/panel_flow.py`）**：その版の [C] の手がかり（GOLD・EXP・H.P）だけから：
+   - 数字のタイル D：GOLD の 10 進の 5 桁が D + 桁になる 5 つのセル（全フレームで同じ D、GOLD は 50 通り）。
+   - 数字の列：行 0 の数字の並び（全フレームで同じ列）ごとに、全フレームでその 10 進の値になる RAM の番地（hp_max は 1 バイト、
+     next_level は 3 バイト）。ほかの候補から写した番地（`STA X <- LDA Y`）は写しとして除く。「/」の右の列が最大 HP（H.P の右）と
+     次のレベル（EXP の右）。
+   - ラベル・空白・「/」・バーの横のセル、バーの中の黄（残り 8 点）と赤（失った 8 点）のタイル（その時の H.P と最大 HP から）。
+   - 数字が全部 0 のフレームは、パネルを描き直している途中の下書き（ラベルを書くルーチン `83:A21C` が数字の欄に 0 を書く。そのとき RAM の
+     EXP はまだ入っていないことがある：ロード画面はセーブを順に RAM に通す、`app/ys_panel.h`）として別に数える。
+3. **対照**：同じ道具を北米版の記録 `session_20261017_153505` で動かし、北米版の profile の値がすべて出ることを確かめた。
+4. **入れた値で読めるか（新しい `--panel-check`、`tools/trace/ys_panel_check.c`）**：プレイヤーと同じ `app/ys_panel.c`・`app/crop.c` を
+   profile で動かし、毎フレーム、profile で RAM から読んだ次のレベルがパネルの EXP の「/」の右に書かれた数と同じか（と、HUD の NEXT ＝
+   次のレベル − EXP）、ゲームが描いたプレイヤーのバーの長さが profile で読んだ最大 HP と同じかを数える。
+
+### 16.4 結果（値）[C]
+
+| 値 | 北米版 | 日本版 | 日本版での根拠（記録 43200 フレーム、パネルのあるフレームの変化 13124 回） |
+|---|---|---|---|
+| `next_level` | $2C4A | **$2C49** | EXP の「/」の右の 5 桁（列 23-27）が全フレームで $2C49-$2C4B の値（3 通り）。ほかの候補なし |
+| `hp_max` | $2C48 | **$2C47** | H.P の「/」の右の 3 桁（列 8-10）が全フレームで $2C47 の値（3 通り）。ゲームはバーへ写す（`STA $366C <- LDA $2C47`、15.4） |
+| `tile_digit_first` | 449 | **449** | GOLD の 5 桁（列 35-39）。数字は文字のルーチン `81:6600`（`STA $0002 <- LDA $660E,X \| ADC $307B`：ASCII − $20 を表で引く）が書く |
+| `tile_slash`・`tile_digit_last` | 460 | **460** | 2 つの列の間のセル（列 7・22）。範囲の終わりは北米版と同じく「/」 |
+| `tile_blank` | 256 | **256** | 各列の左のセル |
+| `tile_h`・`tile_e`・`tile_g` | 257・260・262 | **257・260・262** | H.P・EXP・GOLD の列の左のラベル（`257 258 259`、`260 261 259`、`262 263 264 265`）。ラベルは `83:A214`・`83:A1F6` が書く |
+| `tile_label_first`・`_last` | 257・266 | **257・265** | 記録に出たラベルの最小と最大（Ys I。北米版の記録も 265 で、266 は Ys II の M.P の M） |
+| `tile_m` | 266 | **UNKNOWN**（`YS_TILE_UNKNOWN`） | Ys II だけ。今のコードで読むのは試験だけ（`app_tests.c`）。Q39 |
+| `tile_bar_side` | 282 | **282** | バーの最初の内側のセル（列 8）の左。バーのルーチンの即値 `LDA #$1A \| ADC $307B` |
+| `tile_bar_yellow` | 506 | **506** | 残りの点の 8 点ごと（33800 セル）。即値 `LDA #$FA \| ADC $307B`（`82:74A1`） |
+| `tile_bar_red` | 507 | **507** | 失った点の 8 点ごと（439 セル）。即値 `LDA #$FB \| ADC $307B` |
+
+- 北米版の記録（14748 回の変化）からも北米版の profile の値がすべて出た（`tile_label_last` は 265。266 は記録にない）。
+- 下書きの 0：日本版 5 回（フレーム 2196・2200（ロード画面）、4278・4279・4282（ゲームの始め））、北米版 2 回（10352・10353）。ほかの画面（日本版 7 回、
+  北米版 1 回）には数字のタイルがない。
+- 全部の値が [C] になり、UNKNOWN は `tile_m` だけ（Q39）。panel を profile に入れた。
+
+### 16.5 入れた値で読めるか（`--panel-check`）[C]
+
+| 実行 | HUD のあるフレーム（下書き） | 次のレベルが表示どおり（表示なし） | プレイヤーのバー＝最大 HP |
+|---|---|---|---|
+| 日本版、記録 43200 | 38919（766） | 38918 / 38918（1：ロード画面） | 38918 / 38918 |
+| 北米版、`session_20261017_153505` 43953 | 33669（7） | 33595 / 33595（74：ラベル 5 つの別の画面） | 33595 / 33595 |
+
+- わざと変えると失敗する [C]：日本版の `next_level` を 8.6 の $2C48 にすると次のレベルが 0 / 38918、`hp_max` を $2C48 にするとバーが 0 / 38918。
+  最初の形の検査（NEXT を RAM の値どうしで比べる）は誤った値でも通ったので、パネルに表示された数と比べる形に直した。
+
+### 16.6 プレイヤーでの crop・enemy bars・13.8 の 1 [C]
+
+- `app_crop_ysjp`（`tools/app/run_crop_jp_test.py`、--turbo）：
+  - crop=frame と crop=fill（滑らかな動き）で 8010 フレーム：ゲームの状態は同じ（`Console state: ABBC4FEC`）、どちらも枠を見て絵を切った。
+  - crop=frame の 8000 フレーム目の絵（878×726）を、北米版のプレイヤーの 15000 フレーム目（`session_20261017_153505`、パネルの数が同じ
+    `020/020 00000/00050 01000`）と比べた：違う画素はすべて地図の中（行 73-479・列 43-834、地図の 288×128 を引き伸ばした範囲）で、外は 0。
+    枠とパネルは北米版と画素まで同じで、**画面の下に枠の上の部分は出ない（13.8 の 1 は crop で北米版と同じに見える）**。
+  - crop=fill（滑らかな動き）で記録の全体：敵の HP バーを描いたフレーム 7138（試験は 1000 以上）。
+- 敵の HP バーの数を見るため、プレイヤーの終わりの要約に `Enemy HP bars: N frames with a bar.` を足した（`main.c`、`g_prep.bar_frames`。
+  PC 側のログだけで、ゲームは変えない）。
+- 1 枚ずつ見た絵：日本版の crop=frame は北米版と同じ並び。crop=fill の戦闘（41425）で、HUD（H.P のバー、`030/030`、NEXT `00075`、
+  GOLD `01860`）と敵の上の HP バーが出る。
+- 北米版と違う点：HUD の NEXT の数字は、日本版では `menu_font` が無効なので代わりのフォント（`menu_font.c` の `fallback`）で描く。
+  NEXT の文字（E と X はパネルのラベル、N と T は手書き）は同じ。`menu_font` は 3D。
+
+### 16.7 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/profile/profile_jp.c` | `panel`（16.4 の値と根拠の注） |
+| `runtime/profile/ys_profile.h` | `YS_TILE_UNKNOWN`、`tile_m` の注 |
+| `tools/trace/ys_panel_flow.c`・`.h`（新） | `--panel-flow FILE`・`--panel-flow-ram A-B,…`（profile を読まない。3 つのトレース） |
+| `tools/trace/ys_panel_check.c`・`.h`（新） | `--panel-check`（panel・common を読む。3 つのトレース） |
+| `tools/trace/panel_flow.py`（新） | `--panel-flow` と `--data-flow` から値を導き、`--expect` と比べる |
+| `tools/trace/run_panel_flow_test.py`（新） | 試験 `panel_flow_ysjp`：日米を同時に動かし、1. 各版の値が導けて profile と同じ、2. 次のレベルとバーがすべて合う、3. 日本版の数（38918・38918・766） |
+| `tools/app/run_crop_jp_test.py`（新） | 試験 `app_crop_ysjp`（16.6） |
+| `runtime/main.c` | 要約の `Enemy HP bars` の行 |
+| `tools/trace/ys_trace_jp.c`、`ys_trace_ext.c`、`CMakeLists.txt`、`cmake/ys_edition.cmake` | 2 つのオプションをつないだ。試験 2 本。`profile_ysjp` の期待に panel。`FEATURES_OFF` から `crop=panel`・`enemy bars=panel` を消した |
+| `review_jp/05_jp_disabled_features.md` | 2・3 章 |
+
+- 北米版の profile（`profile_usa.c`）と北米版の試験の定義は変えていない。T1（`tools/profile_values.py 06570b5`）：差 77 件はすべて日本版の
+  common・engine（3C-8b の 64 件）と panel（13 件）に新しく入れた値で、コードから出た値はない。
+
+### 16.8 試験の定義と結果（macOS）
+
+- 足した試験：`panel_flow_ysjp`（`console`、`jp`）、`app_crop_ysjp`（`recomp`、`jp`、実時間で単独）。変えた試験：`profile_ysjp`（期待に panel）、
+  `app_features_ysjp`（`FEATURES_OFF`）。北米版の `add_test` は変えていない。
+- 結果：`panel_flow_ysjp` 合格（118 秒）、`app_crop_ysjp` 合格（221 秒）、`profile_ysjp`・`app_features_ysjp` 合格。
+  `scripts/build.sh --test-all`（負荷 10〜17 の中で）：121 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。
+  本数：`jp` 27 本（3C-8b より 2 本多い）。B8-1 は開いたまま（16.1）。
+
+### 16.9 次
+
+- **コミット**：3C-8b と 3C-8c を 1 つにまとめる（ファイルが重なる）。
+- **記録**：S1（遅い文字、9.6）・S5（Ys II：`game2_program`、Ys II の幾何、`tile_m`、Q32・Q39）・S6（GAME OVER、10.6）。
+- **3C-9（提案）**：RESUME で真っ黒になる件（13.8 の 2）。**ステートセーブ・ロード（提案）**：14.8 のとおり。
+- **reward**（reward popups）：3C の表の 3C-9 の行（`reward`）。番号が提案の 3C-9 と重なっているので、次の段で名前を決める。
+- **自動の場面の歩み**（15.8）：日米で同じ、別の段（ユーザーが決める）。
