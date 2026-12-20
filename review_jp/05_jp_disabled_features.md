@@ -27,8 +27,8 @@
 | 機能（ログの名前） | 設定の項目（ini） | メニュー | 読む部分（この順で調べる） | 日本版で最初に足りない部分 | 日本版 |
 |---|---|---|---|---|---|
 | `smooth motion` | `smooth_motion` | 灰色 | engine, common, windows, scroll, screen | engine | 無効 |
-| `crop` | `crop`, `hud_background` | 灰色 | screen, panel, windows | screen | 無効 |
-| `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。ただし枠とパネルをフェードに合わせて暗くする部分は、働き `border and panel follow the map fade`（3 章、screen）として無効 |
+| `crop` | `crop`, `hud_background` | 灰色 | screen, panel, windows | panel | 無効（3C-8a で screen が入り、最初に足りない部分は panel。日本版の Ys II（$30）の画面は働き `Ys II framed screen` として無効：3 章） |
+| `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。枠とパネルをフェードに合わせて暗くする部分（働き `border and panel follow the map fade`、3 章）も、3C-8a から Ys I とロード画面で働く |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
 | `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
 | `reward popups` | `reward_popups` | 灰色 | reward, common, engine, panel, windows | reward | 無効 |
@@ -50,16 +50,17 @@
 
 ---
 
-## 3. 設定の項目のない働き（`YsBehaviour`、6 つ。日本版で無効は 3 つ）
+## 3. 設定の項目のない働き（`YsBehaviour`、7 つ。日本版で無効は 3 つ）
 
 | 働き（ログの名前） | 読む部分 | 日本版で最初に足りない部分 | 北米版でしていること | 日本版で起きること | 入れた段 |
 |---|---|---|---|---|---|
-| `options menu closed during the opening` | screen, intro_skip | screen | オープニングの間は Esc で設定画面を開かない（`ys_screen_in_opening`） | 開ける。戻るとオープニングの絵が音楽より遅れる（B5-6。仕組みは [U]） | 3B-6 |
+| `options menu closed during the opening` | screen, intro_skip | intro_skip（3C-8a まで screen） | オープニングの間は Esc で設定画面を開かない（`ys_screen_in_opening`） | 開ける。戻るとオープニングの絵が音楽より遅れる（B5-6。仕組みは [U]） | 3B-6 |
 | `torn window fix` | windows | — | ゲームのウィンドウの中で、フレームの途中で書き換わった画像を、フレームの終わりの姿に直す（`fix_torn_window`） | **働く**（2026-12-20、Phase 3C-7。windows の RAM は実行のデータの流れで [C]、直しあり・なしの絵の比べで同じ欠陥が出て直ることを確かめた：`06_phase3c_plan.md` の 13.4、13.7） | 3B-8 |
 | `late scroll split fix` | scroll | — | ゲームが遅れて切り替えたスクロールを、ゲームが望んだ値で描き直す（`fix_scroll`） | **働く**（3C-7。scroll の RAM は [C]。遅れた切り替えは日本版の記録でも 2 回起きた [C] が、そのフレームで絵は変わらなかった：13.7） | 3B-8 |
 | `late frame fix` | engine, common | engine | 遅れたフレームで、繰り返しのスプライトの一覧の代わりに、コンソールが出さなかった一覧で描く（`motion_fix_late`。滑らかな動きがオフでも） | エンジンの一覧がないので、直さない [A] | 3B-8 |
 | `item window in front of the portrait` | windows | — | 会話の肖像の前にアイテムのウィンドウを描く（`fix_window`） | **働く**（3C-7。窓の上のスプライトが前に出なくなる：13.7） | 3B-8 |
-| `border and panel follow the map fade` | screen | screen | ゲームの画面（プログラム $08・$30）で、マップのフェードの段階に合わせて枠とパネルも暗くし、閃光で白くする（`crop_frame` の `darken`・`whiten`、`main.c` の用意。crop の設定によらない） | 画面の種類が分からないので、枠とパネルはゲームのとおり明るいまま（`smooth fades` はマップの色だけを滑らかにする）[C]。暗くする範囲が crop の幾何（`CROP_MAP_X`・`CROP_MAP_Y`）で、日本版では [U] のため（`06_phase3c_plan.md` の 12.5） | 3C-6 |
+| `border and panel follow the map fade` | screen | screen | ゲームの画面（プログラム $08・$30）で、マップのフェードの段階に合わせて枠とパネルも暗くし、閃光で白くする（`crop_frame` の `darken`・`whiten`、`main.c` の用意。crop の設定によらない） | **働く**（2026-12-20、Phase 3C-8a。Ys I（$08）とロード画面（$01）だけ。幾何 `YS_IMG_*` が日本版の絵に合うことを全フレームで確かめた [C]、マップの中は変わらない：`06_phase3c_plan.md` の 14 章）。Ys II は次の行 | 3C-6 |
+| `Ys II framed screen` | screen, screen.game2_program | screen.game2_program | Ys II のゲームの画面（$30）を、枠のある画面として扱う（`ys_screen_layout`。crop、枠とパネルのフェード、画面の種類を見る装備・バー） | Ys II の画面は枠のない画面として扱われる：crop が使えるようになっても Ys II では切らず、枠とパネルはゲームのとおり明るいまま [C]（コード）。$30 が Ys II のプログラムなのは [C]（03 の 5.4）だが、その画面の幾何を記録で見ていないため（記録 S5 を待つ。`06_phase3c_plan.md` の 14 章） | 3C-8a |
 
 - 「日本版で起きること」の [A]：3B-8 では、コードを読んで「直しが何もしない」ことを確かめただけ（入力の記録が空のとき、
   4 つの直しは最初の判定で 0 を返す [C]）。日本版のゲームに、北米版と同じ画像の欠陥が出るかどうかは確かめていない [U]。
@@ -67,6 +68,9 @@
 - 3C-7（2026-12-20）：`torn window fix`・`late scroll split fix`・`item window in front of the portrait` を有効にした（上の表）。
   残る無効な働きは 3 つ（ログの `behaviour` の行と `BEHAVIOURS_OFF` が一致：`app_features_ysjp`）。
 - 4 つの直しのコードは変えていない（ログに出すだけ）。
+- 3C-8a（2026-12-20）：`border and panel follow the map fade` を有効にし（Ys I とロード画面）、`Ys II framed screen` を足した。
+  `options menu closed during the opening` の最初に足りない部分が intro_skip になった。無効な働きは 3 つのまま。
+  `screen.game2_program` は profile の部分ではなく、screen の中の 1 つの値（`YS_PROGRAM_UNKNOWN`）で、`ys_features.c` が部分と同じ形で調べる。
 
 ---
 
@@ -105,7 +109,7 @@
 | `app/motion.c`（`ys_engine.c` の一覧を使う）、`app/ys_engine.c` | engine, common | フック。一覧は滑らかな動き・HP バー・ポップアップ・遅れたフレームの直しが使う | 機能（smooth motion ほか）＋働き（late frame fix） |
 | `app/ys_windows.c` | windows | フック。ウィンドウはクロップ・滑らかな動き・2 つの直しが使う（`PCE_RING_LOG` の記録は開発用） | 機能（crop ほか）＋働き（torn window fix、item window in front of the portrait） |
 | `app/ys_scroll.c` | scroll | フック。スクロールは滑らかな動きと遅れたスクロールの直しが使う | 機能（smooth motion）＋働き（late scroll split fix） |
-| `app/ys_screen.c` | screen, intro_skip | 画面の種類はクロップ、オープニングの判定は設定画面の鍵 | 機能（crop）＋働き（options menu closed during the opening） |
+| `app/ys_screen.c` | screen, intro_skip | 画面の種類はクロップ、オープニングの判定は設定画面の鍵 | 機能（crop）＋働き（options menu closed during the opening、border and panel follow the map fade、Ys II framed screen） |
 | `app/ys_intro.c`、`app/intro_skip.c` | intro, screen, intro_skip | オープニングの早送りとメニューへの直行 | 機能（intro skip） |
 | `app/ys_fade.c` | fade | ゲームのフェードの読み取り。滑らかなフェードとクロップが使う | 機能（smooth fades、crop） |
 | `app/fade.c` | equip | 装備の色をフェードに合わせる | 機能（visual equipment。`equip` が NULL なら装備の色を扱わない） |

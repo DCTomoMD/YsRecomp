@@ -72,7 +72,7 @@
 | 3C-3 | `dialog` | instant dialog | シグネチャ・`SPEED` $27F6・PC 3 つが [C]（5.6） | ゲームを変える唯一の機能。セッションの `# dialog` を日本版でも確かめる |
 | 3C-4 | `music` | CD track switch fix（3C-3 までの名前は menu music。誤り：10 章） | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | 道具だけ、無効のまま（10 章）。記録 S6 を待つ |
 | 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
-| 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる |
+| 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる。**3C-8a で入れた（14 章）**：$08・$01 の幾何は [C]、Ys II の $30 は UNKNOWN |
 | 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | **済み（13 章）**：RAM は実行のデータの流れで [C]、2 つの部分を入れて 3 つの働きを有効。「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
 | 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない |
 | 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない） |
@@ -114,6 +114,8 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-7a | 3C-7 | `ctest --test-dir build -C Release -R "^(scroll\|windows)_log_ysjp$" --output-on-failure` | 2 本とも合格。`map: 1770 calls, BXR as predicted 1770, BYR as predicted 1770`、`wrap: 1572 calls …`、`CR: 3574 changes, 3574 equal to RAM`、`windows: 3 opened, 2 closed, 289 frames checked, 0 not matching`、`drawn: 3, inside 3`、`layout switch: single scroll Ys I 1, back to the split Ys I 1` |
 | W3C-7b | 3C-7 | `.\build\Release\ys_trace.exe --frame --scroll-flow --windows-flow --input tests\input\ys_game.txt "roms\Ys Book I & II (USA).cue" 6000 x.ppm` | 北米版も同じ形：map 1770・wrap 1570（予測どおり）・flag 231・CR 3642 すべて一致、窓 3 開き 2 閉じ 287 フレーム不一致 0、描いた 3 枚すべて窓の中、切り替え 1・1 |
 | W3C-7c | 3C-7 | `ctest --test-dir build -C Release -R "^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 合格。`scroll present`・`windows present`。働きの行は `options menu closed during the opening`・`late frame fix`・`border and panel follow the map fade` の 3 つだけ、`10 of 12` |
+| W3C-8a | 3C-8a | `ctest --test-dir build -C Release -R "^screen_log_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 3 本とも合格。`programs: 04@362 28@3056 08@4003`、`game: 1998 frames, 1781 with the shape, 217 black, 0 without it`、`screen present`。働きの行は `options menu closed during the opening`（intro_skip）・`late frame fix`（engine）・`Ys II framed screen`（screen.game2_program）の 3 つ、`crop` は `panel UNKNOWN`、`10 of 12` |
+| W3C-8b | 3C-8a | `.\build\Release\ys_trace.exe --frame --screen-log --input games\ys\sessions\session_20261017_161018.txt --bios "roms\[BIOS] TurboGrafx CD System Card (USA) (v2.0).pce" "roms\Ys Book I & II (USA).cue" 9564 x.ppm` | 北米版：`game program: 4573 frames, 4354 with that border shape …, 219 black, 0 without it`、`load program: 1461 frames, 1316 …, 141 black, 4 without it (1st: 4165, last: 4168)`、`no border: 3530 frames, 896 black, 0 with a border shape`（`windows_ys1` の期待と同じ数） |
 
 ## 5. 危険と扱い
 
@@ -812,3 +814,112 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 - ステートセーブ・ロード（13.8 の 3）：上流にない機能。設計の問い（どこに保存するか、セッションの記録との関係、PC 側の規則
   「エミュレートされたコンソールの状態を変えない」の例外になること）を先に決める。
 - 記録 S1・S4・S6 が来たら：9.6・10.6・12.8 の 2、8.6 の [U]・帯の終わり・カバレッジとロックステップ。
+
+## 14. 3C-8a の結果（2026-12-20、macOS arm64）：`screen` を入れた（Ys I とロード画面。Ys II は UNKNOWN）
+
+### 14.1 始める前
+
+- B8-1：1 分の負荷の平均 6.61（5 分 6.12、15 分 6.25）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- `games/ys_jp/sessions/` はまだない。ユーザーの記録 `session_20261218_161957` は `~/Library/Application Support/YsIandII_JP/sessions/`
+  にだけあり、この段でも読み取りだけに使った（Q19 と同じ）。9.6・10.6、8.6 の [U]・帯の終わり・カバレッジとロックステップを広げる
+  作業は進めていない。
+
+### 14.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q28 | 3C-8（engine・common・panel・screen と画面の幾何）の分け方 | **3 つに分ける**：3C-8a 画面の幾何と screen（13.8 の 1 も）、3C-8b common と engine（滑らかな動き）、3C-8c panel（crop、敵の HP バー）。1 つずつ別の会話で |
+| Q29 | 日本版の幾何が北米版と違ったら | **profile に移す**（北米版の値は変えない）。結果：同じだった（14.3）ので、定数 `YS_IMG_*` のまま |
+| Q30 | engine に、データの流れで確かめても UNKNOWN が残ったら | **engine は NULL のまま**（3C-8b） |
+| Q31 | 記録 `session_20261218_161957` の扱い | **ユーザーが `games/ys_jp/sessions/` に写す**（`.txt` と `.brm`）。写した後は試験にも使う（3C-8b 以降） |
+| Q32 | Ys II（$30）の画面の幾何が記録で見られない | **$30 は「不明」として外す**：profile の `game2_program` を `YS_PROGRAM_UNKNOWN` にでき、日本版の Ys II は枠のない画面として扱う。働き `Ys II framed screen` としてログに出す。記録 S5 が来たら確かめて入れる |
+
+### 14.3 画面の幾何の確かめ [C]
+
+- コンソールの絵（`ys_trace_jp --frame`）：起動の台本の 5800 フレーム（プログラム $08、港）の絵を、北米版の `tests/input/ys_game.txt` の
+  5800 フレームと行ごとに比べた。341×242、枠の外の線（11・26・155・157・170 行、8・327 列）、マップ（27〜154 行）、171〜178 行の黒、
+  パネル（179〜219 行）、画面の下の 235〜241 行（枠の上の部分がもう一度出る）まで、光った画素の数と範囲が 1 行も違わない。
+- 全フレーム：`--screen-log` に、毎フレーム「プログラムが言う画面の種類」と「絵の形」（`crop_detect`。固定の `YS_IMG_*` で枠の形を
+  見る、北米版の `--crop-log` と同じ判定）の照合を足した（14.5）。
+
+| 実行 | ゲーム（$08） | ロード（$01） | 枠のない番号 |
+|---|---|---|---|
+| 日本版、起動の台本 6000 フレーム | 1998 フレーム：形あり 1781、黒 217、**形なし 0** | なし | 4002：黒 1155、枠の形 0 |
+| 日本版、ユーザーの記録（`--bram`、43200 フレーム。読み取りだけ） | 39134：形あり 38917、黒 216、形なし 1（4205） | 748：形あり 605、黒 139、形なし 4（2826〜2829） | 3318：黒 822、枠の形 0 |
+| 北米版、`ys_game.txt` 6000 フレーム | 1998：1779、黒 219、形なし 0 | なし | 4002：黒 893、0 |
+| 北米版、`session_20261017_161018` 9564 フレーム | 4573：4354、219、0 | 1461：1316、141、4（4165〜4168） | 3530：896、0 |
+
+- 北米版の 2 本目の数は、前からある試験 `windows_ys1`（`--crop-log`）の期待「5670 with the shape, 360 black, 4 without the shape
+  (1st: 4165)」と同じ（4354+1316、219+141）[C]：新しい照合は北米版の判定と同じ結果を出す。
+- 日本版のロードの形なし 4 フレームは、北米版と同じく、ロード画面を消している途中（$01 → $28 の直前）。
+- 日本版のゲームの形なし 1 フレーム（4205）：ゲームに入る直前で、画面全体が黒く、63×16 ドットのスプライト（光った画素 305、
+  x 106〜168、y 124〜139）だけが映る絵。枠がない絵なので、幾何の違いではない [C]。
+- 結論：**プログラム $08 と $01 の幾何は、日本版でも `YS_IMG_*` のとおり** [C]。$30（Ys II）は、どの実行でも動いていない [U]。
+  このため幾何は profile に移さず定数のまま（Q29）。`ys_profile.h` の注に 3C-8a の結果を書いた。
+
+### 14.4 13.8 の 1「画面の下に枠の上が出る」の原因 [C]
+
+- 北米版のコンソールの絵にも、235〜241 行に枠の上の部分が出ている（14.3）。日本版と北米版の絵は同じ。
+- ユーザーの設定：北米版 `YsRecomp.ini` は `crop=fill`、日本版 `YsIandII_JP.ini` は `crop=off`（日本版は crop が使えないので
+  `app_features_clamp` が 0 にする）。北米版は crop で枠の外を切っていたので見えず、日本版は crop なしでコンソールの絵を全部
+  見せていた。「上と左の黒い帯」も同じ理由（コンソールの絵の、枠の外の黒い部分）。
+- したがって日本版の不具合ではない。crop が使えるようになれば（3C-8c、panel が要る）、北米版と同じに見える。`screen` を入れただけでは
+  変わらない（crop は panel も読む）。
+
+### 14.5 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/profile/profile_jp.c` | `screen`：12.4 の値。`game2_program` は `YS_PROGRAM_UNKNOWN`（Q32） |
+| `runtime/profile/ys_profile.h` | `YS_PROGRAM_UNKNOWN`（−1）。`game2_program` を `int16_t` に（北米版の値 $30 は同じ）。幾何の定数の注に 3C-8a の結果 |
+| `runtime/app/ys_screen.c` | `ys_screen_layout`：`game2_program` が UNKNOWN なら Ys II の番号を認めない（−1 は「まだ番号がない」と重なるので比べない） |
+| `runtime/app/ys_features.h`・`.c` | 働き `YS_BEHAVIOUR_YS2_SCREEN`「Ys II framed screen」（screen, `screen.game2_program`）。`P_SCREEN_GAME2`：部分ではなく screen の中の 1 つの値を、部分と同じ形で調べる |
+| `tools/trace/ys_screen_log.c` | 毎フレームの幾何の照合（14.3）と、最後の 3 行 `screen: geometry, …`。北米版のトレースでも同じ |
+| `tools/trace/run_screen_log_test.py`（新） | 試験 `screen_log_ysjp`：最初の呼び出しが 1 回、プログラムの順とフレーム、枠のある番号の全フレームで形があるか黒、ほかの番号で枠の形がないこと、フレームの数 |
+| `cmake/ys_edition.cmake` | `ys_trace_jp` に `runtime/app/crop.c`（`crop_detect`） |
+| `CMakeLists.txt` | 試験 `screen_log_ysjp`（`console`、`jp`）。`profile_ysjp` の期待に screen。`FEATURES_OFF` の `crop=screen` → `crop=panel`、`BEHAVIOURS_OFF` の `options menu closed during the opening=screen` → `=intro_skip`、`border and panel follow the map fade=screen` → `Ys II framed screen=screen.game2_program` |
+| `review_jp/05_jp_disabled_features.md` | 2・3 章 |
+
+- 北米版の profile（`profile_usa.c`）は変えていない。T1（`tools/profile_values.py 1b9d7ac`）：差 12 件はすべて日本版の `screen` に新しく
+  入れた値（$80、$40E7、`DA 20 7E 41`、$40DC、`20 00 48`、$04、$08、−1、$01）で、コードから出た値はない（3B-2 と同じ扱い）。
+- わざと変えると差として出る [C]：`game1_program` を $28 にすると `screen_log_ysjp` が失敗（ゲームの番号のフレーム 947 のうち形なし 639、
+  枠のない番号で枠の形 1781）。
+
+### 14.6 プレイヤーでの比べ（12.8 の 4）[C]
+
+`YsIandII_JP --config <fullscreen=0, crop=fill, hud_background=1, smooth_fades=1> --turbo --prep-hashes …`（`PCE_HIDDEN_WINDOW=1`、
+`SDL_AUDIO_DRIVER=dummy`、`PCE_USER_DIR` は一時フォルダ。crop は 0 になる）を、`screen` を入れたビルドと入れないビルドで動かした。
+
+| 実行 | 違うフレーム |
+|---|---|
+| 起動の台本 6000 フレーム | 31（4429〜4459。マップのフェードの終わり）。ほかに 674〜687 の 10 フレームが違ったが、同じビルドを 2 回動かしても出る揺れ（用意の飛ばし）[C] |
+| ユーザーの記録（セーブの写しを `--save` で）8000 フレーム | 453（4284〜4516、7227〜7446。12.5 と同じ数） |
+
+- 窓の絵（`--screen-dump`、682×484）で、起動の台本の 4440〜4442 と記録の 7303・7306・7309 を比べた：違う画素はすべて枠・パネル・画面の下の
+  帯で、**マップの中は 0**。違う画素は `screen` を入れた方が暗い。幾何を確かめた枠とパネルの暗さだけが変わった [C]。
+
+### 14.7 試験の定義と結果（macOS）
+
+- 足した試験：`screen_log_ysjp`（`console`、`jp`。ディスクか BIOS がなければ 77）。変えた試験：`profile_ysjp`（期待に screen）、
+  `app_features_ysjp`（`FEATURES_OFF`・`BEHAVIOURS_OFF`）。北米版の `add_test` は変えていない。
+- 本数：全体 126（`history` を除いて 116）、`usa` 82、`jp` 22（3C-7 より 1 本多い）。
+- 結果：`ctest -L jp` 22 本合格（`app_features_ysjp`：働きの行 3 つ、`crop` は `panel UNKNOWN`、`10 of 12`）。`scripts/build.sh --test-all`（負荷 8〜27 の中で）：116 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。`app_prep_ys` も合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま
+
+### 14.8 次
+
+- **3C-8b**（common と engine）：common は 3 つとも [C]（8.6、03 の 5.7）。engine は、フック・鉱山の明かり・主人公の生成・キャラクターの
+  位置と flags・pose・状態・カメラ（$2C32/$2C34）・歩く者の表 3 つ（$2ADE・$2B3E・$2BCE）・手前のセルのバンク 3 つ（$2C51・$2C54・$2C56）
+  が [C]。[U]：`walker_vel`（北米版 $2A66）・`walker_mask`（$2B9F→候補 $2B9E）・`walker_hp`（$2A36）・`walker_hpmax`（$28E6）・`unit`（$2092）・
+  `front_base`（$205F）・`front_count`（$205D）・`front_attr`（$2052）、`YS_WALKERS`、`RING`。確かめ方：`--engine-flow`（フックから組んだ
+  スプライトの一覧と、VRAM のスプライトの表への書き込みを比べる。歩く者の値は記録の戦闘で HP の減りなど）。残れば engine は NULL（Q30）。
+- **3C-8c**（panel）：`next_level` $2C49 は [C]。[U]：`hp_max`（候補 $2C47）、タイルの番号 11 個（VRAM の中）。確かめ方：パネルに書かれる
+  数字のタイルを、[C] の GOLD・EXP と突き合わせる（BAT への書き込み）。`hp_max` は H.P の表示と突き合わせる。入れば crop が使え、13.8 の 1 が
+  北米版と同じに見える。
+- **記録**：ユーザーが `session_20261218_161957`（`.txt`・`.brm`）を `games/ys_jp/sessions/` に写したら（Q31）、ロード画面 $01 を
+  `screen_log_ysjp` に足す（記録の 2083 で $01、ロードの形あり 605）か、別の試験にする。S1・S5・S6 が来たら、9.6・10.6、Ys II の幾何（Q32）、
+  8.6 の [U]・帯の終わり・カバレッジとロックステップ。
+- **3C-9（提案）**：RESUME で真っ黒になる件（13.8 の 2）。調べるだけの小さな段。`# menu` の行が残る新しい記録で再現し、北米版でも
+  起きるかを先に確かめる。
+- **ステートセーブ・ロード（提案）**：3C の後（3D か、その後の新しい機能の段）。エミュレートされたコンソールの状態を書き換える
+  （規則の例外）ので、設計の文書（保存先、セッションの記録との関係、北米版でも使うか）を先に作る。

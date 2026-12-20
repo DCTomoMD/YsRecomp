@@ -170,10 +170,10 @@ set_tests_properties(app_cd_menu_music PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_BINARY_DIR}/app_output/host_paths")
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
 # is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
-# windows (3C-7, 06 chapter 13). Label jp
+# windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,fade,scroll,windows)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -218,16 +218,18 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3B-4: the features its profile keeps off (every part but identity, bios and disc is NULL), with the first
     # missing part of each (runtime/app/ys_features.c); the disc check is not here (the disc part is given)
     # Phase 3C-5: smooth fades on (the fade part, review_jp/06_phase3c_plan.md chapter 11)
-    FEATURES_OFF "smooth motion=engine" "crop=screen" "visual equipment=equip"
+    # Phase 3C-8a: the screen part on, so crop's first missing part is the panel
+    FEATURES_OFF "smooth motion=engine" "crop=panel" "visual equipment=equip"
     "instant dialog=dialog" "reward popups=reward" "enemy bars=engine" "intro skip=intro" "CD track switch fix=music"
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
-    BEHAVIOURS_OFF "options menu closed during the opening=screen"
+    BEHAVIOURS_OFF "options menu closed during the opening=intro_skip"
     # Phase 3B-8 (B6-3): the image fixes that run without an option. Phase 3C-7: the windows and scroll parts turn on
     # the torn window fix, the late scroll split fix and the item window in front of the portrait (06 chapter 13)
     "late frame fix=engine"
-    # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part)
-    "border and panel follow the map fade=screen"
+    # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part);
+    # Phase 3C-8a: on with the screen part, but Ys II's program is not confirmed (06 chapter 14)
+    "Ys II framed screen=screen.game2_program"
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
     OTHER_CUE "${YS_USA_CUE}")
 
@@ -281,6 +283,18 @@ if(PYTHON_EXE AND TARGET ys_trace_jp)
         LABELS jp)
 endif()
 
+# Phase 3C-8a: the screen part of the JP profile (review_jp/06_phase3c_plan.md chapter 14). screen_log_ysjp: --screen-log
+# on the boot script; the loader starts the title menu ($04), the start of Ys I ($28) and the game ($08) at the frames of the
+# JP run, and every frame of the game program has the border shape of the fixed geometry (YS_IMG_*) or is black. The
+# load screen ($01) is not in the boot script (the user's recording, 06 14.3). Label jp.
+if(PYTHON_EXE AND TARGET ys_trace_jp)
+    add_test(NAME screen_log_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_screen_log_test.py"
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}" "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" 6000
+        "${CMAKE_BINARY_DIR}/screen_log_ysjp" --programs 04@362 28@3056 08@4003 --geometry 1998 1781 0 0)
+    set_tests_properties(screen_log_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "screen_log_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+
 # ---- Test groups (LABELS) ----
 # quick:    ~20 s; run on every change (.\build.ps1 -Test)
 # console:  simulated console (CPU, video, sound, CD, BIOS in C) against Geargrafx/the real BIOS
@@ -298,7 +312,7 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
-    scroll_flow_ysjp windows_flow_ysjp)
+    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

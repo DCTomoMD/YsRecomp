@@ -55,7 +55,7 @@ int ys_screen_layout(int program)
     if (!p)
         return CROP_SCREEN_NONE;
     /* in the order of the former switch: gameplay (Ys I, Ys II), then the load menu */
-    if (program == p->game1_program || program == p->game2_program)
+    if (program == p->game1_program || (p->game2_program != YS_PROGRAM_UNKNOWN && program == p->game2_program))
         return CROP_SCREEN_GAME;
     if (program == p->load_program)
         return CROP_SCREEN_LOAD;

@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -280,7 +280,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   その一覧と件数を出して終わる（試験 `app_features_ysjp`・`app_features_ys`。期待する一覧は `ys_edition()` の `FEATURES_OFF`）。
   設定の項目のない PC 側の働きで profile を読むもの（3B-6、B5-6）は、12 の機能とは別の表 `YsBehaviour`（同じ `ys_features.c`）
   に置き、`profile jp: behaviour '<名前>' disabled (<部分> UNKNOWN)` の行で出す（件数の「N of 12」には数えない。期待する一覧は
-  `BEHAVIOURS_OFF`）。今は 6 つ：「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）と、設定なしで働く画像の
+  `BEHAVIOURS_OFF`）。今は 7 つ（3C-8a で「Ys II framed screen」を足した：screen の `game2_program` が UNKNOWN のとき、`ys_features.c` の `P_SCREEN_GAME2`）：「オープニングの間は設定画面を開かない」（`ys_screen_in_opening`）と、設定なしで働く画像の
   直し 4 つ（3B-8、B6-3 の洗い出し：`fix_torn_window`・`fix_scroll`・`motion_fix_late`・`fix_window`）と、「枠とパネルをマップの
   フェードに合わせて暗くする」（3C-6、`border and panel follow the map fade`：screen。crop の設定によらず `crop_frame` の
   `darken`・`whiten` が働く。範囲は crop の幾何）。

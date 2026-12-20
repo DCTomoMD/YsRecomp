@@ -100,13 +100,29 @@ static const YsWindowsProfile k_windows = {
     .stack = 0x33C6,
 };
 
+/* The disc program running (app/ys_screen.c; 06_phase3c_plan.md, 12.4 and chapter 14): the loader and the 1st call
+ * (03, 5.4 signatures); the program numbers by the run ($04 runs the title menu, whose 2nd item picks $01 through the
+ * table at $80:489C; $08 from 03, 5.4); the screen geometry of $08 and $01 checked by --screen-log (crop_detect) */
+static const YsScreenProfile k_screen = {
+    .bank = 0x80,
+    .loader_pc = 0x40E7,
+    .loader_sig = { 0xDA, 0x20, 0x7E, 0x41 }, /* PHX; JSR $417E */
+    .boot_pc = 0x40DC,
+    .boot_sig = { 0x20, 0x00, 0x48 }, /* JSR $4800 */
+    .intro_program = 0x04,
+    .game1_program = 0x08,
+    .game2_program = YS_PROGRAM_UNKNOWN, /* $30 (03, 5.4), but its screen geometry not seen yet (chapter 14) */
+    .load_program = 0x01,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
     .bios = &k_bios,
     .fade = &k_fade,
+    .screen = &k_screen,
     .scroll = &k_scroll,
     .windows = &k_windows,
-    /* music, screen, reward, intro, dialog, common, engine, panel, equip, menu_font,
+    /* music, reward, intro, dialog, common, engine, panel, equip, menu_font,
      * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

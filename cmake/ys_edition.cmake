@@ -222,7 +222,7 @@ macro(ys_edition_recomp_other)
         # Phase 3C-6; --scroll-flow and --windows-flow its scroll and windows parts, Phase 3C-7)
         pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_jp.c tools/trace/ys_ram_watch.c
             tools/trace/ys_dialog_log.c runtime/app/ys_dialog.c tools/trace/ys_music_log.c runtime/app/ys_music.c
-            tools/trace/ys_fade_log.c runtime/app/ys_fade.c tools/trace/ys_screen_log.c runtime/app/ys_screen.c
+            tools/trace/ys_fade_log.c runtime/app/ys_fade.c tools/trace/ys_screen_log.c runtime/app/ys_screen.c runtime/app/crop.c
             tools/trace/ys_scroll_flow.c runtime/app/ys_scroll.c tools/trace/ys_windows_flow.c runtime/app/ys_windows.c)
         target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
         target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${ARG_PROFILE})

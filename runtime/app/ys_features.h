@@ -40,6 +40,9 @@ typedef enum YsBehaviour {
      * and the panel darken with the game's map fade and whiten with its flash, with any crop setting (app/crop.c,
      * crop_frame: darken, whiten; main.c, prep_run). Where the map ends is the crop's geometry (CROP_MAP_X/Y) */
     YS_BEHAVIOUR_BORDER_FADE,       /* app/ys_screen.c, ys_screen_layout: the program running */
+    /* Phase 3C-8a (chapter 14): Ys II's gameplay program gets the framed layout (crop, the border fade, the
+     * equipment and bars that need the framed screen) only when the profile confirms it (screen.game2_program) */
+    YS_BEHAVIOUR_YS2_SCREEN,        /* app/ys_screen.c, ys_screen_layout */
     YS_BEHAVIOUR_COUNT
 } YsBehaviour;
 

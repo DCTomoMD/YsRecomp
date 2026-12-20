@@ -59,6 +59,7 @@ typedef struct YsMusicProfile {
 } YsMusicProfile;
 
 /* app/ys_screen.c: the disc program running and its screen layout */
+#define YS_PROGRAM_UNKNOWN (-1)
 typedef struct YsScreenProfile {
     uint8_t bank; /* resident file, in window 2 */
     uint16_t loader_pc; /* program loader (the number of the next program in A) */
@@ -67,7 +68,8 @@ typedef struct YsScreenProfile {
     uint8_t boot_sig[3];
     uint8_t intro_program;        /* the intro and the main menu */
     uint8_t game1_program;        /* gameplay, Ys I: map with the frame and the panel */
-    uint8_t game2_program;        /* gameplay, Ys II: the same */
+    int16_t game2_program;        /* gameplay, Ys II: the same; YS_PROGRAM_UNKNOWN = not confirmed on this disc (that
+                                     program gets no layout: app/ys_features.c, behaviour "Ys II framed screen") */
     uint8_t load_program;         /* load game menu: the frame, no panel */
 } YsScreenProfile;
 
@@ -302,7 +304,9 @@ extern const YsProfile g_ys_profile;
  * Constants (stage 3A-5, review_jp/05 Q2): the geometry of the game's image that many files use and the sizes of
  * arrays (and of a cache file). They stay compile-time constants, gathered here; the values are the USA edition's.
  * [A] the same in both editions: not yet checked on the Japanese disc (review_jp/01 U12). If it differs, these move
- * into the profile structures then.
+ * into the profile structures then. Phase 3C-8a (review_jp/06_phase3c_plan.md chapter 14): the YS_IMG_* border, map,
+ * panel and load screen match the Japanese image of programs $08 (Ys I) and $01 (load) in every framed frame
+ * (--screen-log, crop_detect) [C]; Ys II ($30) not yet seen.
  */
 /* The game image (the border, the map and the panel), in console image pixels */
 #define YS_IMG_FRAME_LEFT 8      /* border outline columns */
