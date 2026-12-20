@@ -58,11 +58,55 @@ static const YsFadeProfile k_fade = {
     .colors = 0x3C00,
 };
 
+/* app/ys_scroll.c (Phase 3C-7, review_jp/06_phase3c_plan.md chapter 13): hooks of review_jp/03_disc_analysis.md 5.3 [C]
+ * (bank $80 of programs $08 and $30); the RAM checked by the data flow of the run (--scroll-log, 06 13.4) */
+static const YsScrollProfile k_scroll = {
+    .bank = 0x80,
+    .hooks = {
+        [YS_SCROLL_HOOK_MAP] = { 0x4ADE, { 0x20, 0x58, 0x4A } },
+        [YS_SCROLL_HOOK_WRAP] = { 0x4B02, { 0x20, 0x85, 0x4A } },
+        [YS_SCROLL_HOOK_LOW] = { 0x4AD5, { 0x20, 0x72, 0x4A } },
+    },
+    .map_x = 0x2C2E,
+    .map_line = 0x2C30,
+    .cr = 0x20F3,
+    .wrap_flags = 0x2082,
+    .wrap_x_zero = 0x40,
+};
+
+/* app/ys_windows.c (Phase 3C-7, 06 chapter 13): hooks of 03 5.2 [C] (bank $81: the same PCs and bytes as the USA disc, the
+ * masks' address $4F75 in the skipped bytes; bank $82: the layout switch, with the JP JSR $53AE at the end of "back to
+ * the split", R2-5); the RAM checked by the data flow of the run (--windows-log, 06 13.4) */
+static const YsWindowsProfile k_windows = {
+    .bank = 0x81,
+    .hooks = {
+        [YS_WIN_HOOK_OPENING] = { 0x6031, { 0x20, 0x48, 0x61, 0x20, 0x61 }, 0 },
+        [YS_WIN_HOOK_DRAWN] = { 0x6037, { 0x20, 0x75, 0x4F, 0x20, 0x7F }, 6 },
+        [YS_WIN_HOOK_OPEN] = { 0x6040, { 0xE6, 0x3E, 0x60, 0xA5, 0x3E }, 0 },
+        [YS_WIN_HOOK_CLOSING] = { 0x604D, { 0x20, 0xDE, 0x61, 0xA5, 0x43 }, 0 },
+        [YS_WIN_HOOK_RESTORED] = { 0x6057, { 0x20, 0x43, 0x61, 0x20, 0x57 }, 0 },
+        [YS_WIN_HOOK_CLOSED] = { 0x605D, { 0x20, 0x75, 0x4F, 0x60, 0xA5 }, 6 },
+    },
+    .layout_bank = 0x82,
+    .one_scroll_pc = { 0x7B0D, 0x7AAC },
+    .one_scroll_sig = { 0x17, 0xF5, 0xA9, 0x68, 0x8D, 0x10, 0x22, 0xA9, 0x00, 0x8D, 0x11, 0x22 },
+    .split_pc = { 0x7B43, 0x7AE2 },
+    .split_sig = { 0xA9, 0x48, 0x8D, 0x10, 0x22, 0xA9, 0x01, 0x8D, 0x11, 0x22, 0x20, 0xAE, 0x53 },
+    .count = 0x203E,
+    .rect = 0x203F,
+    .camera_x = 0x2C36,
+    .camera_y = 0x2C38,
+    .stack_len = 0x33C5,
+    .stack = 0x33C6,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
     .bios = &k_bios,
     .fade = &k_fade,
-    /* music, screen, scroll, reward, windows, intro, dialog, common, engine, panel, equip, menu_font,
+    .scroll = &k_scroll,
+    .windows = &k_windows,
+    /* music, screen, reward, intro, dialog, common, engine, panel, equip, menu_font,
      * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

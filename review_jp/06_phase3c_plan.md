@@ -73,7 +73,7 @@
 | 3C-4 | `music` | CD track switch fix（3C-3 までの名前は menu music。誤り：10 章） | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | 道具だけ、無効のまま（10 章）。記録 S6 を待つ |
 | 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
 | 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる |
-| 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | 「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
+| 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | **済み（13 章）**：RAM は実行のデータの流れで [C]、2 つの部分を入れて 3 つの働きを有効。「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
 | 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない |
 | 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない） |
 
@@ -111,6 +111,9 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-5a | 3C-5 | `ctest --test-dir build -C Release -R "^fade_log_ysjp$" --output-on-failure` | 合格。`caller writes: 17776 in $3C00-$3FFE, 0 odd`、`bg $3C00 x16 (145), spr $3E00 x16 (145)`、`VCE equal to RAM: 74240 of 74240 (8642 not black)`、`fade steps: [63, 665, 4457]` |
 | W3C-5b | 3C-5 | `.\build\Release\ys_trace.exe --frame --fade-log --input tests\input\ys_game.txt --bios "roms\[BIOS] TurboGrafx CD System Card (USA) (v2.0).pce" "roms\Ys Book I & II (USA).cue" 6000 x.ppm` | 北米版も同じ形：`caller writes 20592 in $3C00-$3FFE, 20592 inside $3C00-$3FFF, 0 odd`、`bg $3C00 x16 blocks (217)`、`111104 of 111104 colors (12581 not black)`、`frames with a fade step 112 (first 554, last 4459)` |
 | W3C-5c | 3C-5 | `.\build\Release\YsIandII_JP.exe --features` | `smooth fades` の行がない。`10 of 12` |
+| W3C-7a | 3C-7 | `ctest --test-dir build -C Release -R "^(scroll\|windows)_log_ysjp$" --output-on-failure` | 2 本とも合格。`map: 1770 calls, BXR as predicted 1770, BYR as predicted 1770`、`wrap: 1572 calls …`、`CR: 3574 changes, 3574 equal to RAM`、`windows: 3 opened, 2 closed, 289 frames checked, 0 not matching`、`drawn: 3, inside 3`、`layout switch: single scroll Ys I 1, back to the split Ys I 1` |
+| W3C-7b | 3C-7 | `.\build\Release\ys_trace.exe --frame --scroll-flow --windows-flow --input tests\input\ys_game.txt "roms\Ys Book I & II (USA).cue" 6000 x.ppm` | 北米版も同じ形：map 1770・wrap 1570（予測どおり）・flag 231・CR 3642 すべて一致、窓 3 開き 2 閉じ 287 フレーム不一致 0、描いた 3 枚すべて窓の中、切り替え 1・1 |
+| W3C-7c | 3C-7 | `ctest --test-dir build -C Release -R "^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 合格。`scroll present`・`windows present`。働きの行は `options menu closed during the opening`・`late frame fix`・`border and panel follow the map fade` の 3 つだけ、`10 of 12` |
 
 ## 5. 危険と扱い
 
@@ -697,7 +700,115 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 
 ### 12.9 次
 
-- 3C-7（`windows`、`scroll`）：フックは [C]（03 の 5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは 8.6 の対の結果を見る。
-  「分割へ戻す」は日本版の行に自分のシグネチャ（R2-5）。
+- 3C-7（`windows`、`scroll`）：済み（13 章）。
 - 記録 S1・S4・S6 が `games/ys_jp/sessions/` に来たら、9.6・10.6・12.8 の 2 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを
   広げる作業。
+
+## 13. 3C-7 の結果（2026-12-20、macOS arm64）：`scroll`・`windows` を入れた（3 つの画像の直しが働く）
+
+### 13.1 始める前
+
+- B8-1：1 分の負荷の平均 10.80（5 分 13.62、15 分 18.86）。2 を下回っていないので `app_prep_ys` を測っていない。B8-1 は開いたまま。
+- `games/ys_jp/sessions/` はまだない。9.6・10.6・12.8 の 2 と、8.6 の [U]・帯の終わり・カバレッジとロックステップを広げる作業は
+  進めていない。
+
+### 13.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 決定 |
+|---|---|---|
+| Q24 | 8.6 で [U] の RAM（$2C30、$2040-$2042、カメラ、窓のスタック）を [C] にする方法 | **実行のデータの流れ**（3C-5 と同じ）。ディスクの上で命令を並べた比べ（13.3）は 03 の判断どおり [A] のまま、参考にだけ使う |
+| Q25 | scroll だけ [C] で windows の一部が [U] のとき | **[C] の部分だけ入れる**（結果は両方 [C] だった） |
+| Q26 | 起動の台本で動かないフック（分割へ戻す） | **03 の 5.2 のシグネチャ [C] で入れ、実行は記録を待つ**（結果：起動の台本でも Ys I の行は 1 回動いた） |
+| Q27 | 3 つの画像の直しを有効にする条件 | **日本版で直しあり・なしの絵を比べ、違いがあれば有効、なければ記録まで無効** |
+
+### 13.3 ディスクの上での比べ（参考、[A] のまま）
+
+- バンク $81 の $6000-$61FF（窓の仕組み）で日米の違いは 33 バイト。すべて JSR の行き先（−3）と、−1 の帯の中の番地
+  （$307C→$307B、$2DC5→$2DC4、$3559→$3558、$34C9→$34C8）。ゼロページ $3E-$43 を使う命令は同じバイト。
+- バンク $80 のスクロールのコード（日本版は 3 バイト前）では、北米版の $2C2F・$2C31・$2C33-$2C35 が同じ場所で $2C2E・$2C30・
+  $2C32-$2C34。`SMB6 $F3`（$20F3）と `BBS6 $82`（$2082、ビット 6）は同じ。
+- 日本版のシグネチャはディスクのプログラムで確かめた [C]：バンク $81 の 6 つは $01・$08・$30・$52 のすべてで、`skip` の 2 バイトを
+  除いて一致。バンク $80 の 3 つは $08・$30。バンク $82 の「1 枚のスクロールへ」$7B0D・「分割へ戻す」$7B43（`… 20 AE 53`）は $08（Ys I）、
+  $7AAC・$7AE2 は $30（Ys II）。
+
+### 13.4 データの流れでの確かめ [C]
+
+道具（`--scroll-flow`・`--windows-flow`、13.6）を、値を入れた `ys_trace_jp` で動かした。
+
+| 実行 | scroll | windows |
+|---|---|---|
+| 日本版、起動の台本 6000 フレーム | map 1770 回・wrap 1572 回（フラグで BXR 0 が 231 回）で BXR・BYR がすべて予測どおり。CR の変化 3574 回がすべて $20F3 と同じ | 3 開き 2 閉じ、289 フレームで数とスタックが一致（不一致 0）。描いた 3 枚の書き込みがすべて窓の中。切り替え Ys I 1・1 |
+| 日本版、ユーザーの記録 `session_20261218_161957`（`--bram` 付き 43200 フレーム。写しを読み取りだけに使う：Q19 と同じ） | map 38745 回・wrap 25790 回すべて予測どおり。CR 79753 回すべて一致 | 44 開き 44 閉じ、10244 フレームで不一致 0。44 枚すべて窓の中。そのうちカメラでセルが動いた窓が X で 27 枚、Y で 42 枚（**`camera_x` は記録で [C]**。起動の台本の窓はカメラの X のセルが 0 で見分けられない） |
+| 北米版、`tests/input/ys_game.txt` 6000 フレーム（北米版の profile） | map 1770・wrap 1570 すべて予測どおり、CR 3642 すべて一致 | 3 開き 2 閉じ、287 フレーム不一致 0、3 枚とも窓の中、切り替え 1・1 |
+
+値をわざと変えると差として出る [C]（日本版の起動の台本と記録）：
+- 北米版の番地（`map_x` $2C2F、`map_line` $2C31、`camera_x` $2C37、`camera_y` $2C39、`stack_len` $33C6、`stack` $33C7）：map の BYR が
+  1770 回中 198 回しか合わず、窓は 289 フレーム中 156 で不一致、3 枚目の窓の書き込みが窓の外。記録では 10244 フレーム中 9375 で
+  不一致、44 枚中 42 枚が窓の外。
+- `cr` $20F4：CR 3574 回中 0 回一致。`wrap_flags` $2083：wrap の BXR が 2 回外れた（フラグが常に立って読めた）。
+
+### 13.5 profile に入れた値（`runtime/profile/profile_jp.c`）
+
+- `scroll`：`bank` $80、フック map $4ADE `20 58 4A`・wrap $4B02 `20 85 4A`・low $4AD5 `20 72 4A`（03 の 5.3）、`map_x` $2C2E、
+  `map_line` $2C30、`cr` $20F3、`wrap_flags` $2082、`wrap_x_zero` $40（13.4）。
+- `windows`：`bank` $81、6 つのフックは北米版と同じ PC とバイト（DRAWN・CLOSED のマスクの番地 $4F75 は `skip` のバイト、03 の 5.2）、
+  `layout_bank` $82、`one_scroll_pc` $7B0D・$7AAC（シグネチャは北米版と同じ 12 バイト）、`split_pc` $7B43・$7AE2（日本版の
+  シグネチャ、最後が `20 AE 53`：R2-5）、`count` $203E、`rect` $203F、`camera_x` $2C36、`camera_y` $2C38、`stack_len` $33C5、
+  `stack` $33C6（13.4）。
+- 北米版の profile（`profile_usa.c`）は変えていない。
+
+### 13.6 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `tools/trace/ys_scroll_flow.c`・`.h`（新） | `--scroll-flow`：map・wrap のフックの JSR が返ったときの VDC の BXR・BYR を、profile の RAM からの予測と比べる。CR の変化ごとに下位バイトを `cr` と比べる。遅れたフック（変わるべき行より後に来た）も数える |
+| `tools/trace/ys_windows_flow.c`・`.h`（新） | `--windows-flow`：自分の `YsWindows` で `app/ys_windows.c` を動かし（毎フレーム、フックで見た窓とゲームの数・スタックの照合）、窓を描く間に VRAM のマップへ書いたセルを、rect とカメラから求めたセルと比べる（初めの 64 枚を行で出す）。切り替えのフックも数える。`Vdc.write_hook` は前のものにつなぐ |
+| `tools/trace/run_layout_flow_test.py`（新） | 試験 `scroll_flow_ysjp`・`windows_flow_ysjp` |
+| `tools/trace/ys_trace_jp.c`、`tools/trace/ys_trace_ext.c` | 2 つのオプションを足した（北米版のほかの出力は同じ） |
+| `cmake/ys_edition.cmake`、`CMakeLists.txt` | 3 つのトレースに 2 つのファイルを、`ys_trace_jp` に `app/ys_scroll.c`・`app/ys_windows.c` も足した。試験 2 本（`console`、`jp`）。`profile_ysjp` の期待に scroll・windows。`BEHAVIOURS_OFF` から 3 行を消した |
+| `runtime/profile/profile_jp.c` | 13.5 |
+| `tools/trace/README.md` | 2 つのオプション |
+
+### 13.7 画像の直しの比べ（Q27）
+
+`YsIandII_JP --config <fullscreen=0> --prep-hashes …`（`PCE_HIDDEN_WINDOW=1`、`SDL_AUDIO_DRIVER=dummy`、`PCE_USER_DIR` は一時フォルダ、
+`--turbo`）を、2 つの部分を入れたビルドと入れないビルドで動かした。
+
+- 起動の台本 6000 フレーム：違うのは 5876〜5878 の 3 フレームだけ。窓が開くフレームで、直しなしは窓の中に Adol のスプライトの
+  かけらが出て、文字も 1 フレーム遅れる。直しありはどちらもない（`torn window fix`・`item window …` と同じ種類の欠陥）[C]。
+- 記録 43200 フレーム：同じビルドを 2 回動かした揺れが 11〜23 フレーム（用意の飛ばし。12.5 と同じ）。2 回とも違ったのは 174 フレームで、
+  すべて窓が開いている間（2464〜26710）[C]。1 回目の比べには、ビルドと同時に動かした揺れで、戦闘の場面にも差が出ていた。
+- `late scroll split fix`：記録の中で、スクロールの切り替えが遅れたのは map のフックで 2 回（初めはフレーム 4204）。wrap と low では
+  0 回 [C]。その 2 回のフレームで絵は変わらなかった。理由は [U]（`fix_scroll` は画面が暗いときは何もしない。その場面かは見ていない）。
+  直しが働く条件（遅れた切り替え）は日本版でも起き、遅れのないフレームでは何も変えなかったので、**有効にした**。Q27 の「違いが
+  なければ無効」は欠陥が確かめられない場合を想定していたが、欠陥（遅れ）自体は確かめられたため。違う判断が要れば戻す
+  （`BEHAVIOURS_OFF` と、働きを止める仕組みが要る）。
+
+### 13.8 ユーザーの報告（2026-12-20、`YsIandII_JP`、最初の戦闘の場面）
+
+1. **画面の下に上の絵が少し出る**：直しあり・なしの両方の絵に出ていた。今回の直しとは関係ない。北米版（crop=0）と比べると、
+   日本版の絵は上と左に黒い帯があり、下に枠の上の部分が出る。日本版の画面の位置（VDC の表示の範囲）が北米版と違うためと思われ [A]、
+   直すのは crop と画面の幾何（3C-8）。
+2. **Esc メニューで RESUME を選ぶと真っ黒になり戻れない**：この段では調べていない。記録 `session_20261218_161957.txt` には
+   `# menu` の行がない（ファイルは 07:12 に書かれたまま）。別の段で調べる（13.10）。
+3. **ステートセーブ・ロードがほしい**：今の機能にはない。別の段で計画する（13.10）。
+
+### 13.9 試験の定義と結果（macOS）
+
+- 足した試験：`scroll_flow_ysjp`・`windows_flow_ysjp`（`console`、`jp`。ディスクか BIOS がなければ 77）。変えた試験：`profile_ysjp`（期待する部分に
+  scroll・windows）、`app_features_ysjp`（`BEHAVIOURS_OFF` から 3 行）。北米版の `add_test` は変えていない。
+- 本数：全体 125（`history` を除いて 115）、`usa` 82、`jp` 21（3C-6 より 2 本多い）。
+- 結果：`ctest -L jp` 21 本合格。`scripts/build.sh --test-all`（負荷 15〜20 の中で）：115 本、失敗 0、skip 1（`perf_ys`：基準
+  `build/perf_ref/hle` がない。前と同じ）。`--package --edition jp` の 2 本も合格。
+- 途中の失敗 [C]：最初の `--test-all` で北米版の `scroll_ys`・`scroll_back_ys` が落ちた。新しいオプションを最初 `--scroll-log` と名付け、
+  `ys_trace` に前からある `--scroll-log FILE` を横取りしたため。新しい 2 つを `--scroll-flow`・`--windows-flow`（ファイル
+  `ys_scroll_flow.c`・`ys_windows_flow.c`、試験 `scroll_flow_ysjp`・`windows_flow_ysjp`）に改めて、2 本とも合格に戻った。
+  13 章の中の名前は改めた後のもの。
+
+### 13.10 次
+
+- 3C-8（`engine`、`common`、`panel`、`screen` と画面の幾何）：12.8 の手順。13.8 の 1 の帯もここで確かめる。
+- RESUME で真っ黒になる件（13.8 の 2）：新しい記録で再現してから原因を探す（`games/ys_jp/sessions/` に来たら）。
+- ステートセーブ・ロード（13.8 の 3）：上流にない機能。設計の問い（どこに保存するか、セッションの記録との関係、PC 側の規則
+  「エミュレートされたコンソールの状態を変えない」の例外になること）を先に決める。
+- 記録 S1・S4・S6 が来たら：9.6・10.6・12.8 の 2、8.6 の [U]・帯の終わり・カバレッジとロックステップ。

@@ -158,3 +158,12 @@ The game programs started (Phase 3C-6, `review_jp/06_phase3c_plan.md` chapter 12
 in `pce_trace`, `ys_trace` and `ys_trace_jp`) runs `app/ys_screen.c`'s hook on its own state and prints each call of
 the 1st program without the loader and each program the loader starts (the frame, the number in A, the screen layout
 the profile gives it, the caller of the loader), then the sequence. Reads the profile's screen part: nothing without it.
+
+The scroll and the windows from the data flow (Phase 3C-7, `review_jp/06_phase3c_plan.md` chapter 13): `--scroll-flow`
+(`ys_scroll_flow.c`) compares, when the JSR of each map and ring wrap hook returns, the VDC's BXR and BYR with what the
+profile's scroll RAM predicts (`map_x`, `map_line`, `wrap_flags`), and every change of the VDC's CR with its `cr` byte.
+`--windows-flow` (`ys_windows_flow.c`) runs `app/ys_windows.c` on its own state (its check of the hooks' windows against
+the game's counter and stack each frame) and compares the map cells the game writes to VRAM while drawing each window
+with the cell the profile's rect and camera give (`windows-flow: frame ...`: the first 64 windows); it also counts the
+layout switch hooks. Both in `pce_trace`, `ys_trace` and `ys_trace_jp`; nothing without the profile's part.
+`run_layout_flow_test.py --scroll|--windows` = tests `scroll_flow_ysjp`, `windows_flow_ysjp`.

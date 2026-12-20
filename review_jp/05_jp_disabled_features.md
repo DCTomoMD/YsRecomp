@@ -50,20 +50,22 @@
 
 ---
 
-## 3. 設定の項目のない働き（`YsBehaviour`、日本版はすべて無効。6 つ）
+## 3. 設定の項目のない働き（`YsBehaviour`、6 つ。日本版で無効は 3 つ）
 
 | 働き（ログの名前） | 読む部分 | 日本版で最初に足りない部分 | 北米版でしていること | 日本版で起きること | 入れた段 |
 |---|---|---|---|---|---|
 | `options menu closed during the opening` | screen, intro_skip | screen | オープニングの間は Esc で設定画面を開かない（`ys_screen_in_opening`） | 開ける。戻るとオープニングの絵が音楽より遅れる（B5-6。仕組みは [U]） | 3B-6 |
-| `torn window fix` | windows | windows | ゲームのウィンドウの中で、フレームの途中で書き換わった画像を、フレームの終わりの姿に直す（`fix_torn_window`） | ゲームのウィンドウの記録がないので、直さない。ちぎれた画像はコンソールのとおりに出る [A] | 3B-8 |
-| `late scroll split fix` | scroll | scroll | ゲームが遅れて切り替えたスクロールを、ゲームが望んだ値で描き直す（`fix_scroll`） | スクロールの記録が `valid` にならないので、直さない [A] | 3B-8 |
+| `torn window fix` | windows | — | ゲームのウィンドウの中で、フレームの途中で書き換わった画像を、フレームの終わりの姿に直す（`fix_torn_window`） | **働く**（2026-12-20、Phase 3C-7。windows の RAM は実行のデータの流れで [C]、直しあり・なしの絵の比べで同じ欠陥が出て直ることを確かめた：`06_phase3c_plan.md` の 13.4、13.7） | 3B-8 |
+| `late scroll split fix` | scroll | — | ゲームが遅れて切り替えたスクロールを、ゲームが望んだ値で描き直す（`fix_scroll`） | **働く**（3C-7。scroll の RAM は [C]。遅れた切り替えは日本版の記録でも 2 回起きた [C] が、そのフレームで絵は変わらなかった：13.7） | 3B-8 |
 | `late frame fix` | engine, common | engine | 遅れたフレームで、繰り返しのスプライトの一覧の代わりに、コンソールが出さなかった一覧で描く（`motion_fix_late`。滑らかな動きがオフでも） | エンジンの一覧がないので、直さない [A] | 3B-8 |
-| `item window in front of the portrait` | windows | windows | 会話の肖像の前にアイテムのウィンドウを描く（`fix_window`） | ゲームのウィンドウの記録がないので、直さない [A] | 3B-8 |
+| `item window in front of the portrait` | windows | — | 会話の肖像の前にアイテムのウィンドウを描く（`fix_window`） | **働く**（3C-7。窓の上のスプライトが前に出なくなる：13.7） | 3B-8 |
 | `border and panel follow the map fade` | screen | screen | ゲームの画面（プログラム $08・$30）で、マップのフェードの段階に合わせて枠とパネルも暗くし、閃光で白くする（`crop_frame` の `darken`・`whiten`、`main.c` の用意。crop の設定によらない） | 画面の種類が分からないので、枠とパネルはゲームのとおり明るいまま（`smooth fades` はマップの色だけを滑らかにする）[C]。暗くする範囲が crop の幾何（`CROP_MAP_X`・`CROP_MAP_Y`）で、日本版では [U] のため（`06_phase3c_plan.md` の 12.5） | 3C-6 |
 
 - 「日本版で起きること」の [A]：3B-8 では、コードを読んで「直しが何もしない」ことを確かめただけ（入力の記録が空のとき、
   4 つの直しは最初の判定で 0 を返す [C]）。日本版のゲームに、北米版と同じ画像の欠陥が出るかどうかは確かめていない [U]。
   確かめるのは、部分を入れる 3C。
+- 3C-7（2026-12-20）：`torn window fix`・`late scroll split fix`・`item window in front of the portrait` を有効にした（上の表）。
+  残る無効な働きは 3 つ（ログの `behaviour` の行と `BEHAVIOURS_OFF` が一致：`app_features_ysjp`）。
 - 4 つの直しのコードは変えていない（ログに出すだけ）。
 
 ---
@@ -117,7 +119,7 @@
 | `app/disc_id.c` | disc | ディスクの確認 | 機能（disc check。日本版は使える） |
 | `main.c`、`app/launcher.c`、`app/session_edition.c`、`app/ys_features.c` | identity | 名前・ini・ランチャーの文・セッションの版・ログ | 版の名前（日本版にある。無効にならない） |
 | `main.c`、`app/bios_file.h` | bios | BIOS 必須の流れ | 版の方針（日本版にある） |
-| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：北米版のトレースツール。日本版の `ys_trace_jp`（`tools/trace/ys_trace_jp.c`）は profile を読まない `--ram-access` と、dialog を読む `--instant-dialog`・`--dialog-log`（`ys_dialog_log.c`。dialog が NULL なら何も認めない）、music を読む `--music-log`（`ys_music_log.c`。music が NULL なら何も認めない）だけ（3C-2、3C-3、3C-4） |
+| `tools/trace/ys_trace_ext.c`、`ys_actors.c` | engine, common, dialog, equip, panel, windows, trace | トレースツールだけ（プレイヤーではない） | 対象外：北米版のトレースツール。日本版の `ys_trace_jp`（`tools/trace/ys_trace_jp.c`）は profile を読まない `--ram-access` と、dialog を読む `--instant-dialog`・`--dialog-log`（`ys_dialog_log.c`。dialog が NULL なら何も認めない）、music を読む `--music-log`（`ys_music_log.c`。music が NULL なら何も認めない）、fade・screen・scroll・windows を読む `--fade-log`・`--screen-log`・`--scroll-flow`・`--windows-flow`（3C-5〜3C-7）だけ（3C-2〜3C-7） |
 | `tests/profile/profile_check.c` | identity, bios, disc | profile の形の試験 | 対象外 |
 
 - 結果：設定の項目のない働きで、部分が NULL だと黙って止まるものは、B5-6 のほかに 4 つ（3 章の 3B-8 の行）。どれも

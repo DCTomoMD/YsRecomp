@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -169,10 +169,11 @@ set_tests_properties(app_cd_menu_music PROPERTIES SKIP_RETURN_CODE 77)
 # cmake/platform_*.cmake: next to the executable on Windows, Application Support on macOS).
 add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_BINARY_DIR}/app_output/host_paths")
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
-# is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11). Label jp
+# is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
+# windows (3C-7, 06 chapter 13). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,fade)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,fade,scroll,windows)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -222,9 +223,9 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
     BEHAVIOURS_OFF "options menu closed during the opening=screen"
-    # Phase 3B-8 (B6-3): the image fixes that run without an option
-    "torn window fix=windows" "late scroll split fix=scroll" "late frame fix=engine"
-    "item window in front of the portrait=windows"
+    # Phase 3B-8 (B6-3): the image fixes that run without an option. Phase 3C-7: the windows and scroll parts turn on
+    # the torn window fix, the late scroll split fix and the item window in front of the portrait (06 chapter 13)
+    "late frame fix=engine"
     # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part)
     "border and panel follow the map fade=screen"
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
@@ -264,6 +265,22 @@ if(PYTHON_EXE AND TARGET ys_trace_jp)
         LABELS jp)
 endif()
 
+# Phase 3C-7: the scroll and windows parts of the JP profile (review_jp/06_phase3c_plan.md chapter 13). On the boot
+# script, the RAM they name must predict what the game sets: the VDC's BXR, BYR and CR (scroll_flow_ysjp), the game's
+# window counter and stack and the map cells it writes for each window (windows_flow_ysjp). Counts from the JP run. Label jp.
+if(PYTHON_EXE AND TARGET ys_trace_jp)
+    add_test(NAME scroll_flow_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_layout_flow_test.py" --scroll
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}" "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" 6000
+        "${CMAKE_BINARY_DIR}/scroll_flow_ysjp" --counts 1770 1572 231 3574)
+    set_tests_properties(scroll_flow_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "scroll_flow_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+    add_test(NAME windows_flow_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_layout_flow_test.py" --windows
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}" "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" 6000
+        "${CMAKE_BINARY_DIR}/windows_flow_ysjp" --counts 3 2 289 3 1 1)
+    set_tests_properties(windows_flow_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "windows_flow_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+
 # ---- Test groups (LABELS) ----
 # quick:    ~20 s; run on every change (.\build.ps1 -Test)
 # console:  simulated console (CPU, video, sound, CD, BIOS in C) against Geargrafx/the real BIOS
@@ -280,7 +297,8 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_start_ysjp ram_opcodes_table app_cd_menu_music_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
-    panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp)
+    panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
+    scroll_flow_ysjp windows_flow_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

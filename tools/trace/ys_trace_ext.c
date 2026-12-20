@@ -40,6 +40,8 @@
 #include "ys_fade_log.h"
 #include "ys_music_log.h"
 #include "ys_screen_log.h"
+#include "ys_scroll_flow.h"
+#include "ys_windows_flow.h"
 
 static const char YS_HELP[] =
     "  (all with --frame)\n"
@@ -77,7 +79,7 @@ static const char YS_HELP[] =
     "  --equip-log            Adol and the equipment colors from the game against the old way (implies\n"
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
     YS_DIALOG_LOG_HELP
-    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP
+    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP
     "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
     YS_RAM_WATCH_HELP;
 
@@ -1372,6 +1374,10 @@ static int ys_arg(int argc, char **argv, int *pi)
         ;
     else if (ys_screen_log_arg(argc, argv, &i))
         ;
+    else if (ys_scroll_flow_arg(argc, argv, &i))
+        ;
+    else if (ys_windows_flow_arg(argc, argv, &i))
+        ;
     else if (strcmp(argv[i], "--equip-log") == 0) { /* like --game-fixes: the frame as the window draws it */
         g_equip_log = 1;
         g_fixes_on = 1;
@@ -1528,6 +1534,10 @@ static int ys_setup(TraceRun *r)
         return 1;
     if (ys_screen_log_setup(r) != 0)
         return 1;
+    if (ys_scroll_flow_setup(r) != 0)
+        return 1;
+    if (ys_windows_flow_setup(r) != 0)
+        return 1;
     return ys_ram_watch_setup(r); /* last: it chains the observers set above */
 }
 
@@ -1550,6 +1560,8 @@ static void ys_frame(TraceRun *r, long frame)
     ys_music_log_frame(r, frame);
     ys_fade_log_frame(r, frame);
     ys_screen_log_frame(r, frame);
+    ys_scroll_flow_frame(r, frame);
+    ys_windows_flow_frame(r, frame);
     Pce *pce = r->pce;
     long i = frame - 1;
         if (g_ys_engine)
@@ -1730,6 +1742,8 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     ys_music_log_done();
     ys_fade_log_done();
     ys_screen_log_done();
+    ys_scroll_flow_done();
+    ys_windows_flow_done();
     if (g_scroll_out_on)
         printf("scroll: %ld frames with the game's changes, %ld with a late change; %ld fixed (1st: %ld; %ld on the "
                "map, %ld at the bottom); not matching the game: %ld with the screen blanked, %ld with it lit (1st: %ld)\n",

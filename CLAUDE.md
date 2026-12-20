@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -375,7 +375,10 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   実行のデータの流れ（呼び手の書き込み先・$2220/$2223 の指す先・VCE と RAM の一致）で [C]、06 の 11 章。試験 `fade_log_ysjp`
   （console、`jp`）。3C-6 から screen の部分を読む `--screen-log`：`tools/trace/ys_screen_log.c`、両方の版で共通。日本版の `screen` は
   無効のまま：値とプログラム番号（$04・$01 も）は実行で [C] だが、入れると枠とパネルのフェードが [U] の幾何で働くので、幾何を
-  確かめる 3C-8 で入れる、06 の 12 章）。`tools/trace/ram_match.py` が
+  確かめる 3C-8 で入れる、06 の 12 章）。3C-7 から scroll・windows の部分を読む `--scroll-flow`・`--windows-flow`（`tools/trace/ys_scroll_flow.c`・
+  `ys_windows_flow.c`、両方の版で共通）。日本版の `scroll`・`windows` は有効（RAM は実行のデータの流れで [C]：VDC の BXR・BYR・CR、
+  窓の数とスタック、窓を描くマップのセル。`camera_x` はユーザーの記録で確かめた。06 の 13 章）。3 つの画像の直し（torn window fix・
+  late scroll split fix・item window …）が働く。試験 `scroll_flow_ysjp`・`windows_flow_ysjp`（console、`jp`）。`tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
   03 のシグネチャの [C] だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8）。BIOS 必須の流れ（3B-5、`runtime/app/bios_file.c`）：引数なしで
