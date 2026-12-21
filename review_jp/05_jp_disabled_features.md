@@ -31,7 +31,7 @@
 | `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。枠とパネルをフェードに合わせて暗くする部分（働き `border and panel follow the map fade`、3 章）も、3C-8a から Ys I とロード画面で働く |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
 | `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
-| `reward popups` | `reward_popups` | 灰色 | reward, common, engine, panel, windows | reward | 無効 |
+| `reward popups` | `reward_popups` | 使える | reward, common, engine, panel, windows | — | **使える**（2026-12-20、Phase 3C-9。フックの PC・バンク・コードのバイトは `03_disc_analysis.md` の 5.7 の [C]、撃たれた歩く者の RAM は撃破のコードの `LDX $22` と実行（撃破のフレームに HP が 0 になったただ 1 体）で [C]：`06_phase3c_plan.md` の 17 章、試験 `reward_check_ysjp`。プレイヤーで記録の 47 回の撃破すべてにポップアップが出る：`app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない。Ys II のフックの行はディスクのバイトだけで、実行ではまだ見ていない） |
 | `enemy bars` | `enemy_hp_bars` | 使える | engine, common, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。HP と最大 HP は 3C-8b で [C]、パネルは 3C-8c で [C]。プレイヤーで記録の戦闘にバーが出る：試験 `app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない） |
 | `intro skip` | `intro_to_menu` | 灰色 | intro, intro_skip, screen | intro | 無効（オープニングの早送りのキーも、`intro_skip.c` の同じ部分を読むので働かない） |
 | `CD track switch fix` | なし | — | music | music | 無効（ゲームが CD のフェードの途中で曲を替えるとき、前の曲を命令まで消さない。北米版の GAME OVER の雑音（`cd_pop_ys`）が日本版では残りうる [A]。値はディスクと起動で確かめた [C] が、フェード中の曲替えのある記録がなく試験が作れない：`06_phase3c_plan.md` の 10 章） |
@@ -39,9 +39,10 @@
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 7 行。件数の行は `--features` だけが出す
-  （`profile jp: 7 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
-  使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9）。
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 6 行。件数の行は `--features` だけが出す
+  （`profile jp: 6 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+  使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
+  なるまでは 7）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -76,6 +77,8 @@
   opening`、`Ys II framed screen`）。
 - 3C-8c（2026-12-20）：panel を入れた。働きの行は変わらない（2 つ）。`Ys II framed screen` が無効な間は、Ys II の画面で crop・
   enemy bars・枠のフェードが働かない（同じ行に含まれる）。
+- 3C-9（2026-12-20）：reward を入れた（`reward popups` が使える）。働きの行は変わらない（2 つ）。Ys II の画面ではポップアップも
+  出ない（`Ys II framed screen` の行に含まれる）。
 
 ---
 

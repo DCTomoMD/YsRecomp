@@ -3,17 +3,34 @@
 
 #include <string.h>
 
-#define MENU_CHIP_TICK 0xE6E8
+#define MENU_CHIP_ENTRY 0xE0E1 /* psg_driver in the BIOS entry table: JMP to the driver step */
+#define MENU_CHIP_HLE_TICK 0xE6E8 /* the driver step of the C BIOS (bios/hle_psg.c) */
 #define MENU_CHIP_RET 0x3FFE /* return of the step (mirrored RAM the game does not execute): the copy stops here */
 
-static void chip_tick(Pce *s)
+/* The driver step, as the BIOS's own interrupts call it: the target of the JMP at $E0E1 in bank 0 (System Card 2.0
+ * USA: $E6E8; 3.0 Japan: $E6CF; PCERecomp docs/hardware/systemcard/bios_offsets_stum.md). The synthetic BIOS of
+ * the C BIOS fills the table with "JMP to itself": there the step is the C BIOS's. 0 = no driver found. */
+static uint16_t chip_driver(const Pce *s)
 {
+    const uint8_t *b = s->rom_map[0] + (MENU_CHIP_ENTRY - 0xE000);
+    if (b[0] != 0x4C) /* JMP abs */
+        return 0;
+    uint16_t to = (uint16_t)(b[1] | b[2] << 8);
+    if (to == MENU_CHIP_ENTRY)
+        return s->hle ? MENU_CHIP_HLE_TICK : 0;
+    return to >= 0xE000 ? to : 0;
+}
+
+static void chip_tick(Pce *s, uint16_t tick)
+{
+    if (!tick)
+        return;
     HuC6280 *c = &s->cpu;
     uint8_t p = c->p;
     hle_push(s, (uint8_t)((MENU_CHIP_RET - 1) >> 8));
     hle_push(s, (uint8_t)((MENU_CHIP_RET - 1) & 0xFF));
     c->p |= HU_FLAG_I; /* no interrupts: only the driver runs */
-    c->pc = MENU_CHIP_TICK;
+    c->pc = tick;
     for (int i = 0; i < 200000 && c->pc != MENU_CHIP_RET; i++)
         pce_step(s);
     c->p = p;
@@ -34,6 +51,7 @@ void menu_chip_play(MenuChip *m, const Pce *src, int16_t *buf, int n)
         m->frac = 0.0;
         m->pieces = 0;
         m->samples = n;
+        m->tick = chip_driver(&m->clone);
         m->on = 1;
     }
     m->pieces++;
@@ -50,12 +68,12 @@ void menu_chip_play(MenuChip *m, const Pce *src, int16_t *buf, int n)
         if (s->cpu.irq_request & HU_TIQ) {
             s->cpu.irq_request &= (uint8_t)~HU_TIQ; /* acknowledges the timer ($1403) */
             if (!by_vblank)
-                chip_tick(s);
+                chip_tick(s, m->tick);
         }
         if (s->frame_ready) {
             s->frame_ready = 0;
             if (by_vblank)
-                chip_tick(s);
+                chip_tick(s, m->tick);
         }
     }
     static int16_t chip[PSG_BUFFER_SIZE];

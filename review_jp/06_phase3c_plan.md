@@ -75,7 +75,8 @@
 | 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる。**3C-8a で入れた（14 章）**：$08・$01 の幾何は [C]、Ys II の $30 は UNKNOWN |
 | 3C-7 | `windows`、`scroll` | 働き「torn window fix」「late scroll split fix」「item window …」 | フックは [C]（5.2、5.3）。RAM $203E-$2043、$33C5-$33C6、$2C30 などは [A] → 3C-2 | **済み（13 章）**：RAM は実行のデータの流れで [C]、2 つの部分を入れて 3 つの働きを有効。「分割へ戻す」は日本版の行に自分のシグネチャ（JSR `20 AE 53`、R2-5） |
 | 3C-8 | `engine`、`common`、`panel` | smooth motion、enemy bars、働き「late frame fix」 | フックと flags/pose/X 下位/作成のリストは [C]（5.1、6.2）。状態・X 上位・Y・パネル・歩く者は [A] → 3C-2。`YS_WALKERS`・`RING` は [U] | `RING` が [U] の間は smooth motion を有効にしない。**3C-8b で engine・common を入れた（15 章）**：歩く者・手前のセル・`YS_WALKERS`・`RING` は実行のデータの流れで [C]。**3C-8c で panel を入れた（16 章）**：crop と enemy bars が使える。`tile_m`（M.P）だけ UNKNOWN |
-| 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない） |
+| 3C-9 | `reward` | reward popups | PC とシグネチャ、GOLD $2C40-$2C41、EXP $2ABB-$2ABD は [C]（5.7） | 撃破の行は JSR の上位バイトも違う：日本版の行に自分の 12 バイトのシグネチャを持たせる（skip を広げない）。**済み（17 章）**：撃たれた歩く者 $2022 は撃破のコードの `LDX $22` と実行で [C] |
+| 3C-10 | （部分なし） | RESUME で真っ黒になる件の調査（13.8 の 2） | — | 2026-12-20 に番号を決めた（17.2。それまでの「3C-9（提案）」）。**済み（18 章）**：メニューの間のチップ音楽が北米版の BIOS の番地 $E6E8 に飛んでいた。BIOS の入口 $E0E1 から読むように直した |
 
 各段でやること：
 - `profile_jp.c` にその部分を入れる（[C] の値だけ。コメントに 03 の節と、3C-2 で確かめたものはその記録を書く）。
@@ -122,6 +123,11 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-8c-1 | 3C-8c | `ctest --test-dir build -C Release -R "^panel_flow_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 3 本とも合格。`panel_flow_ysjp`：日米とも `panel flow:` の値が profile と同じ（日本版 `next_level_addr 2C49`・`hp_max_addr 2C47`、北米版 `2C4A`・`2C48`、タイルは両方 256・257・265・257・260・262・449・460・460・282・506・507）、日本版 `HUD in 38919 frames (template's zeros 766); next level as shown 38918 of 38918 (not shown 1); player bar as long as the max H.P 38918 of 38918`。`profile_ysjp` に `panel present`。`app_features_ysjp`：`7 of 12`、`crop` と `enemy bars` の行がない |
 | W3C-8c-2 | 3C-8c | `ctest --test-dir build -C Release -R "^app_crop_ysjp$" --output-on-failure`（ほかの試験と同時に動かさない） | 合格。frame と fill_short の `Console state` が同じ、`frame image 878x726 against the USA one: … different pixels in the map, 0 outside`、全体の fill で `Enemy HP bars: N frames with a bar`（N ≥ 1000）。Windows の窓の大きさが違って絵の大きさが変わると `image sizes` で失敗しうる（そのときは数を報告） |
 | W3C-8c-3 | 3C-8c | `.\build\Release\YsIandII_JP.exe` で crop=fill（Esc → Image）、記録の戦闘まで遊ぶ | 枠が切られ、HUD が下に出る（NEXT の数字は代わりのフォント）。敵の上に HP バーが出る。画面の下に枠の上の部分が出ない |
+| W3C-9a | 3C-9 | `ctest --test-dir build -C Release -R "^reward_check_ysjp$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 3 本とも合格。`reward_check_ysjp`：USA `5 kills, 5 paid … died in the frame 5 of 5 (the only one in 5 …) GOLD stored as read 5 of 5, EXP 5 of 5`、JP `47 kills, 47 paid, 2 event sums … 47 of 47 (the only one in 47 …) … 47 of 47, EXP 47 of 47`、JP wrong（$2023）`died in the frame 0 of 8 … 1st other: 27082`。`reward present`。`--features` は `6 of 12` |
+| W3C-9b | 3C-9 | `ctest --test-dir build -C Release -R "^app_crop_ysjp$" --output-on-failure`（ほかの試験と同時に動かさない） | 合格。最後の fill の回に `Reward popups: 47 of 47 kill rewards shown.`（`Enemy HP bars` は 7138 前後。W3C-8c-2 と同じ） |
+| W3C-9c | 3C-9 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay → Reward popups を Large（または Small）にし、敵を倒す | 項目は灰色でない。倒した敵のところに `+N EXP` `+N GOLD` が出る |
+| W3C-10a | 3C-10 | `ctest --test-dir build -C Release -R "^app_menu_chip_ys(jp)?$" --output-on-failure` | 2 本とも合格。`app_menu_chip_ysjp`：`Recording: 7 menu lines (frames 2699, 3794, 16735, 16823, 16927, 16981, 17017)`、`Console, frame 16800: image the same with and without the menu lines`、`Player, frame 16790: N lit pixels with the menu lines, N without`（同じ数。macOS は 189312） |
+| W3C-10b | 3C-10 | `.\build\Release\YsIandII_JP.exe` で戦闘の場面まで遊び、Esc → Resume を何度か繰り返す | 閉じるたびに画面（背景・HUD）が戻り、操作できる。メニューの間も BGM（チップ音楽の曲なら）が鳴り続ける |
 
 ## 5. 危険と扱い
 
@@ -925,7 +931,7 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 - **記録**：ユーザーが `session_20261218_161957`（`.txt`・`.brm`）を `games/ys_jp/sessions/` に写したら（Q31）、ロード画面 $01 を
   `screen_log_ysjp` に足す（記録の 2083 で $01、ロードの形あり 605）か、別の試験にする。S1・S5・S6 が来たら、9.6・10.6、Ys II の幾何（Q32）、
   8.6 の [U]・帯の終わり・カバレッジとロックステップ。
-- **3C-9（提案）**：RESUME で真っ黒になる件（13.8 の 2）。調べるだけの小さな段。`# menu` の行が残る新しい記録で再現し、北米版でも
+- **3C-10**（17.2 までの名前は「3C-9（提案）」）：RESUME で真っ黒になる件（13.8 の 2）。調べるだけの小さな段。`# menu` の行が残る新しい記録で再現し、北米版でも
   起きるかを先に確かめる。
 - **ステートセーブ・ロード（提案）**：3C の後（3D か、その後の新しい機能の段）。エミュレートされたコンソールの状態を書き換える
   （規則の例外）ので、設計の文書（保存先、セッションの記録との関係、北米版でも使うか）を先に作る。
@@ -1064,7 +1070,7 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 - **記録**：S1（遅い文字、9.6）・S5（Ys II、Q32）・S6（GAME OVER、10.6）。8.6 の [U]・帯の終わり・カバレッジとロックステップ（日本版の
   記録ではインタプリタに落ちる命令が多い：`instructions that fell back to the interpreter: 111389175`、9000 フレーム。正しさには関わらない）。
 - **自動の場面の歩み**（15.8）：日米で同じ、滑らかな動きの今の範囲の外。直すなら北米版も含めた別の段（ユーザーが決める）。
-- **3C-9（提案）**・**ステートセーブ・ロード（提案）**：14.8 のとおり。
+- **3C-10**（RESUME、17.2 までの「3C-9（提案）」）・**ステートセーブ・ロード（提案）**：14.8 のとおり。
 
 ## 16. 3C-8c の結果（2026-12-20、macOS arm64）：`panel` を入れた（crop と enemy bars が使える）
 
@@ -1184,6 +1190,173 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 
 - **コミット**：3C-8b と 3C-8c を 1 つにまとめる（ファイルが重なる）。
 - **記録**：S1（遅い文字、9.6）・S5（Ys II：`game2_program`、Ys II の幾何、`tile_m`、Q32・Q39）・S6（GAME OVER、10.6）。
-- **3C-9（提案）**：RESUME で真っ黒になる件（13.8 の 2）。**ステートセーブ・ロード（提案）**：14.8 のとおり。
-- **reward**（reward popups）：3C の表の 3C-9 の行（`reward`）。番号が提案の 3C-9 と重なっているので、次の段で名前を決める。
+- **3C-10**（17.2 までの「3C-9（提案）」）：RESUME で真っ黒になる件（13.8 の 2）。**ステートセーブ・ロード（提案）**：14.8 のとおり。
+- **reward**（reward popups）：3C の表の 3C-9 の行（`reward`）。**済み（17 章）**。番号は 17.2 で決めた（reward が 3C-9、RESUME が 3C-10）。
 - **自動の場面の歩み**（15.8）：日米で同じ、別の段（ユーザーが決める）。
+
+## 17. 3C-9 の結果（2026-12-20、macOS arm64）：`reward` を入れた（reward popups が使える）
+
+### 17.1 始める前
+
+- B8-1：負荷 21.92（1 分）、2 を上回るので測らない。開いたまま。
+- reward で日本版に欠けていたのは `reward` の部分だけ（機能が読む common・engine・panel・windows は 3C-7〜3C-8c で入っている）。
+  フックの PC・バンク・コードのバイト、GOLD $2C40-$2C41・EXP $2ABB-$2ABD は 03 の 5.7 で [C]。[U] は撃たれた歩く者の番号の RAM
+  （北米版 `walker` $2022）だけだった。
+
+### 17.2 決めたこと（2026-12-20、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 答え |
+|---|---|---|
+| Q40 | 次の段 | reward を先に。RESUME の件はその後 |
+| Q41 | 番号 | reward が 3C-9（段の表のまま）、RESUME で真っ黒になる件が **3C-10**（それまでの「3C-9（提案）」。13.10・14.8・16.9 を直した） |
+| Q42 | `walker` の確かめ方 | 実行のデータの流れ（手元の日本版の記録、北米版の記録を対照に）。確かめられなければ reward は NULL のまま |
+| Q43 | 3C-10 の再現 | 私が自動で試みる（`--menu-press` で日米のプレイヤー）。できなければユーザーに記録を頼む |
+
+### 17.3 方法
+
+- **静的** [C]：日本版の撃破の行（03 の 5.7）は `A9 17 20 F4 5D A6 22 A9 02 9D 26 28`。この中の `A6 22`（`LDX $22`）で、ゲーム自身が
+  ゼロページ $22（CPU の番地 $2022）を歩く者の番号として X に読み、すぐ `STA $2826,X` に使う。フックはこの命令列の先頭で $2022 を読む。
+- **実行** [C]：`--reward-check`（新、`tools/trace/ys_reward_check.c`。reward・common・engine を読み、プレイヤーと同じ `app/ys_reward.c` を
+  自分の `YsReward` で動かす。コンソールは変えない）。撃破のフックの時点で、`reward.walker` の指す歩く者が「HP（engine の `walker_hp`、
+  3C-8b で [C]）が今 0 で、フレームの初めには 0 でなかった」もので、そういう歩く者がただ 1 体か。GOLD・EXP のフックが A・X・Y から読んだ
+  新しい値が、書き込みの後の RAM と同じか（次のフックとフレームの終わりで比べる）。フックの種類は自分でも判定する（増えが 0 のときも
+  数えるため）。
+- **対照**：北米版の記録 `session_20261024_084643`（`battle_ys2` と同じ、Ys II の洞窟、8300 フレーム）で同じ方法が北米版の $2022 を
+  正しいと言うこと。**わざと違う値**：`--reward-check-walker 2023` で、日本版のどの撃破でも合わないこと。
+
+### 17.4 結果 [C]
+
+| 記録 | 撃破 | 払い | 歩く者が死んだもの | ただ 1 体 | GOLD／EXP の書き込み | ほか |
+|---|---|---|---|---|---|---|
+| 北米版 8300 フレーム | 5 | 5 | 5 / 5 | 5 | 5/5、5/5 | フレーム 4161・8236 などで +45 EXP +45 GOLD（`battle_ys2` と同じ） |
+| 日本版 43200 フレーム（全体） | 47 | 47 | 47 / 47 | 47 | 47/47、47/47 | 撃破でない加算（イベント）2 回（20432）、失い 0。最初の撃破 27082（+1 EXP +10 GOLD） |
+| 日本版 30000 フレーム、$2023 | 8 | 8 | **0 / 8** | 0 | 8/8、8/8 | 最初の違い 27082 |
+
+- よって日本版の `walker` は **$2022**（北米版と同じ番地だが、流用ではなく日本版の撃破のコードと実行から）。
+- 撃たれた敵の HP はフレームの初めに 1〜2（日本版の序盤）、北米版の記録は 27。
+- Ys II の行（撃破 $81:7907、GOLD $82:716A、EXP $82:714F）はディスクのバイト（03 の 5.7）で [C] だが、実行ではまだ見ていない
+  （Ys II の記録 S5 待ち）。フックは PC・バンク・バイトがそろわないと働かないので、違っていれば黙って出ないだけ。ただし今は
+  Ys II の画面が `Ys II framed screen` で無効なので、ポップアップは Ys II では出ない（敵のバーと同じ）。
+
+### 17.5 プレイヤーでの reward popups [C]
+
+- 要約に `Reward popups: N of M kill rewards shown.` の行を足した（`main.c`。M はゲームが払った撃破の報酬、N は作ったポップアップ。
+  reward popups が on のときだけ）。
+- `app_crop_ysjp` の 2 回目（記録の全体、fill、滑らかな動き、敵のバー）で reward popups も on にした：`Reward popups: 47 of 47`
+  （`--reward-check` の 47 回と同じ）。試験の時間は変わらない（162 秒）。
+
+### 17.6 作ったもの
+
+| ファイル | 内容 |
+|---|---|
+| `runtime/profile/profile_jp.c` | `reward`（6 行のフック、`walker` $2022、根拠の注）。`COUNT` |
+| `tools/trace/ys_reward_check.c`・`.h`（新） | `--reward-check`・`--reward-check-walker HEX`（2 つのトレース） |
+| `tools/trace/run_reward_check_test.py`（新） | 試験 `reward_check_ysjp`：北米版の対照、日本版の全体、日本版の $2023 を同時に |
+| `tools/app/run_crop_jp_test.py` | 2 回目で reward popups も数える（`--popups N`） |
+| `runtime/main.c` | 要約の `Reward popups` の行（`g_prep.rewards`・`popups`） |
+| `tools/trace/ys_trace_jp.c`、`ys_trace_ext.c`、`CMakeLists.txt`、`cmake/ys_edition.cmake` | オプションをつないだ（日本版のトレースに `app/ys_reward.c`）。試験 1 本。`profile_ysjp` の期待に reward。`FEATURES_OFF` から `reward popups=reward` を消した。`app_crop_ysjp` に `--popups 47` |
+| `review_jp/05_jp_disabled_features.md` | 2・3 章（`6 of 12`） |
+| `CLAUDE.md` | profile 層の節と macOS の節に 3C-9 |
+
+- 北米版の profile と北米版の試験の定義は変えていない。T1（`tools/profile_values.py 54ccb37`）：差 36 件はすべて日本版の reward に
+  新しく入れた値（入った数 84、コードから出た値 0）。
+
+### 17.7 試験の定義と結果（macOS）
+
+- 足した試験：`reward_check_ysjp`（`console`、`jp`）。変えた試験：`profile_ysjp`（期待に reward）、`app_features_ysjp`（`FEATURES_OFF`）、
+  `app_crop_ysjp`（`--popups 47`）。北米版の `add_test` は変えていない。
+- 結果：`ctest -L jp`（負荷 20 前後の中で）28 本すべて合格。`reward_check_ysjp` 63 秒、`app_crop_ysjp` 162 秒。
+  `scripts/build.sh --test-all`（負荷 20 から 4 へ下がる中で）：122 本、失敗 0、skip 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。
+  本数：`jp` 28 本（3C-8c より 1 本多い）。B8-1 は開いたまま（終わりの負荷も 4.31）
+
+### 17.8 次
+
+- **3C-10**：RESUME で真っ黒になる件（13.8 の 2）。まず `--menu-press` で日米のプレイヤーに Esc → Resume を押させて、画面が戻るかを
+  数で比べる（Q43）。再現できなければ、`record_sessions=1` で再現した記録（`# menu` の行が残るもの）をユーザーに頼む。
+- **記録**：S1（遅い文字、9.6）・S5（Ys II：`game2_program`、Ys II の幾何、`tile_m`、reward の Ys II の行）・S6（GAME OVER、10.6）。
+- **ステートセーブ・ロード（提案）**：14.8 のとおり。**自動の場面の歩み**（15.8）：別の段（ユーザーが決める）。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+## 18. 3C-10 の結果（2026-12-21、macOS arm64）：RESUME で真っ黒になる件は、メニューの間のチップ音楽の BIOS の番地
+
+### 18.1 始める前
+
+- B8-1：負荷 7.65（1 分）、2 を上回るので測らない。開いたまま。
+- 3C-9（17 章）はまだコミットされていない（作業ツリーに残ったまま）。この段の変更はその上に重ねた。
+
+### 18.2 再現（Q43）
+
+- `--menu-press`（本物の Esc で開いて Esc で閉じる。Resume と同じ `MENU_CLOSED` の道、`menu.c`）と `--menu-test`（台本で最後に
+  Resume を決定）を、日米のプレイヤーで 4 通り（`--turbo`／実時間、既定の ini／利用者の ini）。**再現しなかった**：日米とも閉じた後に
+  画が戻った（日本版 28000 で 206,100 → 205,600 画素、北米版 4000 で 91,000 → 89,000 前後）。
+- 利用者の手元に、12-20 の日本版の記録が 2 本あった（`~/Library/Application Support/YsIandII_JP/sessions/`。`record_sessions=1`）。
+  `session_20261220_180750` には `# menu` が 7 回（2699・3794・16735・16823・16927・16981・17017）。16735 の後の 300 フレームで
+  4 回開き直し、UP を 2 回押しただけで、18200 で終わっている（報告の「戻れない」と合う [A]）。
+- この記録をプレイヤーで再生すると、**メニューを押さなくても** 16736 から背景と HUD が消え、スプライトだけが黒い画面に残る
+  （512x480 で 205,546 → 37,255 画素、最後まで一定）。ini によらない（既定、crop なし、敵のバーなし、CRT なし）。
+  記録から `# menu 16735` の 1 行を消すと消えない。コンソールだけの `ys_trace_jp` は 16800 で普通の画（このときの `ys_trace_jp` は
+  `# menu` を再生しなかった）。
+
+### 18.3 原因 [C]
+
+- `# menu <フレーム> <塊> <サンプル>` は、メニューの間に鳴らしたチップ音楽（`runtime/app/menu_chip.c`）の記録。メニューの間は
+  コンソールの写しで BIOS の音のドライバの一歩だけを走らせ、閉じるときに写しが変えた RAM（スタックの外）と PSG をコンソールへ移す。
+  再生は同じことをする。
+- その一歩の番地が `MENU_CHIP_TICK 0xE6E8` に固定だった。BIOS のバイトで確かめた（`roms/bios/` の 2 つ、bank 0）：
+
+| | 入口 psg_driver（$E0E1） | VBlank の処理 |
+|---|---|---|
+| TG 2.0（北米版） | `4C E8 E6`（JMP $E6E8） | `$E8BB: 20 22 E5 EE 49 22 A5 E7 C9 01 D0 03 20 E8 E6` |
+| System Card 3.0（日本版） | `4C CF E6`（JMP $E6CF） | `$E8A2: 20 09 E5 EE 49 22 A5 E7 C9 01 D0 03 20 CF E6` |
+
+  PCERecomp の `docs/hardware/systemcard/bios_offsets_stum.md` の psg_driver の行（3.0 $E6CF、TG2.0 $E6E8）と同じ。VBlank の処理は
+  同じ並び（`LDA $E7; CMP #1; BNE; JSR ドライバ`）なので、`$E7`（0 = タイマー、1 = VBlank）の意味は両方で同じ [C]。
+- 日本版では写しが 3.0 のドライバの途中（$E6CF + $19）から走り、その RAM の変化を閉じるときにコンソールへ移していた。
+  それで背景と HUD が消えた。2699・3794 で消えなかったのは、そのときの状態で走ったコードが画に関わる RAM を変えなかったため [A]。
+
+### 18.4 決めたこと（2026-12-21、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 答え |
+|---|---|---|
+| Q44 | 直し方 | BIOS のジャンプ表から読む（$E0E1 の JMP の先）。profile も版の分岐も使わない |
+| Q45 | 試験 | 記録 `session_20261220_180750` を `games/ys_jp/sessions/` に写し（ヘッダーは相対パス）、試験 `app_menu_chip_ysjp`。直す前のコードで失敗することも確かめる。`ys_trace_jp` も `# menu` を再生する |
+| Q46 | 直す前に録った日本版の記録（`# menu` あり） | 文書に書くだけ（記録には手を加えない） |
+
+### 18.5 直したもの
+
+- `runtime/app/menu_chip.c`：`chip_driver()` が写しの bank 0 の $E0E1 を読む。`JMP abs`（$4C）ならその先（$E000 以上）。
+  C の BIOS の合成 BIOS は表が「自分へ飛ぶ JMP」（PCERecomp `runtime/bios/synth.c`）なので、そのとき（`hle` あり）は C の BIOS の一歩
+  $E6E8（`bios/hle_psg.c`）。どれでもなければ 0 で、写しは時間だけ進めてドライバを走らせない。番地は写しを作るときに 1 回決める
+  （`MenuChip.tick`）。北米版は実 BIOS でも C の BIOS でも今までと同じ $E6E8。
+- `tools/trace/ys_trace_jp.c`：`# menu` を北米版の `ys_trace_ext.c` と同じく再生する（`menu_chip.c` をリンク。profile は読まない）。
+- PCERecomp は変えていない（`hle_irq.c` の `PSG_TICK 0xE6E8` は C の BIOS 自身の一歩で、正しい）。
+
+### 18.6 確かめたこと [C]
+
+- 記録 `session_20261220_180750` を `ys_trace_jp` で 18200 フレーム、`# menu` の行ありとなしで `--hashes`：画の違いは 1 フレーム（9457、
+  81〜86 行目の 215 画素の帯）だけ。音はメニューの後から違う（メニューの間に曲が進むので当然）。9457 の帯は、移された音のドライバの
+  状態でラスターの分割が 1 フレームずれたものと思われる [A]。
+- 対照（北米版、C の BIOS）：`session_20261031_195127`（`# menu` 3 回）を `ys_trace` で 30000 フレーム、行ありとなし：画の違い 0、
+  音は 27473 から違う。
+- プレイヤーで同じ記録を再生（`--turbo`）：16790 の画は行ありもなしも 189,312 画素（直す前は行ありで 34,359）。
+- 試験 `app_menu_chip_ysjp`（`tools/app/run_menu_chip_jp_test.py`）：直す前の `menu_chip.c` で失敗する
+  （`Console, frame 16800: image DIFFERENT`、`Player, frame 16790: 34359 lit pixels with the menu lines, 189312 without`）。
+  直した後は合格。
+- 直す前に録った日本版の記録で `# menu` があるもの（調べたら手元の 12-20 の 2 本のうち `# menu` があるのは `session_20261220_180750` だけ。`session_20261220_182213` にはない。Q46 の問いの「2 本」は誤り）は、再生すると
+  **遊んだときと違う**（メニューの後の状態が、誤ったコードの変えた RAM を含まない）。試験はそれを前提に、行なしの再生と比べる。
+
+### 18.7 試験の定義と結果（macOS）
+
+- 足した試験：`app_menu_chip_ysjp`（`console`、`jp`。`--turbo`、窓の描いた数は数えないので単独にしない）。北米版の `add_test` は変えていない。
+- 結果：`scripts/build.sh --test-all`（負荷 7 から 2.4 へ下がる中で）：123 本、失敗 0、走らない 1（`perf_ys`：基準 `build/perf_ref/hle` が
+  ない。前と同じ）。北米版の `app_menu_chip_ys`・`session_ys_*`・`recomp_lockstep_ys*` も合格（北米版のドライバの番地は今までと同じ）。
+  本数：`jp` 29 本（3C-9 より 1 本多い）、`usa` 82 本。B8-1 は開いたまま（終わりの負荷 2.44）。
+
+### 18.8 次
+
+- ユーザーの確かめ（W3C-10b を macOS で）：`YsIandII_JP.app` で戦闘の場面まで遊び、Esc → Resume を何度か繰り返す。
+- **記録**：S1（遅い文字、9.6）・S5（Ys II：`game2_program`、Ys II の幾何、`tile_m`、reward の Ys II の行）・S6（GAME OVER、10.6）。
+- **ステートセーブ・ロード（提案）**：14.8 のとおり。**自動の場面の歩み**（15.8）：別の段（ユーザーが決める）。
+- 3C の残り（部分のない機能）：`intro`・`intro_skip`・`dialog`（S1 待ち）・`music`（S6 待ち）・`equip`・`menu_font`・`launcher_sfx`。
+  どれを先にするかはユーザーが決める（3D の `menu_font` は 3D）。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。

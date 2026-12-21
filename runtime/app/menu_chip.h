@@ -1,7 +1,7 @@
 /* Chip music while the options menu is open (continues from where it stopped). The console stays paused; in a copy
- * of it (made the 1st time the menu asks for sound), only the BIOS sound driver step ($E6E8, the same one as the
- * timer or VBlank interrupt, depending on $E7) runs, at the pace of the copy's timer, and its PSG goes to the sound
- * card. When the menu closes (menu_chip_finish), the console receives the copy's sound state: the RAM bytes the
+ * of it (made the 1st time the menu asks for sound), only the BIOS sound driver step (the target of the BIOS entry
+ * psg_driver, $E0E1: the same step as the timer or VBlank interrupt, depending on $E7) runs, at the pace of the
+ * copy's timer, and its PSG goes to the sound card. When the menu closes (menu_chip_finish), the console receives the copy's sound state: the RAM bytes the
  * driver changed (outside the stack) and the PSG registers and channels. So the music continues from where it was in
  * the menu.
  *
@@ -22,6 +22,7 @@ typedef struct MenuChip {
     int on;
     long pieces;  /* sound chunks played since the copy */
     int samples;  /* samples per chunk (always the same number) */
+    uint16_t tick; /* the BIOS driver step (0 = none found: the copy only keeps time) */
 } MenuChip;
 
 /* Advances the copy (made from src if there is none yet) by the time of n samples and puts its chip sound in buf

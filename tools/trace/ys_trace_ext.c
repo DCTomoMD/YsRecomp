@@ -43,6 +43,7 @@
 #include "ys_scroll_flow.h"
 #include "ys_data_flow.h"
 #include "ys_panel_check.h"
+#include "ys_reward_check.h"
 #include "ys_panel_flow.h"
 #include "ys_engine_check.h"
 #include "ys_windows_flow.h"
@@ -83,7 +84,7 @@ static const char YS_HELP[] =
     "  --equip-log            Adol and the equipment colors from the game against the old way (implies\n"
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
     YS_DIALOG_LOG_HELP
-    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_ENGINE_CHECK_HELP
+    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP
     "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
     YS_RAM_WATCH_HELP;
 
@@ -1364,7 +1365,8 @@ static void panel_log(const Pce *pce, int frame)
 static int ys_arg(int argc, char **argv, int *pi)
 {
     int i = *pi;
-    if (ys_engine_check_arg(argc, argv, &i) || ys_panel_check_arg(argc, argv, &i)) {
+    if (ys_engine_check_arg(argc, argv, &i) || ys_panel_check_arg(argc, argv, &i) ||
+        ys_reward_check_arg(argc, argv, &i)) {
         *pi = i;
         return 1;
     }
@@ -1560,6 +1562,8 @@ static int ys_setup(TraceRun *r)
         return 1;
     if (ys_panel_check_setup(r) != 0)
         return 1;
+    if (ys_reward_check_setup(r) != 0) /* after engine_hooks is set: it chains it */
+        return 1;
     if (ys_engine_check_setup(r, 0) != 0)
         return 1;
     return ys_ram_watch_setup(r); /* last: it chains the observers set above */
@@ -1589,6 +1593,7 @@ static void ys_frame(TraceRun *r, long frame)
     ys_data_flow_frame(r, frame);
     ys_panel_flow_frame(r, frame);
     ys_panel_check_frame(r, frame);
+    ys_reward_check_frame(r, frame);
     Pce *pce = r->pce;
     long i = frame - 1;
         if (g_ys_engine)
@@ -1774,6 +1779,7 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     ys_windows_flow_done();
     ys_engine_check_done();
     ys_panel_check_done();
+    ys_reward_check_done();
     if (ys_data_flow_done(r, frames) != 0)
         return 1;
     if (ys_panel_flow_done() != 0)

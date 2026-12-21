@@ -8,11 +8,13 @@ Runs YsIandII_JP on the user's recording (games/ys_jp/sessions, with a fresh cop
      with the same panel numbers): the same size, and every different pixel inside MAP (rows Y0-Y1, columns X0-X1 of
      the image: the map). So the border and the panel are the USA's to the pixel: nothing of the frame's top shows
      below the panel (06 13.8, report 1: the JP VDC shows the frame elsewhere, the crop cuts by the game's geometry);
-  2. "fill" with smooth motion and enemy health bars, the whole recording: border seen, images cropped, and the bars
-     drawn in at least MIN_BARS frames (the summary's "Enemy HP bars" line; the recording has fights and kills).
+  2. "fill" with smooth motion, enemy health bars and reward popups, the whole recording: border seen, images
+     cropped, the bars drawn in at least MIN_BARS frames (the summary's "Enemy HP bars" line; the recording has fights
+     and kills) and, Phase 3C-9 (06 chapter 17), a popup made for each of the POPUPS kill rewards the game paid (the
+     summary's "Reward popups: N of M" line: N = M = POPUPS; the kills --reward-check counts on the same recording).
 
 Usage: run_crop_jp_test.py JP_EXE JP_CUE JP_BIOS JP_SESSION.txt DUMP USA_EXE USA_CUE USA_SESSION.txt USA_FRAME FOLDER
-           --map Y0 Y1 X0 X1 --min-bars N
+           --map Y0 Y1 X0 X1 --min-bars N --popups N
 The JP session's save is the .brm next to it. Exit code: 0 = ok, 1 = failed, 77 = a disc or BIOS missing (skipped).
 """
 import argparse
@@ -38,8 +40,10 @@ def run(exe, args, env):
     state = re.search(r"Console state: ([0-9A-F]{8})", r.stdout)
     crop = re.search(r"Border crop: (\d+) of (\d+) frames with the border; (\d+) cropped images", r.stdout)
     bars = re.search(r"Enemy HP bars: (\d+) frames with a bar", r.stdout)
+    pops = re.search(r"Reward popups: (\d+) of (\d+) kill rewards shown", r.stdout)
+    run.popups = tuple(int(x) for x in pops.groups()) if pops else None
     for line in r.stdout.splitlines():
-        if line.startswith(("Border crop", "Enemy HP bars", "Console state", "Window closed")):
+        if line.startswith(("Border crop", "Enemy HP bars", "Reward popups", "Console state", "Window closed")):
             print("  " + line)
     if r.returncode != 0:
         print(r.stdout[-1500:])
@@ -66,6 +70,7 @@ def main():
         ap.add_argument(n)
     ap.add_argument("--map", nargs=4, type=int, required=True)
     ap.add_argument("--min-bars", type=int, required=True)
+    ap.add_argument("--popups", type=int, required=True)
     a = ap.parse_args()
     for f in (a.jp_cue, a.jp_bios, a.usa_cue):
         if not os.path.isfile(f):
@@ -77,10 +82,11 @@ def main():
     dump = int(a.dump)
     fails, states = [], {}
 
-    def jp_round(name, crop, smooth, frames, extra=()):
+    def jp_round(name, crop, smooth, frames, extra=(), popups=0):
         ini = os.path.join(a.out, f"{name}.ini")
         with open(ini, "w", encoding="utf-8") as f:
-            f.write(f"; crop test\nfullscreen=0\ncrop={crop}\nsmooth_motion={smooth}\nenemy_hp_bars=1\n")
+            f.write(f"; crop test\nfullscreen=0\ncrop={crop}\nsmooth_motion={smooth}\nenemy_hp_bars=1\n"
+                    f"reward_popups={popups}\n")
         save = os.path.join(a.out, f"{name}.brm")
         shutil.copyfile(bram, save)
         print(f"--- JP {name}: crop={crop}, smooth_motion={smooth}, {frames} frames")
@@ -139,11 +145,13 @@ def main():
             if outside or not inside:
                 fails.append(f"frame image: {outside} different pixels outside the map ({inside} inside)")
 
-    # 2. the whole recording in fill with smooth motion: the enemy health bars
+    # 2. the whole recording in fill with smooth motion: the enemy health bars and the reward popups
     total = frames_of(a.jp_session)
-    _, bars = jp_round("fill", "fill", 1, total)
+    _, bars = jp_round("fill", "fill", 1, total, popups=1)
     if bars is None or bars < a.min_bars:
         fails.append(f"enemy health bars drawn in {bars} frames (at least {a.min_bars})")
+    if run.popups != (a.popups, a.popups):
+        fails.append(f"reward popups (shown, paid): {run.popups}, expected ({a.popups}, {a.popups})")
     for f in fails:
         print("FAILED: " + f)
     print(f"crop_jp_test: {'FAILED' if fails else 'OK'}")

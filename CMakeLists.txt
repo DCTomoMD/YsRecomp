@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -170,10 +170,11 @@ set_tests_properties(app_cd_menu_music PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_BINARY_DIR}/app_output/host_paths")
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
 # is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
-# windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14), common and engine (3C-8b, 06 chapter 15). Label jp
+# windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14), common and engine (3C-8b, 06 chapter 15), panel (3C-8c,
+# 06 chapter 16), reward (3C-9, 06 chapter 17). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -221,8 +222,9 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-8a: the screen part on, so crop's first missing part is the panel
     # Phase 3C-8b: the engine and common parts on: smooth motion works, enemy bars wait for the panel (06 chapter 15)
     # Phase 3C-8c: the panel part on: crop and enemy bars work (06 chapter 16)
+    # Phase 3C-9: the reward part on: reward popups work (06 chapter 17)
     FEATURES_OFF "visual equipment=equip"
-    "instant dialog=dialog" "reward popups=reward" "intro skip=intro" "CD track switch fix=music"
+    "instant dialog=dialog" "intro skip=intro" "CD track switch fix=music"
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
     BEHAVIOURS_OFF "options menu closed during the opening=intro_skip"
@@ -350,17 +352,44 @@ if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
     set_tests_properties(panel_flow_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "panel_flow_test: OK" SKIP_RETURN_CODE 77
         LABELS jp)
 endif()
+# Phase 3C-9: the reward part of the JP profile (review_jp/06_phase3c_plan.md chapter 17). reward_check_ysjp:
+# --reward-check on the user's whole recording (47 kills: the walker at $2022 is the only one whose HP reached 0 in the
+# kill's frame, GOLD and EXP stored as the hooks read them), the same on the USA recording of battle_ys2 as the control
+# (5 kills), and the JP recording's first 30000 frames reading the walker at $2023 (must fail in every kill). Label jp.
+if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
+    add_test(NAME reward_check_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_reward_check_test.py"
+        $<TARGET_FILE:ys_trace> "${YS_USA_CUE}" "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261024_084643.txt" 8300
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" "${CMAKE_BINARY_DIR}/reward_check_ysjp"
+        --kills-usa 5 --kills-jp 47 --wrong 2023 30000)
+    set_tests_properties(reward_check_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "reward_check_test: OK"
+        SKIP_RETURN_CODE 77 LABELS jp)
+endif()
+# Phase 3C-10: the options menu's chip music on the JP disc (review_jp/06_phase3c_plan.md chapter 18). The menu copy runs
+# the BIOS's own driver step (the psg_driver entry, $E0E1: $E6CF in System Card 3.0; before, always $E6E8, which made the
+# background vanish after Resume, 06 13.8 report 2). The user's recording with seven "# menu" lines, replayed with and
+# without them: the console image at frame 16800 is the same, and the JP player's image at 16790 keeps its background.
+if(PYTHON_EXE AND TARGET YsIandII_JP AND TARGET ys_trace_jp)
+    add_test(NAME app_menu_chip_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_menu_chip_jp_test.py"
+        $<TARGET_FILE:YsIandII_JP> $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261220_180750.txt" 16800 100000
+        "${CMAKE_BINARY_DIR}/app_output/menu_chip_ysjp")
+    set_tests_properties(app_menu_chip_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "menu_chip_jp_test: OK"
+        SKIP_RETURN_CODE 77 LABELS jp)
+endif()
 # Phase 3C-8c: the border crop and the enemy health bars in the JP player (06 chapter 16). "frame" and "fill" give the same
 # game; the "frame" image at frame 8000 equals the USA player's at frame 15000 of a USA recording (the same panel numbers)
 # outside the map (rows 73-479, columns 43-834 of the 878x726 image): the border and the panel are the USA's, nothing of
 # the frame's top shows below the panel (06 13.8, report 1). The whole recording in "fill" with smooth motion draws the
-# enemy bars (the summary's "Enemy HP bars" line). --turbo; counts what the window drew: alone (TESTS_TEMPO_REAL).
+# enemy bars (the summary's "Enemy HP bars" line) and, Phase 3C-9 (06 chapter 17), a reward popup for each of the 47
+# kill rewards the game paid (the summary's "Reward popups" line; the kills of reward_check_ysjp). --turbo; counts what
+# the window drew: alone (TESTS_TEMPO_REAL).
 if(PYTHON_EXE AND TARGET YsIandII_JP AND TARGET YsRecomp)
     add_test(NAME app_crop_ysjp COMMAND ${CMAKE_COMMAND} -E env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_crop_jp"
         ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_crop_jp_test.py" $<TARGET_FILE:YsIandII_JP> "${YS_JP_CUE}"
         "${YS_JP_BIOS}" "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" 8000
         $<TARGET_FILE:YsRecomp> "${YS_USA_CUE}" "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261017_153505.txt" 15000
-        "${CMAKE_BINARY_DIR}/app_output/crop_ysjp" --map 73 479 43 834 --min-bars 1000)
+        "${CMAKE_BINARY_DIR}/app_output/crop_ysjp" --map 73 479 43 834 --min-bars 1000 --popups 47)
     set_tests_properties(app_crop_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "crop_jp_test: OK" SKIP_RETURN_CODE 77
         LABELS jp)
 endif()
@@ -393,7 +422,7 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
-    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp)
+    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

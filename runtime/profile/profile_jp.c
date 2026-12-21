@@ -5,6 +5,8 @@
  */
 #include "profile/ys_profile.h"
 
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
 /* Names chosen for this edition (review_jp/01_profile_design.md, P6, P9, P10; 04, 3B-2): English, ASCII */
 static const YsIdentity k_identity = {
     .edition_id = "jp",
@@ -122,6 +124,30 @@ static const YsCommonRam k_common = {
     .gold = 0x2C40,
 };
 
+/* EXP and GOLD paid when an enemy dies (app/ys_reward.c; 06_phase3c_plan.md chapter 17). PCs, banks and code bytes:
+ * 03, 5.7 (the JP disc). The kill rows have their own 12 bytes (the sound routine's address differs in both bytes from
+ * the USA disc), no skipped byte. The walker hit: the kill code's own LDX $22 ($2022), and --reward-check on the
+ * user's recording (the walker read there is the one whose HP reached 0 in that frame). The Ys II rows are the disc's
+ * bytes, not seen running yet (no Ys II recording). */
+static const YsRewardHook k_reward_hooks[] = {
+    /* LDA #$17 / JSR $5DF4|$5DF9 (sound) / LDX $22 / LDA #$02 / STA $2826,X */
+    { 0x78C8, 0x81, YS_REWARD_KILL, 12,
+      { 0xA9, 0x17, 0x20, 0xF4, 0x5D, 0xA6, 0x22, 0xA9, 0x02, 0x9D, 0x26, 0x28 }, 0 },
+    { 0x7907, 0x81, YS_REWARD_KILL, 12,
+      { 0xA9, 0x17, 0x20, 0xF9, 0x5D, 0xA6, 0x22, 0xA9, 0x02, 0x9D, 0x26, 0x28 }, 0 },
+    /* STY $2C40 / STA $2C41 / RTS */
+    { 0x70B1, 0x82, YS_REWARD_GOLD, 7, { 0x8C, 0x40, 0x2C, 0x8D, 0x41, 0x2C, 0x60 }, 0 },
+    { 0x716A, 0x82, YS_REWARD_GOLD, 7, { 0x8C, 0x40, 0x2C, 0x8D, 0x41, 0x2C, 0x60 }, 0 },
+    /* STY $2ABB / STX $2ABC / STA $2ABD / RTS */
+    { 0x7096, 0x82, YS_REWARD_EXP, 10, { 0x8C, 0xBB, 0x2A, 0x8E, 0xBC, 0x2A, 0x8D, 0xBD, 0x2A, 0x60 }, 0 },
+    { 0x714F, 0x82, YS_REWARD_EXP, 10, { 0x8C, 0xBB, 0x2A, 0x8E, 0xBC, 0x2A, 0x8D, 0xBD, 0x2A, 0x60 }, 0 },
+};
+static const YsRewardProfile k_reward = {
+    .hooks = k_reward_hooks,
+    .hook_count = COUNT(k_reward_hooks),
+    .walker = 0x2022, /* LDX $22 in the kill rows */
+};
+
 /* The engine's sprite list (app/ys_engine.c; 06_phase3c_plan.md chapter 15). Routines: 03, 5.1 (the JP code bytes).
  * Characters, camera and the walker accumulator, steps left and next mask: 8.6 (ram_match.py). The walkers' speed,
  * unit, current mask, HP and max HP, and the front cells: the run's data flow (tools/trace/ys_data_flow.c,
@@ -206,6 +232,7 @@ const YsProfile g_ys_profile = {
     .common = &k_common,
     .engine = &k_engine,
     .panel = &k_panel,
-    /* music, reward, intro, dialog, equip, menu_font,
+    .reward = &k_reward,
+    /* music, intro, dialog, equip, menu_font,
      * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };
