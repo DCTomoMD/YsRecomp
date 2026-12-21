@@ -74,7 +74,8 @@ def main():
     a = ap.parse_args()
     text = render()
     if a.check:
-        with open(OUT, encoding="utf-8", newline="") as f:
+        # universal newlines: a Windows checkout (core.autocrlf) has CRLF, the table is the same
+        with open(OUT, encoding="utf-8") as f:
             same = f.read() == text
         print("ram_opcodes_table: OK" if same else
               "ram_opcodes_table: tools/trace/ys_ram_opcodes.h differs from opcodes.py (run gen_ram_opcodes.py)")
