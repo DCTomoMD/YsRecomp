@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`、3C-8b の `common`・`engine`（smooth motion と late frame fix が働く）、3C-8c の `panel`（crop と enemy bars が働く。M.P のタイル `tile_m` は `YS_TILE_UNKNOWN`）、3C-9 の `reward`（reward popups が働く）。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`、3C-8b の `common`・`engine`（smooth motion と late frame fix が働く）、3C-8c の `panel`（crop と enemy bars が働く。M.P のタイル `tile_m` は `YS_TILE_UNKNOWN`）、3C-9 の `reward`（reward popups が働く）、3C-11 の `intro`・`intro_skip`（intro skip とオープニングの間は設定画面を開かない働き。実 BIOS の System Card 3.0 の画面で RUN を待つループ $01:C8C4 も `intro_skip` に置き、Skip intro はそこでも RUN を押す。画面の表の番地 0 は「このディスクにない画面」）。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -391,7 +391,9 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   3C-9 から、reward・common・engine を読む `--reward-check`（`tools/trace/ys_reward_check.c`：撃破のフックの時点で `reward.walker` の指す
   歩く者が、そのフレームに HP が 0 になったただ 1 体か、GOLD・EXP がフックの読んだ値どおりに書かれたか。`--reward-check-walker HEX` は
   わざと違う番地で失敗を見る）。試験 `reward_check_ysjp`（console、`jp`。北米版の対照つき）。`app_crop_ysjp` が reward popups も数える
-  （要約の `Reward popups: N of M kill rewards shown.` の行）。番号：reward が 3C-9、RESUME で真っ黒になる件が 3C-10。
+  （要約の `Reward popups: N of M kill rewards shown.` の行）。番号：reward が 3C-9、RESUME で真っ黒になる件が 3C-10、intro が 3C-11。3C-11 から intro・screen を読む `--intro-log`
+  （`tools/trace/ys_intro_log.c`、両方の版で共通：台本の画面のフェード、画面、マスク、RUN の受け付け）。試験 `intro_log_ysjp`（console、`jp`。
+  北米版の対照つき）・`app_intro_ysjp`（console、`jp`、`--turbo`。Skip intro、BIOS の画面、Esc。06 の 19 章）。
   3C-10（06 の 18 章）：メニューの間のチップ音楽（`runtime/app/menu_chip.c`）は BIOS の音のドライバの一歩を、BIOS 自身の入口 psg_driver
   （$E0E1 の JMP の先。TG 2.0 は $E6E8、System Card 3.0 は $E6CF。C の BIOS の合成 BIOS は自分へ飛ぶので C の BIOS の $E6E8）で走らせる。
   それまでは $E6E8 に固定で、日本版では閉じた後に背景と HUD が消えた。`ys_trace_jp` も `# menu` を再生する。試験 `app_menu_chip_ysjp`

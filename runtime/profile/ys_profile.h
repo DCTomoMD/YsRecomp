@@ -133,7 +133,7 @@ typedef struct YsWindowsProfile {
 /* app/ys_intro.c: the intro program's script and main menu (order of screens[] = the YS_INTRO_OP_* values) */
 enum { YS_INTRO_OP_NEC, YS_INTRO_OP_LOGO, YS_INTRO_OP_COPYRIGHT, YS_INTRO_OPS };
 typedef struct YsIntroOp {
-    uint16_t addr; /* the script operation that starts the screen (the fade that lights it up) */
+    uint16_t addr; /* the script operation that starts the screen (the fade that lights it up); 0 = no such screen on the disc */
     uint8_t op[9];
 } YsIntroOp;
 typedef struct YsIntroProfile {
@@ -257,9 +257,14 @@ typedef struct YsLauncherSfxProfile {
     uint8_t sfx_play_mask;
 } YsLauncherSfxProfile;
 
-/* app/intro_skip.c: the intro reaches the main menu well before this frame (otherwise: not this disc) */
+/* app/intro_skip.c: the intro reaches the main menu well before this frame (otherwise: not this disc). With the real
+ * BIOS (app/ys_intro.c), the loop of the System Card screen that waits for RUN: "Skip intro" presses RUN while it runs
+ * (bios_wait_pc 0 = not known: with --bios the intro is not skipped) */
 typedef struct YsIntroSkipProfile {
     int32_t max_frames;
+    uint8_t bios_wait_bank;    /* the BIOS bank mapped where the loop is */
+    uint16_t bios_wait_pc;
+    uint8_t bios_wait_sig[5];  /* its code bytes */
 } YsIntroSkipProfile;
 
 /* tools/trace (ys_actors.c, ys_trace_ext.c): what only the trace tools read; the rest they share with the modules above

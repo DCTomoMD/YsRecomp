@@ -16,6 +16,11 @@
  * at the copyright and, again, when the goddess is about to appear. Stops when the game starts the Beginning/Continue
  * menu routine, with the screen already complete.
  * It is the same as the player pressing RUN on those frames (the injected buttons go to --record too).
+ *
+ * With the real BIOS (only if the profile knows its screen, ys_intro_bios_known; Phase 3C-11): "Skip intro" also presses
+ * RUN on the System Card screen, while its loop waits for it (ys_intro_bios_wait), and counts the frames from the 1st.
+ * Screen by screen, the System Card screen is left to the player (Enter/I reach the BIOS) and the intro starts with the
+ * disc's first program.
  */
 #ifndef PCE_APP_INTRO_SKIP_H
 #define PCE_APP_INTRO_SKIP_H
@@ -41,19 +46,22 @@ typedef struct IntroSkip {
     int active;         /* still in the intro */
     int to_menu;        /* "Skip intro" option: straight to the main menu */
     int fast;           /* fast-forward in progress */
+    int wait_disc;      /* screen by screen with the real BIOS: not active until the disc's first program */
     IntroScreen screen; /* the screen on the last frame */
     long frames;        /* frames since the start */
 } IntroSkip;
 
-void intro_init(IntroSkip *s, int enabled, int to_menu);
+/* bios = the real BIOS runs first (enabled only if ys_intro_bios_known) */
+void intro_init(IntroSkip *s, int enabled, int to_menu, int bios);
 /* Still in the intro (and the option on): Enter/I are for skipping, not for the game. */
 int intro_active(const IntroSkip *s);
-/* Buttons the intro presses by itself this frame (RUN, in straight-to-menu mode); run_accepted = the game would take it now */
-uint8_t intro_auto_pad(const IntroSkip *s, int run_accepted);
+/* Buttons the intro presses by itself this frame (RUN, in straight-to-menu mode); run_accepted = the game would take it now,
+ * bios_wait = the System Card screen waits for it */
+uint8_t intro_auto_pad(const IntroSkip *s, int run_accepted, int bios_wait);
 /* Skip request. Returns 1 if fast-forward started. */
 int intro_skip(IntroSkip *s);
-/* Every game frame, with the screen the game is on (app/ys_intro.h). Returns 1 if this frame is the 1st of the next
- * screen and fast-forward stopped on it. */
-int intro_frame(IntroSkip *s, IntroScreen screen);
+/* Every game frame, with the screen the game is on (app/ys_intro.h) and whether the disc's first program ran. Returns 1 if
+ * this frame is the 1st of the next screen and fast-forward stopped on it. */
+int intro_frame(IntroSkip *s, IntroScreen screen, int disc_started);
 
 #endif

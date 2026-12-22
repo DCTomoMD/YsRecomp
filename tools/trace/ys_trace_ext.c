@@ -38,6 +38,7 @@
 #include "ys_ram_watch.h"
 #include "ys_dialog_log.h"
 #include "ys_fade_log.h"
+#include "ys_intro_log.h"
 #include "ys_music_log.h"
 #include "ys_screen_log.h"
 #include "ys_scroll_flow.h"
@@ -84,7 +85,7 @@ static const char YS_HELP[] =
     "  --equip-log            Adol and the equipment colors from the game against the old way (implies\n"
     "                         --game-fixes; PCE_EQUIP_SAT_LOG=1)\n"
     YS_DIALOG_LOG_HELP
-    YS_FADE_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP
+    YS_FADE_LOG_HELP YS_INTRO_LOG_HELP YS_MUSIC_LOG_HELP YS_SCREEN_LOG_HELP YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP
     "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n"
     YS_RAM_WATCH_HELP;
 
@@ -1389,6 +1390,8 @@ static int ys_arg(int argc, char **argv, int *pi)
         ;
     else if (ys_fade_log_arg(argc, argv, &i))
         ;
+    else if (ys_intro_log_arg(argc, argv, &i))
+        ;
     else if (ys_screen_log_arg(argc, argv, &i))
         ;
     else if (ys_scroll_flow_arg(argc, argv, &i))
@@ -1550,6 +1553,8 @@ static int ys_setup(TraceRun *r)
         return 1;
     if (ys_fade_log_setup(r) != 0)
         return 1;
+    if (ys_intro_log_setup(r) != 0)
+        return 1;
     if (ys_screen_log_setup(r) != 0)
         return 1;
     if (ys_scroll_flow_setup(r) != 0)
@@ -1587,6 +1592,7 @@ static void ys_frame(TraceRun *r, long frame)
 {
     ys_music_log_frame(r, frame);
     ys_fade_log_frame(r, frame);
+    ys_intro_log_frame(r, frame);
     ys_screen_log_frame(r, frame);
     ys_scroll_flow_frame(r, frame);
     ys_windows_flow_frame(r, frame);
@@ -1774,6 +1780,7 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     ys_dialog_log_done();
     ys_music_log_done();
     ys_fade_log_done();
+    ys_intro_log_done();
     ys_screen_log_done();
     ys_scroll_flow_done();
     ys_windows_flow_done();

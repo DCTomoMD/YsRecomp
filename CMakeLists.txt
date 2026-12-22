@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -171,10 +171,10 @@ add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_B
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
 # is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
 # windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14), common and engine (3C-8b, 06 chapter 15), panel (3C-8c,
-# 06 chapter 16), reward (3C-9, 06 chapter 17). Label jp
+# 06 chapter 16), reward (3C-9, 06 chapter 17), intro and intro_skip (3C-11, 06 chapter 19). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -224,10 +224,12 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-8c: the panel part on: crop and enemy bars work (06 chapter 16)
     # Phase 3C-9: the reward part on: reward popups work (06 chapter 17)
     FEATURES_OFF "visual equipment=equip"
-    "instant dialog=dialog" "intro skip=intro" "CD track switch fix=music"
+    "instant dialog=dialog" "CD track switch fix=music"
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
-    # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12)
-    BEHAVIOURS_OFF "options menu closed during the opening=intro_skip"
+    # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12).
+    # Phase 3C-11: the intro and intro_skip parts turn on "intro skip" and "options menu closed during the opening"
+    # (06 chapter 19)
+    BEHAVIOURS_OFF
     # Phase 3B-8 (B6-3): the image fixes that run without an option. Phase 3C-7: the windows and scroll parts turn on
     # the torn window fix, the late scroll split fix and the item window in front of the portrait (06 chapter 13);
     # Phase 3C-8b: the engine and common parts turn on the late frame fix (06 chapter 15)
@@ -377,6 +379,30 @@ if(PYTHON_EXE AND TARGET YsIandII_JP AND TARGET ys_trace_jp)
     set_tests_properties(app_menu_chip_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "menu_chip_jp_test: OK"
         SKIP_RETURN_CODE 77 LABELS jp)
 endif()
+# Phase 3C-11: the intro and intro_skip parts of the JP profile (review_jp/06_phase3c_plan.md chapter 19). intro_log_ysjp:
+# --intro-log on the boot script: the script's only screen fade ($4C59, the copyright, frame 657), the screens and the main
+# menu app/ys_intro.c reports from the profile, the 1st frame the game takes RUN; the USA disc (no BIOS) as the control
+# (its four fades, the screens of app_intro_ys). app_intro_ysjp: "Skip intro" in YsIandII_JP presses RUN on the System
+# Card screen, the copyright and before the goddess and stops on the main menu (frame 918), the same game as a session
+# with those presses; screen by screen, the System Card screen is the player's; the options menu stays closed there and
+# during the intro. --turbo, nothing timed. Label jp.
+if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
+    add_test(NAME intro_log_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_intro_log_test.py"
+        --case usa $<TARGET_FILE:ys_trace> 2400 "fades=$4C4A(02)@245,$4C6D(01)@474,$4CB0(04)@811,$4D3D(FF)@1619"
+        first=61 nec=245 logo=474 copyright=1619 menu=-1 accepted=1459 -- "${YS_USA_CUE}"
+        --case jp $<TARGET_FILE:ys_trace_jp> 3000 "fades=$4C59(FF)@657" first=362 nec=-1 logo=-1 copyright=657
+        menu=2923 accepted=495 -- --input "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" --bios "${YS_JP_BIOS}"
+        "${YS_JP_CUE}")
+    set_tests_properties(intro_log_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "intro_log_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
+if(PYTHON_EXE AND TARGET YsIandII_JP)
+    add_test(NAME app_intro_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_intro_bios_test.py"
+        $<TARGET_FILE:YsIandII_JP> "${YS_JP_BIOS}" "${YS_JP_CUE}" "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt"
+        "${CMAKE_BINARY_DIR}/app_output/intro_ysjp")
+    set_tests_properties(app_intro_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "intro_bios_test: OK" SKIP_RETURN_CODE 77
+        LABELS jp)
+endif()
 # Phase 3C-8c: the border crop and the enemy health bars in the JP player (06 chapter 16). "frame" and "fill" give the same
 # game; the "frame" image at frame 8000 equals the USA player's at frame 15000 of a USA recording (the same panel numbers)
 # outside the map (rows 73-479, columns 43-834 of the 878x726 image): the border and the panel are the USA's, nothing of
@@ -422,7 +448,8 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
-    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp)
+    scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
+    intro_log_ysjp app_intro_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

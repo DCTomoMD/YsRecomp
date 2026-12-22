@@ -33,16 +33,16 @@
 | `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
 | `reward popups` | `reward_popups` | 使える | reward, common, engine, panel, windows | — | **使える**（2026-12-20、Phase 3C-9。フックの PC・バンク・コードのバイトは `03_disc_analysis.md` の 5.7 の [C]、撃たれた歩く者の RAM は撃破のコードの `LDX $22` と実行（撃破のフレームに HP が 0 になったただ 1 体）で [C]：`06_phase3c_plan.md` の 17 章、試験 `reward_check_ysjp`。プレイヤーで記録の 47 回の撃破すべてにポップアップが出る：`app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない。Ys II のフックの行はディスクのバイトだけで、実行ではまだ見ていない） |
 | `enemy bars` | `enemy_hp_bars` | 使える | engine, common, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。HP と最大 HP は 3C-8b で [C]、パネルは 3C-8c で [C]。プレイヤーで記録の戦闘にバーが出る：試験 `app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない） |
-| `intro skip` | `intro_to_menu` | 灰色 | intro, intro_skip, screen | intro | 無効（オープニングの早送りのキーも、`intro_skip.c` の同じ部分を読むので働かない） |
+| `intro skip` | `intro_to_menu` | 使える | intro, intro_skip, screen | — | **使える**（2026-12-22、Phase 3C-11。台本のループ・メニューのルーチン・マスクは `03_disc_analysis.md` の 5.5 の [C]、lock・flags・hurry は実行（`--ram-access`、ボタンのルーチン $48A1）で [C]。日本版の台本の画面のフェードは著作権の画面の 1 つだけ（NEC とロゴの画面はない）。実 BIOS の System Card の画面で RUN を待つループも profile に入れ、Skip intro はそこでも RUN を押す：`06_phase3c_plan.md` の 19 章、試験 `intro_log_ysjp`・`app_intro_ysjp`。画面ごとの送り（Enter）は、System Card の画面では働かず（RUN はプレイヤーが押す）、ディスクが動き出してから働く。日本版の送りの止まる画面は著作権の画面だけ） |
 | `CD track switch fix` | なし | — | music | music | 無効（ゲームが CD のフェードの途中で曲を替えるとき、前の曲を命令まで消さない。北米版の GAME OVER の雑音（`cd_pop_ys`）が日本版では残りうる [A]。値はディスクと起動で確かめた [C] が、フェード中の曲替えのある記録がなく試験が作れない：`06_phase3c_plan.md` の 10 章） |
 | `launcher sound effects` | なし | — | launcher_sfx | launcher_sfx | 無効（ランチャーは無音。`launcher_sfx.bin` を作らない） |
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 6 行。件数の行は `--features` だけが出す
-  （`profile jp: 6 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 5 行。件数の行は `--features` だけが出す
+  （`profile jp: 5 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
   使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
-  なるまでは 7）。
+  なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -52,11 +52,11 @@
 
 ---
 
-## 3. 設定の項目のない働き（`YsBehaviour`、7 つ。日本版で無効は 2 つ）
+## 3. 設定の項目のない働き（`YsBehaviour`、7 つ。日本版で無効は 1 つ）
 
 | 働き（ログの名前） | 読む部分 | 日本版で最初に足りない部分 | 北米版でしていること | 日本版で起きること | 入れた段 |
 |---|---|---|---|---|---|
-| `options menu closed during the opening` | screen, intro_skip | intro_skip（3C-8a まで screen） | オープニングの間は Esc で設定画面を開かない（`ys_screen_in_opening`） | 開ける。戻るとオープニングの絵が音楽より遅れる（B5-6。仕組みは [U]） | 3B-6 |
+| `options menu closed during the opening` | screen, intro_skip | —（3C-11 まで intro_skip、3C-8a まで screen） | オープニングの間は Esc で設定画面を開かない（`ys_screen_in_opening`） | **働く**（2026-12-22、Phase 3C-11。System Card の画面とオープニングの間は開かない：試験 `app_intro_ysjp`。System Card の画面に 1600 フレーム（`intro_skip.max_frames`）より長くいると、その画面では開く） | 3B-6 |
 | `torn window fix` | windows | — | ゲームのウィンドウの中で、フレームの途中で書き換わった画像を、フレームの終わりの姿に直す（`fix_torn_window`） | **働く**（2026-12-20、Phase 3C-7。windows の RAM は実行のデータの流れで [C]、直しあり・なしの絵の比べで同じ欠陥が出て直ることを確かめた：`06_phase3c_plan.md` の 13.4、13.7） | 3B-8 |
 | `late scroll split fix` | scroll | — | ゲームが遅れて切り替えたスクロールを、ゲームが望んだ値で描き直す（`fix_scroll`） | **働く**（3C-7。scroll の RAM は [C]。遅れた切り替えは日本版の記録でも 2 回起きた [C] が、そのフレームで絵は変わらなかった：13.7） | 3B-8 |
 | `late frame fix` | engine, common | — | 遅れたフレームで、繰り返しのスプライトの一覧の代わりに、コンソールが出さなかった一覧で描く（`motion_fix_late`。滑らかな動きがオフでも） | **働く**（2026-12-20、Phase 3C-8b。engine と common を入れた。日本版の記録でも遅れたフレームが起き、一覧を差し替えた（111 回）：`06_phase3c_plan.md` の 15.8） | 3B-8 |
@@ -79,6 +79,9 @@
   enemy bars・枠のフェードが働かない（同じ行に含まれる）。
 - 3C-9（2026-12-20）：reward を入れた（`reward popups` が使える）。働きの行は変わらない（2 つ）。Ys II の画面ではポップアップも
   出ない（`Ys II framed screen` の行に含まれる）。
+- 3C-11（2026-12-22）：intro と intro_skip を入れた（`intro skip` が使える）。`options menu closed during the opening` が働き、
+  無効な働きは 1 つ（`Ys II framed screen`）。無効な機能は 5 つ（visual equipment、instant dialog、CD track switch fix、
+  launcher sound effects、game font in the menu）。
 
 ---
 

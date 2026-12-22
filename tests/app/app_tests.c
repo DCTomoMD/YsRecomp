@@ -3263,7 +3263,7 @@ static int intro_run(IntroSkip *s, int skip_at, int *done_at)
     for (int f = 0; f < 50; f++) {
         if (f == skip_at)
             intro_skip(s);
-        if (intro_frame(s, intro_screen_at(f)) && stop < 0)
+        if (intro_frame(s, intro_screen_at(f), 1) && stop < 0)
             stop = f;
         if (!intro_active(s) && *done_at < 0)
             *done_at = f;
@@ -3275,26 +3275,26 @@ static void test_intro(void)
 {
     IntroSkip s;
     int done;
-    intro_init(&s, 1, 0);
+    intro_init(&s, 1, 0, 0);
     CHECK(intro_run(&s, -1, &done) == -1 && done == 40, "no request: intro ends at the copyright (%d)", done);
-    intro_init(&s, 1, 0);
+    intro_init(&s, 1, 0, 0);
     CHECK(intro_run(&s, 3, &done) == 10, "request while loading: stops at the 1st NEC frame");
-    intro_init(&s, 1, 0);
+    intro_init(&s, 1, 0, 0);
     CHECK(intro_run(&s, 12, &done) == 20, "request at NEC: stops at the 1st logo frame");
-    intro_init(&s, 1, 0);
+    intro_init(&s, 1, 0, 0);
     CHECK(intro_run(&s, 25, &done) == 40, "request at the logo: stops at the copyright");
-    intro_init(&s, 1, 0);
+    intro_init(&s, 1, 0, 0);
     CHECK(intro_run(&s, 45, &done) == -1 && !s.fast, "after the intro: request ignored (Enter goes to the game)");
-    intro_init(&s, 0, 0);
+    intro_init(&s, 0, 0, 0);
     CHECK(!intro_active(&s) && intro_run(&s, 3, &done) == -1, "no disc/with --input: nothing happens");
 
     /* Straight to the menu, with a fake "game": accepts RUN from frame 30 (before the copyright, like the real one);
      * each RUN taken locks the buttons for 20 frames; 15 frames after the 2nd, the main menu */
-    intro_init(&s, 1, 1);
+    intro_init(&s, 1, 1, 0);
     CHECK(s.fast && intro_active(&s), "straight to the menu: fast-forward from the 1st frame");
     int runs = 0, run_frames[3] = { -1, -1, -1 }, stop = -1, unlock = 30, menu_at = -1;
     for (int f = 0; f < 200 && stop < 0; f++) {
-        if (intro_auto_pad(&s, f >= unlock) & PCE_PAD_RUN) {
+        if (intro_auto_pad(&s, f >= unlock, 0) & PCE_PAD_RUN) {
             if (runs < 3)
                 run_frames[runs] = f;
             runs++;
@@ -3303,25 +3303,48 @@ static void test_intro(void)
                 menu_at = f + 15;
         }
         IntroScreen screen = menu_at >= 0 && f >= menu_at ? INTRO_SCREEN_MENU : intro_screen_at(f);
-        if (intro_frame(&s, screen))
+        if (intro_frame(&s, screen, 1))
             stop = f;
     }
     CHECK(runs == 2 && run_frames[0] == 41 && run_frames[1] == 61, "RUN only from the copyright on, when accepted (%d times: %d and %d)",
           runs, run_frames[0], run_frames[1]);
     CHECK(stop == 76 && !s.fast && !intro_active(&s), "stopped at the 1st frame of the main menu routine (%d)", stop);
-    CHECK(!(intro_auto_pad(&s, 1) & PCE_PAD_RUN), "in the menu RUN belongs to the player again");
+    CHECK(!(intro_auto_pad(&s, 1, 1) & PCE_PAD_RUN), "in the menu RUN belongs to the player again");
 
     /* The screen the game reports never changes (another disc): both modes give up instead of holding the buttons forever */
     for (int to_menu = 0; to_menu < 2; to_menu++) {
-        intro_init(&s, 1, to_menu);
+        intro_init(&s, 1, to_menu, 0);
         intro_skip(&s);
         int given_up = -1;
         for (int f = 0; f < INTRO_MAX_FRAMES + 10 && given_up < 0; f++)
-            if (intro_frame(&s, INTRO_SCREEN_LOADING))
+            if (intro_frame(&s, INTRO_SCREEN_LOADING, 1))
                 given_up = f;
         CHECK(given_up == INTRO_MAX_FRAMES - 1 && !s.fast && !intro_active(&s), "gives up without the game screen (mode %d, frame %d)",
               to_menu, given_up);
     }
+
+    /* With the real BIOS (Phase 3C-11). Straight to the menu: RUN while the System Card screen waits for it (frames 5-6),
+     * never after the loading screen; the frames count from the 1st */
+    intro_init(&s, 1, 1, 1);
+    CHECK(s.fast && intro_active(&s), "BIOS, straight to the menu: fast-forward from the 1st frame");
+    int bios_runs = 0;
+    for (int f = 0; f < 12; f++) {
+        if (intro_auto_pad(&s, 0, f == 5 || f == 6) & PCE_PAD_RUN)
+            bios_runs++;
+        intro_frame(&s, INTRO_SCREEN_LOADING, f >= 8);
+    }
+    CHECK(bios_runs == 2 && s.frames == 12, "BIOS, straight to the menu: RUN on the 2 frames the BIOS waits (%d), frames %ld",
+          bios_runs, s.frames);
+    intro_frame(&s, INTRO_SCREEN_COPYRIGHT, 1);
+    CHECK(!(intro_auto_pad(&s, 0, 1) & PCE_PAD_RUN), "BIOS wait after the loading screen: no RUN");
+    /* Screen by screen: the System Card screen is the player's (not active, no request taken) until the disc's 1st program */
+    intro_init(&s, 1, 0, 1);
+    CHECK(!intro_active(&s) && !intro_skip(&s) && !(intro_auto_pad(&s, 1, 1) & PCE_PAD_RUN),
+          "BIOS, screen by screen: the BIOS screen is the player's");
+    for (int f = 0; f < 30; f++)
+        intro_frame(&s, INTRO_SCREEN_LOADING, f >= 20);
+    CHECK(intro_active(&s) && s.frames == 10, "BIOS, screen by screen: active from the disc's 1st program (frames %ld)", s.frames);
+    CHECK(intro_skip(&s) && s.fast, "BIOS, screen by screen: a request after it fast-forwards");
     printf("intro: %s\n", g_failures ? "with failures" : "ok");
 }
 

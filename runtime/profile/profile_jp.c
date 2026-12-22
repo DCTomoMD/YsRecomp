@@ -117,6 +117,42 @@ static const YsScreenProfile k_screen = {
     .load_program = 0x01,
 };
 
+/* The intro program (app/ys_intro.c; 06_phase3c_plan.md chapter 19): the script loop, the menu routine and its mask from the
+ * disc's code (03, 5.5 signatures); by the run (--ram-access on the boot script) the loop reads the script with LDA ($62)
+ * in bank $80 of window 2, and the button routine $48A1 does LDA $3A (lock), LDA $2228, AND $2EBE (mask), SMB0 $24
+ * (hurry, bit 0). Screens: 0 = none on this disc (it has no fade of the "from NEC" and logo screens, 03, 5.5) */
+static const YsIntroProfile k_intro = {
+    .bank = 0x80,
+    .script_pc = 0x59B5,
+    .script_sig = { 0xB2, 0x62, 0xC9, 0xFF }, /* LDA ($62); CMP #$FF */
+    .menu_pc = 0x494C,
+    .menu_sig = { 0xA9, 0x08, 0x8D, 0xBE, 0x2E }, /* LDA #$08; STA $2EBE (only RUN counts) */
+    .screens = {
+        [YS_INTRO_OP_NEC] = { 0, { 0 } },
+        [YS_INTRO_OP_LOGO] = { 0, { 0 } },
+        /* the only screen fade of the script (--intro-log: $4C59 at frame 657 of the boot script; the copyright notice
+         * lights up after it, and the button mask is set 162 frames before, as 160 before the USA copyright) */
+        [YS_INTRO_OP_COPYRIGHT] = { 0x4C59, { 0x18, 0x06, 0x00, 0x00, 0x05, 0x00, 0x00, 0xFF, 0x00 } },
+    },
+    .script = 0x2062,
+    .lock = 0x203A,
+    .flags = 0x2024,
+    .hurry = 1,
+    .mask = 0x2EBE,
+};
+
+/* Skipping the intro (app/intro_skip.c, app/ys_intro.c; 06_phase3c_plan.md chapter 19). The System Card 3.0 screen waits
+ * for RUN in the loop at $01:C8C4 (window 6): LDA $222D (the newly pressed buttons its VSync pad routine $E4D8 writes);
+ * CMP #$08 (RUN) (--ram-access before the RUN of the boot script). max_frames: "Skip intro" in YsIandII_JP presses RUN on
+ * frames 4, 361 and 491 and stops on the main menu at frame 918 (06 19); with the USA margin (4000 for ~2400): 918 x 5/3 =
+ * 1530, up to the hundred */
+static const YsIntroSkipProfile k_intro_skip = {
+    .max_frames = 1600,
+    .bios_wait_bank = 0x01,
+    .bios_wait_pc = 0xC8C4,
+    .bios_wait_sig = { 0xAD, 0x2D, 0x22, 0xC9, 0x08 }, /* LDA $222D; CMP #$08 */
+};
+
 /* RAM read by more than one module (06_phase3c_plan.md 8.6: tools/trace/ram_match.py on the boot script) */
 static const YsCommonRam k_common = {
     .walker_actor = 0x2736,
@@ -233,6 +269,8 @@ const YsProfile g_ys_profile = {
     .engine = &k_engine,
     .panel = &k_panel,
     .reward = &k_reward,
-    /* music, intro, dialog, equip, menu_font,
-     * launcher_sfx, intro_skip, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
+    .intro = &k_intro,
+    .intro_skip = &k_intro_skip,
+    /* music, dialog, equip, menu_font,
+     * launcher_sfx, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

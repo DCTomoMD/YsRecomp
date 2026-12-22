@@ -128,6 +128,8 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-9c | 3C-9 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay → Reward popups を Large（または Small）にし、敵を倒す | 項目は灰色でない。倒した敵のところに `+N EXP` `+N GOLD` が出る |
 | W3C-10a | 3C-10 | `ctest --test-dir build -C Release -R "^app_menu_chip_ys(jp)?$" --output-on-failure` | 2 本とも合格。`app_menu_chip_ysjp`：`Recording: 7 menu lines (frames 2699, 3794, 16735, 16823, 16927, 16981, 17017)`、`Console, frame 16800: image the same with and without the menu lines`、`Player, frame 16790: N lit pixels with the menu lines, N without`（同じ数。macOS は 189312） |
 | W3C-10b | 3C-10 | `.\build\Release\YsIandII_JP.exe` で戦闘の場面まで遊び、Esc → Resume を何度か繰り返す | 閉じるたびに画面（背景・HUD）が戻り、操作できる。メニューの間も BGM（チップ音楽の曲なら）が鳴り続ける |
+| W3C-11a | 3C-11 | `ctest --test-dir build -C Release -R "^intro_log_ysjp$\|^app_intro_ysjp$\|^app_intro_ys$\|^app_menu_intro_ys$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure`（`app_intro_ys`・`app_menu_intro_ys` はほかの試験と同時に動かさない） | 6 本とも合格。`intro_log_ysjp`：usa `screen fades 4: $4C4A(02)@245 $4C6D(01)@474 $4CB0(04)@811 $4D3D(FF)@1619`、jp `screen fades 1: $4C59(FF)@657`、`menu 2923`。`app_intro_ysjp`：RUN 4-6・361-362・491-492、`stopped on frame 918` |
+| W3C-11b | 3C-11 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay（オープニングの後で）→ Skip intro を On にし、終了してもう一度起動 | System Card の画面が一瞬で過ぎ、2 秒ほどでタイトルのメニュー（新しく始めるか続きからか）が出る。Skip intro を Off に戻すと、System Card の画面で自分が RUN を押し、Enter で著作権の画面まで飛ばせる |
 
 ## 5. 危険と扱い
 
@@ -1359,4 +1361,89 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 - **ステートセーブ・ロード（提案）**：14.8 のとおり。**自動の場面の歩み**（15.8）：別の段（ユーザーが決める）。
 - 3C の残り（部分のない機能）：`intro`・`intro_skip`・`dialog`（S1 待ち）・`music`（S6 待ち）・`equip`・`menu_font`・`launcher_sfx`。
   どれを先にするかはユーザーが決める（3D の `menu_font` は 3D）。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+## 19. 3C-11 の結果（2026-12-22、macOS arm64）：`intro`・`intro_skip` を入れた（intro skip が使え、オープニングの間は設定画面が開かない）
+
+### 19.1 始める前
+
+- 3C-9／3C-10 はユーザーがコミットした（`ac31996`）。
+- B8-1：1 分の負荷の平均 22.82（5 分 16.24、15 分 10.18）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- 18.8 の残りのうち、ユーザーが選んだのは `intro`・`intro_skip`（推奨案）。
+
+### 19.2 決めたこと（2026-12-21、ユーザーの回答）
+
+| # | 問い | 答え |
+|---|---|---|
+| Q47 | 画面の表（NEC・ロゴ・著作権の 3 つが固定）に、日本版にない画面をどう書くか | 番地 0 を「このディスクにはない」とし、フックは飛ばす（推奨案）。`$4C59` は実行で著作権の画面だと [C] になってから入れる |
+| Q48 | `intro_skip.max_frames` | 測って北米版と同じ余裕の割合（4000／約 2400）を掛け、丸める（推奨案） |
+| Q49 | 試験 | 道具 `--intro-log` と `intro_log_ysjp`（北米版の対照つき）、プレイヤーの試験 `app_intro_ysjp`（推奨案） |
+| Q50 | 働き `options menu closed during the opening` | 北米版と同じにする（推奨案）。試験は `--menu-press` |
+| Q51 | 実 BIOS の System Card の画面（今までは `--bios` があるとオープニングの早送りは最初から無効：`main.c`） | **Skip intro のとき、BIOS の画面の RUN も自動で押す**（推奨案ではなかった案。System Card 3.0 が RUN を受け付ける時点を実行で確かめる） |
+
+### 19.3 確かめた値 [C]
+
+- 台本のループ `$59B5`（`B2 62 C9 FF`）、メインメニューのルーチン `$494C`（`A9 08 8D BE 2E`）、マスク `$2EBE`：`03_disc_analysis.md` の 5.5。
+- 実行（`ys_trace_jp --ram-access`、起動の台本 4000 フレーム。profile を読まない）：
+  - 台本のループは bank $80（窓 2）の `$59B5` で `LDA ($62)` を読み、ポインタ $2062/$2063 は `$59AE`・`$59B3`・`$59BC` が書く。→ `bank`・`script`。
+  - ボタンのルーチン `$48A1`：`LDA $3A; BEQ; CMP #$FF; BEQ; DEC $3A; …; LDA $2228; STA $39; AND $2EBE; BEQ; SMB0 $24; RTS`（北米版の
+    `$48A1` と同じ形、マスクだけ $2EBE）。→ `lock` $203A、`flags` $2024、`hurry` bit 0（03 の [A] が [C] になった）。
+  - マスクを書くのは `$48CA`・`$4915`（$0F）と `$494E`（$08、メニュー）：北米版と同じ並び。
+- `--intro-log`（19.5）：日本版の台本の画面のフェードは `$4C59`（`18 06 00 00 05 00 00 FF 00`）の 1 つだけ（起動の台本で 657）。北米版の
+  著作権 `$4D3D` と同じバイトで、マスクを置く 160 フレーム後（北米版 1459 → 1619、日本版 495 → 657）。その後の画像（680・900）は
+  「Copyright © 1987,1988 Falcom / © 1989 HUDSON SOFT」の画面。それより前（450・600）は真っ黒。→ `screens[COPYRIGHT]` = `$4C59`。
+  NEC とロゴは 0（日本版にない）。
+- System Card 3.0 の画面（BIOS を走らせ、RUN を押す前の 290 フレームの `--ram-access`）：bank $01（窓 6）の `$C8C4` で
+  `LDA $222D; CMP #$08; BEQ; CMP #$04; BNE`（290 フレームで 42460 回）。$222D は BIOS の VSync のパッドの読み（`$E4D8`）が書く
+  「新しく押されたボタン」。→ `intro_skip.bios_wait_*`。
+- `max_frames`：YsIandII_JP の Skip intro は RUN を 4・361・491 で押し（BIOS の画面、著作権、女神の前）、918 でメニューに止まる。
+  918 × 4000/2400 = 1530 を百の位で切り上げて **1600**（余裕の割合は設計の値）。
+- 北米版の値は 1 つも写していない（同じ番地 $494C・$2062・$203A・$2024 は、日本版のディスクと実行で別に確かめた）。
+
+### 19.4 作ったもの
+
+- `runtime/profile/profile_jp.c`：`k_intro`、`k_intro_skip`。`ys_profile.h`：`YsIntroOp.addr` の 0 の意味、`YsIntroSkipProfile` に
+  `bios_wait_bank`・`bios_wait_pc`・`bios_wait_sig`（北米版の profile は変えていない：0＝知らない）。
+- `runtime/app/ys_intro.c`：番地 0 の画面を飛ばす。BIOS の待ちループのフック（ディスクの最初のプログラムの前だけ）と
+  `ys_intro_bios_known`・`ys_intro_bios_wait`。
+- `runtime/app/intro_skip.c`：`intro_init(…, bios)`、`intro_auto_pad(…, bios_wait)`（読み込み中の画面で BIOS が待っていれば RUN）、
+  `intro_frame(…, disc_started)`。画面ごとの送り（Skip intro が Off）で実 BIOS のときは、System Card の画面はプレイヤーのもの
+  （Enter・I は BIOS に届き、送りの頼みは受けない）で、ディスクの最初のプログラムから働く。
+- `runtime/main.c`：早送りの条件を `!bios_path` から `!bios_path || ys_intro_bios_known()` に。北米版の profile は BIOS を知らないので、
+  北米版を `--bios` で動かしたときは今までどおり早送りなし。BIOS なしの北米版は同じ動き（`bios` 0、`bios_wait` 0、`disc_started` 1 と同じ）。
+- `tools/trace/ys_intro_log.c`（`--intro-log`、両方の版で共通。`pce_trace`・`ys_trace`・`ys_trace_jp`）。
+- 試験：`tools/trace/run_intro_log_test.py`（`intro_log_ysjp`）、`tools/app/run_intro_bios_test.py`（`app_intro_ysjp`）、
+  `app_tests` の intro（BIOS の 2 つの場合を足した）、`profile_ysjp` の部分の一覧、`FEATURES_OFF`・`BEHAVIOURS_OFF`。
+
+### 19.5 試験の定義と結果（macOS）
+
+- `intro_log_ysjp`（`console`、`jp`）：北米版（BIOS なし、2400 フレーム）の 4 つのフェードと画面（NEC 245、ロゴ 474、著作権 1619、
+  RUN の受け付け 1459）、日本版（起動の台本、3000 フレーム）の `$4C59(FF)@657`、著作権 657、メニュー 2923、RUN 495、最初のプログラム 362。
+  わざと日本版の著作権の番地を北米版の `$4D3D` にすると `jp: FAILED: copyright = -1, expected 657` で失敗する [C]。
+- `app_intro_ysjp`（`console`、`jp`、`--turbo`）：Skip intro（ini の `intro_to_menu=1`）で RUN 4-6・361-362・491-492、918 で停止、同じ RUN の
+  記録と同じ状態。画面ごとの送りで BIOS の画面（100）の頼みは受けず、状態は頼みなしと同じ。Esc は 100（プログラム -1）と
+  1000（$04）で閉じたまま、5000（$08）で開く。
+- `app_tests menu` の intro（`app_menu`、quick）：北米版の確かめはそのまま、BIOS の 2 つの場合を足した。
+- T1（`tools/profile_values.py ac31996`）：差 27 件はすべて日本版の intro・intro_skip に新しく入った数。`profile_usa.c` は変えていない。
+- 北米版の試験の定義（`app_intro_ys`・`app_menu_intro_ys` など）は変えていない。
+- 結果：`scripts/build.sh --test-all`（負荷 8 から 2.9 へ下がる中で）：125 本、失敗 0、走らない 1（`perf_ys`：基準 `build/perf_ref/hle` が
+  ない。前と同じ）。北米版の `app_intro_ys`・`app_menu_intro_ys`・`session_ys_*`・`recomp_lockstep_ys*` も合格。本数：`jp` 31 本
+  （3C-10 より 2 本多い）、`usa` 82 本。B8-1 は開いたまま（終わりの負荷 2.90）。
+
+### 19.6 未解決・注意
+
+- System Card の画面で RUN を待つループは System Card 3.0（CRC 6D9A73EF）で確かめた。違う BIOS ではコードのバイトが合わず、
+  Skip intro は RUN を押さずに上限（1600）で諦めて画面を見せる [A]（試していない）。
+- 画面ごとの送りで System Card の画面に 1600 フレームより長くいると、その画面では設定画面が開く（`ys_screen_in_opening` はプログラム -1
+  を上限まで「オープニング」とみる）。ディスクが動けばまた閉じる。
+- Skip intro の自動の RUN はセッションの記録に残る（北米版と同じ）。
+- 日本版の画面ごとの送りで止まるのは著作権の画面だけ（日本版には NEC とロゴの画面がない）。
+
+### 19.7 次
+
+- ユーザーの確かめ（W3C-11b を macOS で）：`YsIandII_JP.app` で Skip intro を On にして起動し直し、メニューまで飛ぶこと。Off で、
+  System Card の画面で RUN を押した後、Enter で著作権の画面まで飛ぶこと。W3C-10b（Resume）もまだ。
+- 18.8 の残り：`dialog`（S1 待ち）・`music`（S6 待ち）・`equip`・`launcher_sfx`（オープニングの流れは 19.3 で [C] になったので、
+  RUN を押すフレームを確かめやすくなった）、記録 S1・S5・S6、ステートセーブ・ロードの提案。`menu_font` は 3D。
 - B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。

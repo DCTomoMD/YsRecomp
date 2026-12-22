@@ -20,6 +20,7 @@
 
 typedef struct YsIntro {
     IntroScreen screen; /* the last screen the script started (only moves forward) */
+    int bios_wait;      /* the System Card screen's loop waiting for RUN ran since ys_intro_bios_wait was last called */
 } YsIntro;
 
 void ys_intro_init(YsIntro *s);
@@ -27,5 +28,9 @@ void ys_intro_init(YsIntro *s);
 void ys_intro_hook(YsIntro *s, Pce *pce, int program);
 /* Would the game take RUN if it were pressed now? (also 0 if it already took it and has not handled it yet) */
 int ys_intro_run_accepted(const Pce *pce, int program);
+/* Is the real BIOS known (g_ys_profile.intro_skip->bios_wait_pc)? Without it the intro is not skipped with --bios */
+int ys_intro_bios_known(void);
+/* Did the System Card screen's loop wait for RUN since the last call (before the disc's first program)? Clears it */
+int ys_intro_bios_wait(YsIntro *s);
 
 #endif

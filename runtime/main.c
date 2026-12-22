@@ -805,7 +805,8 @@ static uint8_t intro_buttons(uint8_t pad)
     }
     g_emu.intro_block &= pad;
     /* Straight to the menu: the RUN the intro presses by itself */
-    uint8_t auto_pad = intro_auto_pad(&g_emu.intro, ys_intro_run_accepted(&g_pce, g_ys_screen.program));
+    uint8_t auto_pad = intro_auto_pad(&g_emu.intro, ys_intro_run_accepted(&g_pce, g_ys_screen.program),
+                                      ys_intro_bios_wait(&g_ys_intro));
     if (auto_pad != g_emu.intro_auto_prev)
         printf("Straight to menu: RUN %s on frame %ld\n", auto_pad ? "pressed" : "released", g_emu.frames_done);
     g_emu.intro_auto_prev = auto_pad;
@@ -992,7 +993,7 @@ static int emu_run_frame(void)
 #ifdef PCE_APP_YS
     SDL_SetAtomicInt(&g_emu.opening, !g_emu.lockstep_on && g_pce.cd &&
                                          ys_screen_in_opening(g_ys_screen.program, frames_done));
-    int intro_stop = intro_frame(&g_emu.intro, g_ys_intro.screen);
+    int intro_stop = intro_frame(&g_emu.intro, g_ys_intro.screen, g_ys_screen.program != -1);
     if (g_emu.intro.fast)
         return 0; /* fast forward: no sound and no image until the next screen */
     if (intro_stop) {
@@ -3139,9 +3140,11 @@ int main(int argc, char **argv)
         g_emu.audio_log = getenv("PCE_AUDIO_LOG") != NULL;
 #ifdef PCE_APP_YS
         g_emu.pause_at = menu_test_frame;
-        /* Skipping the intro: only in the player version (without --bios, which first shows the System Card screen)
-         * and without a button script (--input); lockstep lacks the hooks that tell the screen (app/ys_intro.h) */
-        intro_init(&g_emu.intro, !bios_path && !input_path && !lockstep_on && g_pce.cd, skip_intro);
+        /* Skipping the intro: only in the player version (without --bios, which first shows the System Card screen,
+         * unless the profile knows that screen: app/intro_skip.h) and without a button script (--input); lockstep lacks
+         * the hooks that tell the screen (app/ys_intro.h) */
+        intro_init(&g_emu.intro, (!bios_path || ys_intro_bios_known()) && !input_path && !lockstep_on && g_pce.cd,
+                   skip_intro, bios_path != NULL);
         SDL_SetAtomicInt(&g_emu.opening, !lockstep_on && g_pce.cd);
         if (g_emu.intro.to_menu)
             printf("Straight to the menu (Skip intro option): fast-forward from frame 0.\n");
