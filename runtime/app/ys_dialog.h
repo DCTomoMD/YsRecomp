@@ -25,6 +25,9 @@ int ys_dialog_wait_at(const Pce *pce);
 /* The option's Pce.game_patch: at the speed test, speed 0 */
 void ys_dialog_patch(Pce *pce);
 
+/* The option when the settings file does not have it (each edition's: g_ys_profile.dialog; 0 without that part) */
+int ys_dialog_default(void);
+
 /* Turns the option on (on = 1) or off in the console */
 void ys_dialog_set(Pce *pce, int on);
 

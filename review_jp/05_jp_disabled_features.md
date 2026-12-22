@@ -30,7 +30,7 @@
 | `crop` | `crop`, `hud_background` | 使える | screen, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。パネルの最大 HP・次のレベルの RAM とタイルは、ゲームがパネルに書くものから [C]：`06_phase3c_plan.md` の 16 章、試験 `panel_flow_ysjp`。frame の絵は北米版と地図の外が画素まで同じ：`app_crop_ysjp`。違い：HUD の NEXT の数字は、`menu_font` が無効なので代わりのフォントで描く（北米版はゲームのフォント）。日本版の Ys II（$30）の画面は働き `Ys II framed screen` として無効：3 章。M.P のタイル `tile_m` は UNKNOWN（Ys II だけ）） |
 | `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。枠とパネルをフェードに合わせて暗くする部分（働き `border and panel follow the map fade`、3 章）も、3C-8a から Ys I とロード画面で働く |
 | `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
-| `instant dialog` | `instant_dialog` | 灰色 | dialog | dialog | 無効（値はディスクの上で確かめた [C] が、起動の台本では遅い文字が出ず試験が作れない。記録 S1 を待つ：06 の 9 章） |
+| `instant dialog` | `instant_dialog` | 使える | dialog | — | **使える**（2026-12-22、Phase 3C-12。初期値はオフ（北米版はオン）：profile の `dialog.on_by_default`、ユーザーの決定。値はディスクの上で [C]、Ys I（$08）の遅い文字は記録で確かめた：`06_phase3c_plan.md` の 20 章、試験 `dialog_ysjp`。Ys II（$30）と $01・$52 の場所はディスクのバイトだけで、実行ではまだ見ていない） |
 | `reward popups` | `reward_popups` | 使える | reward, common, engine, panel, windows | — | **使える**（2026-12-20、Phase 3C-9。フックの PC・バンク・コードのバイトは `03_disc_analysis.md` の 5.7 の [C]、撃たれた歩く者の RAM は撃破のコードの `LDX $22` と実行（撃破のフレームに HP が 0 になったただ 1 体）で [C]：`06_phase3c_plan.md` の 17 章、試験 `reward_check_ysjp`。プレイヤーで記録の 47 回の撃破すべてにポップアップが出る：`app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない。Ys II のフックの行はディスクのバイトだけで、実行ではまだ見ていない） |
 | `enemy bars` | `enemy_hp_bars` | 使える | engine, common, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。HP と最大 HP は 3C-8b で [C]、パネルは 3C-8c で [C]。プレイヤーで記録の戦闘にバーが出る：試験 `app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない） |
 | `intro skip` | `intro_to_menu` | 使える | intro, intro_skip, screen | — | **使える**（2026-12-22、Phase 3C-11。台本のループ・メニューのルーチン・マスクは `03_disc_analysis.md` の 5.5 の [C]、lock・flags・hurry は実行（`--ram-access`、ボタンのルーチン $48A1）で [C]。日本版の台本の画面のフェードは著作権の画面の 1 つだけ（NEC とロゴの画面はない）。実 BIOS の System Card の画面で RUN を待つループも profile に入れ、Skip intro はそこでも RUN を押す：`06_phase3c_plan.md` の 19 章、試験 `intro_log_ysjp`・`app_intro_ysjp`。画面ごとの送り（Enter）は、System Card の画面では働かず（RUN はプレイヤーが押す）、ディスクが動き出してから働く。日本版の送りの止まる画面は著作権の画面だけ） |
@@ -39,10 +39,10 @@
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 5 行。件数の行は `--features` だけが出す
-  （`profile jp: 5 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 4 行。件数の行は `--features` だけが出す
+  （`profile jp: 4 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
   使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
-  なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6）。
+  なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6、3C-12 で `instant dialog` が使えるようになるまでは 5）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -82,6 +82,8 @@
 - 3C-11（2026-12-22）：intro と intro_skip を入れた（`intro skip` が使える）。`options menu closed during the opening` が働き、
   無効な働きは 1 つ（`Ys II framed screen`）。無効な機能は 5 つ（visual equipment、instant dialog、CD track switch fix、
   launcher sound effects、game font in the menu）。
+- 3C-12（2026-12-22）：dialog を入れた（`instant dialog` が使える）。働きの行は変わらない（1 つ）。無効な機能は 4 つ（visual equipment、
+  CD track switch fix、launcher sound effects、game font in the menu）。
 
 ---
 
@@ -91,7 +93,7 @@
 
 | 試験 | ROM | 確かめること |
 |---|---|---|
-| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（11 行）と `BEHAVIOURS_OFF`（5 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
+| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（4 行）と `BEHAVIOURS_OFF`（1 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
 | `app_features_ys`（quick） | 不要 | 北米版は 0 件。期待値は 3B の前と同じ |
 | `app_menu_disabled`（quick） | 不要 | 灰色の項目を矢印が飛ばす |
 | `app_start_ysjp`（quick） | 日本版と BIOS | 起動時のログに出た無効な機能の設定の項目が、ini にない（3B-8、4.2） |

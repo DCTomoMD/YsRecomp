@@ -62,13 +62,14 @@ System Card から作ったファイルを使ってください。
 日本版のディスクでまだ確かめていない値を読む機能は、切ってあります
 （推測の値で動かさないため）。オプションメニューでは灰色の「Off」で表示され、
 選べません。今使えないのは次のとおりです。
-- Smooth motion（なめらかな動き）、Crop border（枠の切り取り）、
-  Smooth fades（なめらかなフェード）、Visual equipment（装備の見た目）、
-  Instant dialog（文字の一括表示）、Reward popups、Enemy HP bars、
-  Skip intro（オープニングを飛ばす）、メニューの音楽、
-  スタートメニューとオプションメニューの効果音、
-  メニューでのゲームの文字（メニューは簡単な英字で出ます）。
-- オープニングの間でもオプションメニューが開きます（北米版は開きません）。
+- Visual equipment（装備の見た目）。
+- スタートメニューの効果音、メニューでのゲームの文字
+  （メニューは簡単な英字で出ます）。
+- CD の曲が替わるときの雑音の直し。
+- イース II の画面では、Crop border（枠の切り取り）、Enemy HP bars、
+  Reward popups。
+Instant dialog（文字の一括表示）は使えますが、最初はオフです。オンにするには、
+オプションメニューの Gameplay で変えます。
 YsIandII_JP.exe --features で、切ってある機能の一覧が出ます。
 
 

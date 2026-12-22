@@ -8,12 +8,12 @@ and changes the game itself; the session notes the option ("# dialog <frame> <0|
    --dialog-log counts per-letter waits.
 2. The same session with "# dialog 0 1": no per-letter waits, speeds zeroed, and the recompiled code equal to the
    interpreter with the option on both (lockstep).
-3. YsRecomp records the configuration's option in the session (instant_dialog=1, the default: "# dialog 0 1"; 0: no
-   line).
+3. YsRecomp records the configuration's option in the session (instant_dialog=1: "# dialog 0 1"; 0: no line).
 
 Usage: run_dialog_test.py YS_TRACE YSRECOMP CUE BIOS SESSION.txt FRAMES FOLDER [--name NAME] [--bram FILE.brm]
   --name: the test's name in the last line (default dialog_ys; the JP edition's test, Phase 3C-3: dialog_ysjp)
   --bram: the save the session starts from (its "# save:" line), for the trace tool
+Without the disc or the BIOS file: exit code 77 (skipped).
 """
 import glob
 import os
@@ -65,6 +65,10 @@ def main():
         return 2
     ys_trace, ysrecomp, cue, bios, session, frames, work = args
     ys_trace, ysrecomp = os.path.abspath(ys_trace), os.path.abspath(ysrecomp)
+    for path in (cue, bios):
+        if not os.path.isfile(path):
+            print(f"{test_name}: {path} not found: test skipped.")
+            return 77
     os.makedirs(work, exist_ok=True)
     ok = True
 

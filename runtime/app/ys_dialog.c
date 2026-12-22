@@ -23,6 +23,11 @@ static int sig_ok(const Pce *pce, uint16_t test)
     return 1;
 }
 
+int ys_dialog_default(void)
+{
+    return g_ys_profile.dialog ? g_ys_profile.dialog->on_by_default : 0; /* NULL in the profile: the feature is off */
+}
+
 int ys_dialog_at(const Pce *pce)
 {
     return sig_ok(pce, pce->cpu.pc);

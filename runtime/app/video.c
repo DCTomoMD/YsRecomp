@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/ys_dialog.h"
+
 void video_defaults(VideoSettings *v)
 {
     memset(v, 0, sizeof(*v));
@@ -15,7 +17,7 @@ void video_defaults(VideoSettings *v)
     v->equipment = 1;
     v->enemy_bars = 1;
     v->reward_popups = 1;
-    v->instant_dialog = 1;
+    v->instant_dialog = ys_dialog_default();
     /* distribution default (user request, 2026-11-05): Fill with the HUD on the Shadow background, no CRT */
     v->crop = CROP_FILL;
     v->hud_bg = CROP_HUD_SHADOW;
@@ -78,7 +80,7 @@ int video_load(Config *cfg, VideoSettings *v)
     v->equipment = config_get_int(cfg, "visual_equipment", 1, 0, 1);
     v->enemy_bars = config_get_int(cfg, "enemy_hp_bars", 1, 0, 1);
     v->reward_popups = config_get_int(cfg, "reward_popups", 1, 0, 2);
-    v->instant_dialog = config_get_int(cfg, "instant_dialog", 1, 0, 1);
+    v->instant_dialog = config_get_int(cfg, "instant_dialog", ys_dialog_default(), 0, 1);
     int w, h;
     char tail;
     if (sscanf(config_get(cfg, "resolution", ""), "%dx%d%c", &w, &h, &tail) == 2 && w >= 320 && h >= 240 &&

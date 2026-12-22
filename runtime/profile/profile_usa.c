@@ -157,6 +157,7 @@ static const YsDialogProfile k_dialog = {
     .sig_test = 10, /* the LDA $27F6,X before the BEQ */
     .sig_wait = 23, /* the JSR $402A */
     .speed = 0x27F6,
+    .on_by_default = 1,
 };
 
 /* docs/ys_notes.md, "Game fades" */

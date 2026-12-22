@@ -158,6 +158,7 @@ typedef struct YsDialogProfile {
     uint8_t sig_test;    /* byte of sig at test_pc */
     uint8_t sig_wait;    /* byte of sig of the wait (the text waits for the next frame for the next letter) */
     uint16_t speed;      /* speed of the text task, index X */
+    uint8_t on_by_default; /* instant_dialog when the settings file does not have it (Phase 3C-12: each edition's) */
 } YsDialogProfile;
 
 /* app/ys_fade.c: the game's fade routines, found by their code in any bank of the CD RAM (0xFFFF = any byte) */

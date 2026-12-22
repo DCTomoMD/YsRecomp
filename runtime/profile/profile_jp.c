@@ -257,6 +257,20 @@ static const YsPanelProfile k_panel = {
     .tile_bar_red = 507,
 };
 
+/* app/ys_dialog.c (Phase 3C-12, review_jp/06_phase3c_plan.md chapter 20): 03, 5.6 [C] (the 26 bytes found on the Japanese
+ * disc, at these three places); run: the slow text at the start of Ys I (program $08, $5BCD) in the user's recording
+ * session_20261218_161957. The other two programs' places: the disc's bytes only, not seen running */
+static const YsDialogProfile k_dialog = {
+    .bank = 0x80,
+    .test_pc = { 0x5894, 0x5BCD, 0x5BD2 }, /* programs $01 and $52, $08 (Ys I), $30 (Ys II) */
+    .sig = { 0xBD, 0xF6, 0x27, 0x18, 0x7D, 0x26, 0x28, 0x9D, 0x26, 0x28, 0xBD, 0xF6, 0x27,
+             0xF0, 0x1D, 0xBD, 0x26, 0x28, 0x38, 0xE5, 0x92, 0xB0, 0x12, 0x20, 0x2A, 0x40 },
+    .sig_test = 10, /* the LDA $27F6,X before the BEQ */
+    .sig_wait = 23, /* the JSR $402A */
+    .speed = 0x27F6,
+    .on_by_default = 0, /* the user's choice (06, 20.2): the text letter by letter, as the game shows it */
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
@@ -271,6 +285,7 @@ const YsProfile g_ys_profile = {
     .reward = &k_reward,
     .intro = &k_intro,
     .intro_skip = &k_intro_skip,
-    /* music, dialog, equip, menu_font,
+    .dialog = &k_dialog,
+    /* music, equip, menu_font,
      * launcher_sfx, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

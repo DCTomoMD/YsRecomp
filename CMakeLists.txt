@@ -171,10 +171,11 @@ add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_B
 # The JP profile linked alone (no ROM): its identity, BIOS policy (required) and disc are given, every feature part
 # is NULL (review_jp/04_phase3b_plan.md, 3B-2) but those confirmed in Phase 3C: fade (3C-5, 06 chapter 11), scroll and
 # windows (3C-7, 06 chapter 13), screen (3C-8a, 06 chapter 14), common and engine (3C-8b, 06 chapter 15), panel (3C-8c,
-# 06 chapter 16), reward (3C-9, 06 chapter 17), intro and intro_skip (3C-11, 06 chapter 19). Label jp
+# 06 chapter 16), reward (3C-9, 06 chapter 17), intro and intro_skip (3C-11, 06 chapter 19), dialog
+# (3C-12, 06 chapter 20). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip,dialog)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -223,8 +224,9 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-8b: the engine and common parts on: smooth motion works, enemy bars wait for the panel (06 chapter 15)
     # Phase 3C-8c: the panel part on: crop and enemy bars work (06 chapter 16)
     # Phase 3C-9: the reward part on: reward popups work (06 chapter 17)
+    # Phase 3C-12: the dialog part on: instant dialog works, off by default (06 chapter 20)
     FEATURES_OFF "visual equipment=equip"
-    "instant dialog=dialog" "CD track switch fix=music"
+    "CD track switch fix=music"
     "launcher sound effects=launcher_sfx" "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12).
     # Phase 3C-11: the intro and intro_skip parts turn on "intro skip" and "options menu closed during the opening"
@@ -379,6 +381,17 @@ if(PYTHON_EXE AND TARGET YsIandII_JP AND TARGET ys_trace_jp)
     set_tests_properties(app_menu_chip_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "menu_chip_jp_test: OK"
         SKIP_RETURN_CODE 77 LABELS jp)
 endif()
+# Phase 3C-12: the dialog part of the JP profile (review_jp/06_phase3c_plan.md chapter 20). dialog_ysjp: the same check as
+# dialog_ys on the user's JP recording (the slow text at the start of Ys I, frames 6507-7522): waits per letter as
+# recorded; with "# dialog 0 1", none, the lockstep equal; YsIandII_JP writes the configured option into the session. Label jp.
+if(PYTHON_EXE AND TARGET ys_trace_jp AND TARGET YsIandII_JP)
+    add_test(NAME dialog_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_dialog_test.py"
+        $<TARGET_FILE:ys_trace_jp> $<TARGET_FILE:YsIandII_JP> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.txt" 7600 "${CMAKE_BINARY_DIR}/dialog_ysjp"
+        --name dialog_ysjp --bram "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261218_161957.brm")
+    set_tests_properties(dialog_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "dialog_ysjp: OK" SKIP_RETURN_CODE 77 LABELS jp)
+endif()
+
 # Phase 3C-11: the intro and intro_skip parts of the JP profile (review_jp/06_phase3c_plan.md chapter 19). intro_log_ysjp:
 # --intro-log on the boot script: the script's only screen fade ($4C59, the copyright, frame 657), the screens and the main
 # menu app/ys_intro.c reports from the profile, the 1st frame the game takes RUN; the USA disc (no BIOS) as the control
@@ -450,7 +463,7 @@ set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game ses
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
     scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
     intro_log_ysjp app_intro_ysjp)
-set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
+set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys
     equip_ys1 equip_ys2 battle_ys2 equip_blue_monster_ys equip_yellow_monster_ys equip_monster_back_ys equip_list_ys

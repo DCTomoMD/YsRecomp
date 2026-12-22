@@ -1,7 +1,7 @@
 # Phase 3C の計画：日本版のディスクの地図、生成 C、profile の部分を入れて機能を有効にする
 
 作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。3C-3（9 章、2026-12-20）は
-道具だけ：`dialog` は起動の台本で遅い文字が出ないので無効のまま、記録 S1 を待つ。3C-4（10 章）も道具だけ（`music`、記録 S6 を待つ）。
+道具だけ（`dialog` は 3C-12、20 章で有効にした）。3C-4（10 章）も道具だけ（`music`、記録 S6 を待つ）。
 3C-5（11 章、2026-12-20）で `fade` を有効にした（smooth fades が使える）。
 前提の資料：`03_disc_analysis.md`（Phase 2 の値。以下「03」）、`04_phase3b_plan.md` の 17 章（3B のまとめ）、
 `05_jp_disabled_features.md`（無効な機能と働きの表）、`02_build_layout.md` の 4.3・6 章。
@@ -69,7 +69,7 @@
 
 | 段 | 部分 | 有効になるもの | 値の状態（03） | 注意 |
 |---|---|---|---|---|
-| 3C-3 | `dialog` | instant dialog | シグネチャ・`SPEED` $27F6・PC 3 つが [C]（5.6） | ゲームを変える唯一の機能。セッションの `# dialog` を日本版でも確かめる |
+| 3C-3 | `dialog` | instant dialog | シグネチャ・`SPEED` $27F6・PC 3 つが [C]（5.6） | **済み（20 章、3C-12）**：手元の記録に遅い文字があり、有効にした（初期値はオフ）。ゲームを変える唯一の機能。セッションの `# dialog` を日本版でも確かめる |
 | 3C-4 | `music` | CD track switch fix（3C-3 までの名前は menu music。誤り：10 章） | `MUSIC_PC` $425D、`MUSIC_FADE_PC` $4260 [C]（5.4） | 道具だけ、無効のまま（10 章）。記録 S6 を待つ |
 | 3C-5 | `fade` | smooth fades | 命令列は [C]。`RAM_COLORS` $3C00、$221F、$2220、$2223 は [A] → 3C-2 で [C] にしてから | **済み（11 章）**：8.6 の対では [U] のまま。実行のデータの流れで [C] にして有効 |
 | 3C-6 | `screen` | （crop の一部、働き「オープニングの間は設定画面を開かない」は `intro_skip` も要るので 3D） | `BOOT_PC`・`LOADER_PC`（JSR 先 $417E）[C]。プログラム $01・$04 の役割は [A]、画面の幾何は [U] | **道具だけ、無効のまま（12 章）**：$01・$04 は実行で [C]。`screen` だけで枠とパネルのフェードが働き、その範囲（幾何）が [U] なので 3C-8 で入れる。**3C-8a で入れた（14 章）**：$08・$01 の幾何は [C]、Ys II の $30 は UNKNOWN |
@@ -130,6 +130,9 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-10b | 3C-10 | `.\build\Release\YsIandII_JP.exe` で戦闘の場面まで遊び、Esc → Resume を何度か繰り返す | 閉じるたびに画面（背景・HUD）が戻り、操作できる。メニューの間も BGM（チップ音楽の曲なら）が鳴り続ける |
 | W3C-11a | 3C-11 | `ctest --test-dir build -C Release -R "^intro_log_ysjp$\|^app_intro_ysjp$\|^app_intro_ys$\|^app_menu_intro_ys$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure`（`app_intro_ys`・`app_menu_intro_ys` はほかの試験と同時に動かさない） | 6 本とも合格。`intro_log_ysjp`：usa `screen fades 4: $4C4A(02)@245 $4C6D(01)@474 $4CB0(04)@811 $4D3D(FF)@1619`、jp `screen fades 1: $4C59(FF)@657`、`menu 2923`。`app_intro_ysjp`：RUN 4-6・361-362・491-492、`stopped on frame 918` |
 | W3C-11b | 3C-11 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay（オープニングの後で）→ Skip intro を On にし、終了してもう一度起動 | System Card の画面が一瞬で過ぎ、2 秒ほどでタイトルのメニュー（新しく始めるか続きからか）が出る。Skip intro を Off に戻すと、System Card の画面で自分が RUN を押し、Enter で著作権の画面まで飛ばせる |
+| W3C-12a | 3C-12 | `ctest --test-dir build -C Release -R "^dialog_ys(jp)?$\|^profile_ysjp$\|^app_features_ysjp$\|^app_start_ys(jp)?$" --output-on-failure` | 6 本とも合格。`dialog_ysjp`：`session as recorded: (3, 452, 389, 0, 'off')`、`with '# dialog 0 1': (2, 95, 0, 7, 'on')`、`dialog_ysjp: OK` |
+| W3C-12b | 3C-12 | `.\build\Release\YsIandII_JP.exe --features` | `instant dialog` の行がない。`4 of 12` |
+| W3C-12c | 3C-12 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay → Instant dialog を On にし、新しいゲームを始める | 項目は灰色でなく、最初は Off。On にすると船の場面のサラの文字が 1 文字ずつでなく一度に出る |
 
 ## 5. 危険と扱い
 
@@ -454,6 +457,8 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
   `app_prep_ys` も今回は合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま。
 
 ### 9.6 記録 S1 が来たら（3C-3 の残り）
+
+**済み（2026-12-22、3C-12、20 章）**：S1 の代わりに、すでにある記録 `session_20261218_161957` で確かめて有効にした。
 
 1. `games/ys_jp/sessions/` の S1（町で話す。`# edition: jp`）で `ys_trace_jp --frame --dialog-log` を動かし、遅い文字の区間と
    1 文字ずつの待ちが出ることを確かめる（そのときに `profile_jp.c` に 9.3 の値を入れる）。
@@ -1442,8 +1447,97 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 
 ### 19.7 次
 
-- ユーザーの確かめ（W3C-11b を macOS で）：`YsIandII_JP.app` で Skip intro を On にして起動し直し、メニューまで飛ぶこと。Off で、
+- （On と W3C-10b は**済み**、2026-12-22、20.8。Off で Enter の送りはまだ）ユーザーの確かめ（W3C-11b を macOS で）：`YsIandII_JP.app` で Skip intro を On にして起動し直し、メニューまで飛ぶこと。Off で、
   System Card の画面で RUN を押した後、Enter で著作権の画面まで飛ぶこと。W3C-10b（Resume）もまだ。
 - 18.8 の残り：`dialog`（S1 待ち）・`music`（S6 待ち）・`equip`・`launcher_sfx`（オープニングの流れは 19.3 で [C] になったので、
   RUN を押すフレームを確かめやすくなった）、記録 S1・S5・S6、ステートセーブ・ロードの提案。`menu_font` は 3D。
 - B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+## 20. 3C-12 の結果（2026-12-22、macOS arm64）：`dialog` を入れた（instant dialog が使える。初期値はオフ）
+
+### 20.1 始める前
+
+- 3C-11 はユーザーがコミットした（`bd163d1`）。
+- B8-1：1 分の負荷の平均 9.47（5 分 5.13、15 分 3.68）。2 を下回っていないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- 手元の日本版の記録 4 本（Git の 2 本と、プレイヤーの書き込み先にだけある `session_20261220_182213`・`session_20261221_234146`）を、
+  profile を読まない `--ram-access`・`--data-flow` で調べた（読み取りだけ）[C]：
+  - 遅い文字：3 本（`20261218_161957`・`20261220_180750`・`20261220_182213`）で、$08 の速度の試験の後の `LDA $2826,X`（$80:5BD2）が
+    動く。速度が 0 でないときだけ通る所。→ S1 を待たずに `dialog` を確かめられる。
+  - CD のフェードの途中の曲替え：4 本ともない。`$0D` のフェードの後に来るのは読み込み（$0FCC）で、曲の命令はフェードを戻した（$00）
+    後。`20261220_180750` の 221.4 秒の `$0D` は、町へ入る場面のもの（絵で見た）。→ `music` は S6 を待つまま。
+
+### 20.2 決めたこと（2026-12-22、ユーザーの回答）
+
+| # | 問い | 答え |
+|---|---|---|
+| Q52 | 19.7 の残りのどれを先にするか | `dialog`（推奨案） |
+| Q53 | この会話の範囲 | `dialog` だけ（推奨案） |
+| Q54 | 日本版の `instant_dialog` の初期値（ini に項目がないとき） | **オフ**（推奨案ではなかった案）。北米版はオンのまま。値は profile の `dialog.on_by_default` に置く（コードは版を尋ねない） |
+| Q55 | 試験の記録 | 今ある記録（推奨案） |
+
+### 20.3 確かめた値 [C]
+
+- 値は 9.3（03 の 5.6）のもの。`--dialog-log`（`20261218_161957`、18000 フレーム）：遅い区間 5、待ち 1451 回。
+
+| 記録 | フレーム | タスク（X） | 速度 | 場面 |
+|---|---|---|---|---|
+| `20261218_161957` | 6506-6891、7109-7114 | $09 | $03-$0C | 始まりの船（「私は占い師のサラ。」） |
+| 同 | 7526-7720 | $09 | $03 | 絵は見ていない |
+| 同 | 12429-12985、13179-13815 | $0C | $03 | 12600 の絵はサラの店の会話。13179 からは見ていない |
+| `20261220_180750` | 9368-9735、10199-10363 | $09 | $03-$0C、$03 | 絵は見ていない |
+
+- すべて試験の PC は $5BCD（$08、Ys I）。$5894（$01・$52）と $5BD2（$30、Ys II）は、ディスクのバイトだけで [C]、遅い文字では見ていない。
+  フックは PC・バンク・26 バイトがそろわないと働かないので、違っていれば黙って 1 文字ずつのままになるだけ。
+- 比べる値は $2092（`limit $92`）：engine の `unit` と同じ番地。
+- オンの絵（同じフレーム 6545）：オフは「私は占」まで、オンは「私は占い師のサラ。」の全文。
+
+### 20.4 作ったもの
+
+- `runtime/profile/profile_jp.c`：`k_dialog`。`ys_profile.h`：`YsDialogProfile.on_by_default`。`profile_usa.c`：`on_by_default = 1`
+  （今までコードにあった初期値を移しただけ）。
+- `runtime/app/ys_dialog.c`・`.h`：`ys_dialog_default()`。`runtime/app/video.c`：初期値の 1 の代わりにこれを読む（2 か所）。
+- `CMakeLists.txt`：試験 `dialog_ysjp`、`profile_ysjp` の部分の一覧、`FEATURES_OFF` から `instant dialog` を消した。
+- `tools/trace/run_dialog_test.py`：ディスクか BIOS がなければ 77。`tools/app/run_app_start_test.py`：書き足された `instant_dialog` が版の
+  初期値か（北米版 1、日本版 0）も見る。
+- `package/README_jp.txt`・`README_jp-macOS.txt`：「使えない機能」の一覧が 3B のままだった（3C-5 からの機能も使えないと書いてあった）
+  ので、今の状態に直した。
+
+### 20.5 試験の定義と結果（macOS）
+
+- `dialog_ysjp`（`recomp`、`jp`、約 40 秒）：`20261218_161957` の 7600 フレーム。記録のまま：区間 3、待ち 389、消した速度 0。`# dialog 0 1`：
+  待ち 0、消した速度 7、ロックステップ一致。`YsIandII_JP` の記録は `instant_dialog=1` で `# dialog 0 1`、0 で行なし。
+- わざと壊した値：$08 の PC を北米版の $5BD0 にすると `dialog_ysjp` が失敗（区間 0）。`on_by_default` を 1 にすると `app_start_ysjp` が失敗 [C]。
+- T1（`tools/profile_values.py bd163d1`）：差 27 件は、日本版の dialog に新しく入った数と、`video.c` の初期値の 1（2 か所）が
+  `profile_usa.c` の 1 つになった分。
+- 北米版の試験の `add_test` は変えていない。本数：`jp` 32 本（3C-11 より 1 本多い）、`usa` 82 本。
+- 結果：`scripts/build.sh --test-all --package`（負荷 9〜13 の中で、約 33 分）：126 本、失敗 0、走らない 1（`perf_ys`：基準
+  `build/perf_ref/hle` がない。前と同じ）。やり直しで通った試験はない。`history` の 10 本は動かしていない。`app_prep_ys` も合格したが、
+  負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま。`dist/YsIandII_JP/`・`dist/YsRecomp/` を作り直した
+
+### 20.6 未解決・注意
+
+- ini にすでに `instant_dialog` があれば、その値が使われる（ユーザーの ini は `instant_dialog=0`）。
+- オンにするとゲームの進みが変わる（文字が早く終わる）ので、オフで録った記録をオンで再生すると場面がずれる。記録には `# dialog` が
+  残り、再生は録ったときと同じになる（北米版と同じ）。
+- Ys II とロード画面（$01）・$52 の遅い文字は、記録 S5 などで見たら確かめる。
+
+### 20.7 次
+
+- ユーザーの確かめ（macOS、`dist/YsIandII_JP/YsIandII_JP.app`）：**済み**（20.8）。残り：Skip intro が Off のとき、
+  System Card の画面で RUN を押した後、Enter で著作権の画面まで飛ぶこと（W3C-11b の後半。`app_intro_ysjp` が見るのは、System Card の画面で送りを受けないことまで）。
+- 残り：`launcher_sfx`（カーソルと決定の効果音の番号 [U]。隠れたコンソールは BIOS なしで動く作り（`launcher_sound.c` の
+  `pce_load_cd(p, NULL, …)`）なので、実 BIOS を渡す変更が要る）、`equip`（装備スロット $2C70-$2C72 と装備表 $82:6326 は [C]。
+  Adol の絵を取る記録とパレットの確かめ、`tools/equip` の日本版対応が要る）、`music`（記録 S6 待ち）、記録 S5（Ys II）、
+  ステートセーブ・ロードの提案。`menu_font` は 3D。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+### 20.8 ユーザーの確かめ（2026-12-22、macOS、`dist/YsIandII_JP/YsIandII_JP.app`）
+
+ユーザーが 3 つとも確認できたと報告した（Windows の実機ではまだ [W]）：
+
+| 手順 | 見たもの | 結果 |
+|---|---|---|
+| W3C-12c（3C-12） | Instant dialog が選べて最初は Off。On で、船の場面のサラの文字が一度に出る | OK |
+| W3C-11b のうち On（3C-11） | Skip intro を On にして起動し直すと、タイトルのメニューまで飛ぶ | OK |
+| W3C-10b（3C-10） | 戦闘の場面で Esc → Resume を繰り返しても、背景と HUD が戻り、操作できる | OK |

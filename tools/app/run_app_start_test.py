@@ -32,6 +32,10 @@ import editions  # noqa: E402
 CODE_LINE = {"usa": ("Running the recompiled code", "did not run the recompiled code"),
              "jp": ("Running the recompiled code", "did not run the recompiled code")}
 
+# Per edition: instant_dialog written when the settings file does not have it (g_ys_profile.dialog->on_by_default;
+# review_jp/06_phase3c_plan.md chapter 20)
+DIALOG_LINE = {"usa": "instant_dialog=1", "jp": "instant_dialog=0"}
+
 # The settings keys of the features that have one (runtime/main.c, k_feature_keys), by the name in the start log
 FEATURE_KEYS = {"smooth motion": ("smooth_motion",), "crop": ("crop", "hud_background"),
                 "smooth fades": ("smooth_fades",), "visual equipment": ("visual_equipment",),
@@ -96,6 +100,9 @@ def main():
             if key not in text.splitlines():
                 print(f"FAILED: the configuration does not have {key}")
                 ok = False
+        if DIALOG_LINE[ed.id] not in text.splitlines():
+            print(f"FAILED: the configuration does not have {DIALOG_LINE[ed.id]} (the edition's default)")
+            ok = False
         # B5-3: no key for a disabled feature (the test's ini had none)
         keys = {line.split("=", 1)[0] for line in text.splitlines() if "=" in line}
         disabled = re.findall(r"^profile \w+: feature '([^']+)' disabled", r.stdout, re.M)
