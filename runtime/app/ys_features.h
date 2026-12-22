@@ -43,6 +43,9 @@ typedef enum YsBehaviour {
     /* Phase 3C-8a (chapter 14): Ys II's gameplay program gets the framed layout (crop, the border fade, the
      * equipment and bars that need the framed screen) only when the profile confirms it (screen.game2_program) */
     YS_BEHAVIOUR_YS2_SCREEN,        /* app/ys_screen.c, ys_screen_layout */
+    /* Phase 3C-14 (chapter 22): the visual equipment also on the ice floors (Adol's other palette and the reflection) only
+     * when the profile confirms them (equip.ice_pal); otherwise he is as on the console there */
+    YS_BEHAVIOUR_EQUIP_ICE,         /* app/equip.c, equip_ice_pose, equip_colors */
     YS_BEHAVIOUR_COUNT
 } YsBehaviour;
 

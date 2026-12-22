@@ -4,8 +4,8 @@ For each tool below (no disc, no BIOS, no executable needed; nothing is built or
   1. --help exits with 0 and lists --edition;
   2. --edition with an unknown edition exits with 2 and says so (tools/editions.py), before reading any other
      argument (the dummy paths given are never opened);
-  3. the equipment previews refuse the JP edition with exit code 1 and the reason (its profile's equip part is NULL:
-     UNKNOWN on its disc), and use none of the USA edition's values.
+  3. the equipment previews refuse the JP edition with exit code 1 and the reason (no sessions with the
+     menu open and on the ice for the pages; the game's frames: equip_frames.py), and use none of the USA edition's values.
 make_icon.py has no edition argument: the icon is the same for every edition (review_jp/04_phase3b_plan.md, Q4).
 
 Usage: python tools/app/run_tools_edition_test.py

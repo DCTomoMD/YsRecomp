@@ -290,6 +290,20 @@ static const YsLauncherSfxProfile k_launcher_sfx = {
     .sfx_play_mask = 0x7F,
 };
 
+/* app/equip.c (Phase 3C-14, review_jp/06_phase3c_plan.md chapter 22): the table of items and its values in both games are
+ * the disc's (03, chapter 7 [C]); slots: 06 8.6 [C], and in the user's recording session_20261222_220805 the 1st byte
+ * becomes 0 when the 1st sword is equipped, the 2nd when the 1st shield is. adol_pal: the hero's sprite in that run
+ * (--equip-check). The ice floors were not seen on this disc: ice_pal UNKNOWN */
+static const YsEquipProfile k_equip = {
+    .items_bank = 0x82,
+    .items = 0x6326,
+    .ys1_items = { 0, 5, 10, 15 },
+    .ys2_items = { 0, 6, 12, 18 },
+    .slots = 0x2C70,
+    .adol_pal = 13,
+    .ice_pal = YS_PALETTE_UNKNOWN,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
@@ -306,5 +320,6 @@ const YsProfile g_ys_profile = {
     .intro_skip = &k_intro_skip,
     .dialog = &k_dialog,
     .launcher_sfx = &k_launcher_sfx,
-    /* music, equip, menu_font, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
+    .equip = &k_equip,
+    /* music, menu_font, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

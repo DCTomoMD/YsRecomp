@@ -68,12 +68,12 @@ System Card から作ったファイルを使ってください。
 日本版のディスクでまだ確かめていない値を読む機能は、切ってあります
 （推測の値で動かさないため）。オプションメニューでは灰色の「Off」で表示され、
 選べません。今使えないのは次のとおりです。
-- Visual equipment（装備の見た目）。
 - メニューでのゲームの文字
   （メニューは簡単な英字で出ます）。
 - CD の曲が替わるときの雑音の直し。
 - イース II の画面では、Crop border（枠の切り取り）、Enemy HP bars、
-  Reward popups。
+  Reward popups、Visual equipment。
+- 氷の床の上では、Visual equipment（アドルは元の絵のまま）。
 Instant dialog（文字の一括表示）は使えますが、最初はオフです。オンにするには、
 オプションメニューの Gameplay で変えます。
 ターミナルで YsIandII_JP.app/Contents/MacOS/YsIandII_JP --features を

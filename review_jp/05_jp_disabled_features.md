@@ -29,7 +29,7 @@
 | `smooth motion` | `smooth_motion` | 使える | engine, common, windows, scroll, screen | — | **使える**（2026-12-20、Phase 3C-8b。engine の歩く者と手前のセルの RAM は実行のデータの流れで [C]、組んだスプライトの一覧が VDC の表と全フレームで一致：`06_phase3c_plan.md` の 15 章、試験 `engine_flow_ysjp`。プレイヤーで Adol がふつうに歩く場面は 1.6 の速さどおり、止まり 0：試験 `app_rhythm_ysjp`） |
 | `crop` | `crop`, `hud_background` | 使える | screen, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。パネルの最大 HP・次のレベルの RAM とタイルは、ゲームがパネルに書くものから [C]：`06_phase3c_plan.md` の 16 章、試験 `panel_flow_ysjp`。frame の絵は北米版と地図の外が画素まで同じ：`app_crop_ysjp`。違い：HUD の NEXT の数字は、`menu_font` が無効なので代わりのフォントで描く（北米版はゲームのフォント）。日本版の Ys II（$30）の画面は働き `Ys II framed screen` として無効：3 章。M.P のタイル `tile_m` は UNKNOWN（Ys II だけ）） |
 | `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。枠とパネルをフェードに合わせて暗くする部分（働き `border and panel follow the map fade`、3 章）も、3C-8a から Ys I とロード画面で働く |
-| `visual equipment` | `visual_equipment` | 灰色 | equip（日本版は生成した絵もない：`equip_none.c`） | equip | 無効 |
+| `visual equipment` | `visual_equipment` | 使える | equip | — | **使える**（2026-12-22、Phase 3C-14。スロットと絵は実行の突き合わせで [C]、絵 36 枚とアイコンの並びは北米版と同じ [C]：`06_phase3c_plan.md` の 22 章、試験 `equip_c_ysjp`・`equip_ysjp`）。氷の床の上では元の絵（働き `equipment on the ice`、3 章）。Ys II の画面では描かれない（`Ys II framed screen`） |
 | `instant dialog` | `instant_dialog` | 使える | dialog | — | **使える**（2026-12-22、Phase 3C-12。初期値はオフ（北米版はオン）：profile の `dialog.on_by_default`、ユーザーの決定。値はディスクの上で [C]、Ys I（$08）の遅い文字は記録で確かめた：`06_phase3c_plan.md` の 20 章、試験 `dialog_ysjp`。Ys II（$30）と $01・$52 の場所はディスクのバイトだけで、実行ではまだ見ていない） |
 | `reward popups` | `reward_popups` | 使える | reward, common, engine, panel, windows | — | **使える**（2026-12-20、Phase 3C-9。フックの PC・バンク・コードのバイトは `03_disc_analysis.md` の 5.7 の [C]、撃たれた歩く者の RAM は撃破のコードの `LDX $22` と実行（撃破のフレームに HP が 0 になったただ 1 体）で [C]：`06_phase3c_plan.md` の 17 章、試験 `reward_check_ysjp`。プレイヤーで記録の 47 回の撃破すべてにポップアップが出る：`app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない。Ys II のフックの行はディスクのバイトだけで、実行ではまだ見ていない） |
 | `enemy bars` | `enemy_hp_bars` | 使える | engine, common, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。HP と最大 HP は 3C-8b で [C]、パネルは 3C-8c で [C]。プレイヤーで記録の戦闘にバーが出る：試験 `app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない） |
@@ -39,11 +39,11 @@
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 3 行。件数の行は `--features` だけが出す
-  （`profile jp: 3 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 2 行。件数の行は `--features` だけが出す
+  （`profile jp: 2 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
   使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
   なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6、3C-12 で `instant dialog` が使えるようになるまでは 5、
-  3C-13 で `launcher sound effects` が使えるようになるまでは 4）。
+  3C-13 で `launcher sound effects` が使えるようになるまでは 4、3C-14 で `visual equipment` が使えるようになるまでは 3）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -53,7 +53,7 @@
 
 ---
 
-## 3. 設定の項目のない働き（`YsBehaviour`、7 つ。日本版で無効は 1 つ）
+## 3. 設定の項目のない働き（`YsBehaviour`、8 つ。日本版で無効は 2 つ）
 
 | 働き（ログの名前） | 読む部分 | 日本版で最初に足りない部分 | 北米版でしていること | 日本版で起きること | 入れた段 |
 |---|---|---|---|---|---|
@@ -64,6 +64,7 @@
 | `item window in front of the portrait` | windows | — | 会話の肖像の前にアイテムのウィンドウを描く（`fix_window`） | **働く**（3C-7。窓の上のスプライトが前に出なくなる：13.7） | 3B-8 |
 | `border and panel follow the map fade` | screen | screen | ゲームの画面（プログラム $08・$30）で、マップのフェードの段階に合わせて枠とパネルも暗くし、閃光で白くする（`crop_frame` の `darken`・`whiten`、`main.c` の用意。crop の設定によらない） | **働く**（2026-12-20、Phase 3C-8a。Ys I（$08）とロード画面（$01）だけ。幾何 `YS_IMG_*` が日本版の絵に合うことを全フレームで確かめた [C]、マップの中は変わらない：`06_phase3c_plan.md` の 14 章）。Ys II は次の行 | 3C-6 |
 | `Ys II framed screen` | screen, screen.game2_program | screen.game2_program | Ys II のゲームの画面（$30）を、枠のある画面として扱う（`ys_screen_layout`。crop、枠とパネルのフェード、画面の種類を見る装備・バー） | Ys II の画面は枠のない画面として扱われる：crop が使えるようになっても Ys II では切らず、枠とパネルはゲームのとおり明るいまま [C]（コード）。$30 が Ys II のプログラムなのは [C]（03 の 5.4）だが、その画面の幾何を記録で見ていないため（記録 S5 を待つ。`06_phase3c_plan.md` の 14 章） | 3C-8a |
+| `equipment on the ice` | equip, equip.ice_pal | equip.ice_pal | 氷の床の上でも、アドルと映り込みに装備を描く（`equip_ice`） | 氷の上のアドルはゲームの元の絵のまま。氷の床を日本版でまだ見ていない（`YS_PALETTE_UNKNOWN`） | 3C-14 |
 
 - 「日本版で起きること」の [A]：3B-8 では、コードを読んで「直しが何もしない」ことを確かめただけ（入力の記録が空のとき、
   4 つの直しは最初の判定で 0 を返す [C]）。日本版のゲームに、北米版と同じ画像の欠陥が出るかどうかは確かめていない [U]。
@@ -87,6 +88,8 @@
   CD track switch fix、launcher sound effects、game font in the menu）。
 - 3C-13（2026-12-22）：launcher_sfx を入れた（`launcher sound effects` が使える）。働きの行は変わらない（1 つ）。無効な機能は 3 つ
   （visual equipment、CD track switch fix、game font in the menu）。
+- 3C-14（2026-12-22）：equip を入れた（`visual equipment` が使える）。働き `equipment on the ice` を足し、日本版では無効。無効な機能は
+  2 つ（CD track switch fix、game font in the menu）、無効な働きは 2 つ（Ys II framed screen、equipment on the ice）。
 
 ---
 
@@ -96,7 +99,7 @@
 
 | 試験 | ROM | 確かめること |
 |---|---|---|
-| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（3 行）と `BEHAVIOURS_OFF`（1 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
+| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（2 行）と `BEHAVIOURS_OFF`（2 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
 | `app_features_ys`（quick） | 不要 | 北米版は 0 件。期待値は 3B の前と同じ |
 | `app_menu_disabled`（quick） | 不要 | 灰色の項目を矢印が飛ばす |
 | `app_start_ysjp`（quick） | 日本版と BIOS | 起動時のログに出た無効な機能の設定の項目が、ini にない（3B-8、4.2） |

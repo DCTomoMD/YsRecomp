@@ -175,7 +175,7 @@ add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_B
 # (3C-12, 06 chapter 20). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip,dialog,launcher_sfx)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip,dialog,launcher_sfx,equip)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -210,12 +210,12 @@ ys_edition(ID usa CUE "${YS_USA_CUE}" BIOS "${YS_USA_BIOS}" GAME_DIR "${CMAKE_SO
 # JP edition (Phase 3B-1): no disc map yet, so only its boot smoke test jp_boot_ysjp (System Card 3.0, a new game
 # started). $2C40 = the JP disc's gold (review_jp/03_disc_analysis.md, 6.2), 1000 in a new game
 # (review_jp/04_phase3b_plan.md, chapter 9): values read from the JP disc, not the USA edition's.
-# Phase 3B-3: its player YsIandII_JP, with the JP profile and no equipment. Phase 3C-1: its disc map
+# Phase 3B-3: its player YsIandII_JP, with the JP profile (its equipment since Phase 3C-14). Phase 3C-1: its disc map
 # games/ys_jp/disc.toml, so with the disc and BIOS the player runs the generated C (ys_jp_recomp) and TRACE ys_trace_jp
 # (pce_trace with that C and, since Phase 3C-2, only the Ys option --ram-access) runs recomp_lockstep_ysjp; PTRACE is still a future name (B1-3).
 ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURCE_DIR}/games/ys_jp" SUFFIX _ysjp
     PROFILE ys_profile_jp EXE YsIandII_JP DESCRIPTION "YsIandII_JP - Ys I & II (Japan) for PC" TRACE ys_trace_jp
-    PTRACE pce_trace_jp EQUIP none
+    PTRACE pce_trace_jp EQUIP generated EQUIP_SESSION "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261222_220805.txt"
     BOOT_INPUT "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" BOOT_FRAMES 6000 BOOT_RAM16 0x2C40=1000
     # Phase 3B-4: the features its profile keeps off (every part but identity, bios and disc is NULL), with the first
     # missing part of each (runtime/app/ys_features.c); the disc check is not here (the disc part is given)
@@ -226,8 +226,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-9: the reward part on: reward popups work (06 chapter 17)
     # Phase 3C-12: the dialog part on: instant dialog works, off by default (06 chapter 20)
     # Phase 3C-13: the launcher_sfx part on: the launcher and the options menu have Ys's effects (06 chapter 21)
-    FEATURES_OFF "visual equipment=equip"
-    "CD track switch fix=music"
+    # Phase 3C-14: the equip part on: visual equipment works, except on the ice floors (06 chapter 22)
+    FEATURES_OFF "CD track switch fix=music"
     "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12).
     # Phase 3C-11: the intro and intro_skip parts turn on "intro skip" and "options menu closed during the opening"
@@ -239,6 +239,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-6: the border and the panel darken with the game's fade only on the framed screen (the screen part);
     # Phase 3C-8a: on with the screen part, but Ys II's program is not confirmed (06 chapter 14)
     "Ys II framed screen=screen.game2_program"
+    # Phase 3C-14: the ice floors were not seen on the JP disc (06 chapter 22)
+    "equipment on the ice=equip.ice_pal"
     # Phase 3B-6: the USA disc is refused by the JP player (app_disc_other_ysjp; 77 without it)
     OTHER_CUE "${YS_USA_CUE}")
 
@@ -393,6 +395,19 @@ if(PYTHON_EXE AND TARGET ys_trace_jp AND TARGET YsIandII_JP)
     set_tests_properties(dialog_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "dialog_ysjp: OK" SKIP_RETURN_CODE 77 LABELS jp)
 endif()
 
+# Phase 3C-14: the equip part of the JP profile (review_jp/06_phase3c_plan.md chapter 22), on the user's recording with the
+# 1st sword and shield equipped: --equip-check (the hero's drawings against the 36 frames from the disc and the slots;
+# the slots one byte further must fail) and the JP player's image with and without visual_equipment. The C drawing on
+# those frames: equip_c_ysjp (cmake/ys_edition.cmake). Label jp.
+if(PYTHON_EXE AND TARGET ys_trace_jp AND TARGET YsIandII_JP)
+    add_test(NAME equip_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_equip_jp_test.py"
+        $<TARGET_FILE:YsIandII_JP> $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261222_220805.txt" 19074 18000 200
+        "${CMAKE_BINARY_DIR}/app_output/equip_ysjp")
+    set_tests_properties(equip_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "equip_jp_test: OK" SKIP_RETURN_CODE 77
+        PROCESSORS 3 LABELS jp)
+endif()
+
 # Phase 3C-13: the effect numbers of the JP profile's launcher_sfx (review_jp/06_phase3c_plan.md chapter 21), from the
 # user's recording: the presses that move a menu's cursor (the load menu, a shop) ask the driver for $13, the ones that
 # confirm for $12. That the hidden console takes them from the disc with the real BIOS: app_launcher_ysjp. Label jp.
@@ -470,12 +485,12 @@ set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
     app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp app_bios_flow_ysjp
     app_menu_disabled app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp tools_edition_args
-    app_start_ysjp ram_opcodes_table app_cd_menu_music_ysjp)
+    app_start_ysjp ram_opcodes_table app_cd_menu_music_ysjp equip_c_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
     scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
-    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp)
+    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

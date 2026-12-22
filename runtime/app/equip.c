@@ -631,7 +631,8 @@ void equip_colors(const EquipTable *table, const YsFadeFrame *fade, EquipColors 
     out->kind = normal.kind;
     memcpy(out->map, normal.map, sizeof(out->map));
     out->flat = normal.flat;
-    color_set(table->ice_pal, fade, g_ys_profile.equip->ice_pal, &out->ice);
+    if (g_ys_profile.equip->ice_pal != YS_PALETTE_UNKNOWN) /* otherwise ice.kind stays EQUIP_COLORS_NONE */
+        color_set(table->ice_pal, fade, g_ys_profile.equip->ice_pal, &out->ice);
 }
 
 int equip_frame_of(const EquipTable *table, const uint16_t *vram, const uint16_t *e)

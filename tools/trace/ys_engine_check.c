@@ -45,6 +45,16 @@ int ys_engine_check_arg(int argc, char **argv, int *i)
     return 1;
 }
 
+void ys_engine_check_enable(void)
+{
+    g_on = 1;
+}
+
+const YsList *ys_engine_check_list(void)
+{
+    return g_own && g_fl.shown_ok ? &g_fl.shown : NULL;
+}
+
 int ys_engine_check_on(void)
 {
     return g_on;

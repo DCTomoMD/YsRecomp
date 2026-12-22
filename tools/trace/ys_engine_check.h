@@ -26,6 +26,10 @@
 
 /* Option argv[*i] (TraceExt.arg): 1 = it was --engine-check or --engine-dump, 0 = not ours. */
 int ys_engine_check_arg(int argc, char **argv, int *i);
+/* As if --engine-check was given (--equip-check reads its list). */
+void ys_engine_check_enable(void);
+/* The list the last frame showed (own = 1), NULL = none. */
+const YsList *ys_engine_check_list(void);
 /* 1 = the option was given. */
 int ys_engine_check_on(void);
 /* own = 1: installs app/ys_engine.c's hook itself (chains pce->on_instruction). Nonzero = error (no engine part). */

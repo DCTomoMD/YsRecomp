@@ -39,7 +39,8 @@ typedef struct EquipFrame {
 
 typedef struct EquipTable {
     uint16_t pal[16]; /* reference palette 13 (VCE colors), the rules' one */
-    uint16_t ice_pal[16]; /* reference palette 14: the one of Adol and of the reflection on ice */
+    uint16_t ice_pal[16]; /* reference palette 14: the one of Adol and of the reflection on ice (zeros, like the frames'
+                           * ice_shadow, where the profile's ice_pal is YS_PALETTE_UNKNOWN) */
     EquipFrame frame[EQUIP_FRAMES];
 } EquipTable;
 

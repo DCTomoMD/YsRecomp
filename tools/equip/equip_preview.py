@@ -24,6 +24,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -63,15 +64,25 @@ def sprite16x32(vram, pat):
     return img
 
 
-def load_frames(pce_trace, cue, bios, tmp):
+def load_frames(pce_trace, cue, bios, tmp, session=SESSION, sources=None, bram=None):
     """The 3 frame sets from the disc and the shield pixels of each frame (those of the shield frame that differ
-    from the sword-only one, minus skin and red clothes: the arm changes a bit)."""
+    from the sword-only one, minus skin and red clothes: the arm changes a bit). session, sources, bram: another
+    edition's recording, its (frame, pattern) of each set and the save it starts from (equip_frames.py)."""
     sets = {}
-    for name, (q, add) in SOURCES.items():
+    sources = sources or SOURCES
+
+    def state(name):
         dump = os.path.join(tmp, name + ".bin")
-        subprocess.run([pce_trace, "--frame", "--dump-state", dump, "--input", SESSION, "--bios", bios, cue,
-                        str(q), os.path.join(tmp, name + ".ppm")], check=True, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
+        subprocess.run([pce_trace, "--frame", "--dump-state", dump, "--input", session,
+                        *(["--bram", bram] if bram else []), "--bios", bios, cue,
+                        str(sources[name][0]), os.path.join(tmp, name + ".ppm")], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return dump
+
+    with ThreadPoolExecutor(3) as pool:  # three runs that do not depend on each other
+        dumps = dict(zip(sources, pool.map(state, sources)))
+    for name, (_, add) in sources.items():
+        dump = dumps[name]
         s = V.load(dump)
         sets[name] = [sprite16x32(s["vram"], DIRS[d][k] + add) for d, k in FRAMES]
         if name == "sword":
@@ -266,7 +277,8 @@ def encode(layers_by_key, colors):
     return out
 
 
-# The editions whose equipment values (sessions, frames, patterns of this file and equip_art.py) were read on their disc
+# The editions these pages can show: the sessions with the menu open and on the ice are read here (the JP edition's 36
+# frames for the game come from equip_frames.py --edition jp; its ice floors were not seen yet)
 EQUIP_EDITIONS = ("usa",)
 
 
@@ -282,8 +294,8 @@ def parse_args(name, doc, default_html):
     a = ap.parse_args()
     ed = editions.get(a.edition)
     if ed.id not in EQUIP_EDITIONS:
-        print(f"{name}: edition {ed.id} has no equipment values (its profile's equip part is NULL: UNKNOWN on its "
-              f"disc); nothing to preview")
+        print(f"{name}: edition {ed.id} has no equipment values for this page (its sessions with the menu open and "
+              f"on the ice); nothing to preview")
         return 1
     out = a.out or os.path.join(ed.game_dir, "generated", default_html)
     return os.path.abspath(a.pce_trace), os.path.abspath(a.cue), os.path.abspath(a.bios), out

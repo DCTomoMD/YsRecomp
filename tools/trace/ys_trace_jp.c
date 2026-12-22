@@ -7,7 +7,8 @@
  * ys_windows_flow.h, the scroll and windows parts; Phase 3C-7), --data-flow (ys_data_flow.h, reads no profile) and --engine-check (ys_engine_check.h, the engine and
  * common parts; Phase 3C-8b), --panel-flow (ys_panel_flow.h, reads no profile) and --panel-check (ys_panel_check.h, the panel and common parts;
  * Phase 3C-8c), --reward-check (ys_reward_check.h, the reward, common and engine parts; Phase 3C-9), --intro-log (ys_intro_log.h, the
- * intro and screen parts; Phase 3C-11). The other Ys options (ys_trace_ext.c) read parts the JP
+ * intro and screen parts; Phase 3C-11), --equip-check (ys_equip_check.h, the equip, engine and common parts;
+ * Phase 3C-14). The other Ys options (ys_trace_ext.c) read parts the JP
  * profile does not have yet
  * (review_jp/05_jp_disabled_features.md).
  * Sessions with "# menu" repeat the chip music of the options menu (app/menu_chip.h; reads no profile; Phase 3C-10),
@@ -17,6 +18,7 @@
 #include "ys_data_flow.h"
 #include "ys_dialog_log.h"
 #include "ys_engine_check.h"
+#include "ys_equip_check.h"
 #include "ys_fade_log.h"
 #include "ys_intro_log.h"
 #include "ys_music_log.h"
@@ -45,6 +47,8 @@ static int jp_arg(int argc, char **argv, int *i)
     if (ys_windows_flow_arg(argc, argv, i))
         return 1;
     if (ys_engine_check_arg(argc, argv, i))
+        return 1;
+    if (ys_equip_check_arg(argc, argv, i))
         return 1;
     if (ys_panel_check_arg(argc, argv, i))
         return 1;
@@ -81,6 +85,8 @@ static int jp_setup(TraceRun *r)
         return 1;
     if (ys_engine_check_setup(r, 1) != 0)
         return 1;
+    if (ys_equip_check_setup(r) != 0)
+        return 1;
     if (ys_reward_check_setup(r) != 0)
         return 1;
     return ys_ram_watch_setup(r); /* last: it chains the observers set above */
@@ -111,6 +117,7 @@ static void jp_frame(TraceRun *r, long frame)
     ys_panel_flow_frame(r, frame);
     ys_panel_check_frame(r, frame);
     ys_engine_check_frame(r, frame, NULL);
+    ys_equip_check_frame(r, frame);
     ys_reward_check_frame(r, frame);
 }
 
@@ -127,6 +134,7 @@ static int jp_done(TraceRun *r, long frames, const char *path)
     ys_scroll_flow_done();
     ys_windows_flow_done();
     ys_engine_check_done();
+    ys_equip_check_done();
     ys_panel_check_done();
     ys_reward_check_done();
     if (ys_panel_flow_done() != 0)
@@ -135,7 +143,7 @@ static int jp_done(TraceRun *r, long frames, const char *path)
 }
 
 static const TraceExt jp_trace_ext = { "Ys", "  (with --frame)\n" YS_DIALOG_LOG_HELP YS_FADE_LOG_HELP YS_INTRO_LOG_HELP YS_MUSIC_LOG_HELP YS_RAM_WATCH_HELP YS_SCREEN_LOG_HELP
-                                           YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP
+                                           YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP YS_EQUIP_CHECK_HELP
                                            "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n",
                                        jp_arg, jp_setup, jp_input, jp_frame, jp_done };
 

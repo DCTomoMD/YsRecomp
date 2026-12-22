@@ -1,6 +1,6 @@
 """Adol's frames for the equipment in the window: generates the C with the 36 frames (runtime/app/equip.h, EquipTable).
 
-Usage: python tools\\equip\\equip_frames.py PCE_TRACE CUE BIOS OUTPUT.c
+Usage: python tools\\equip\\equip_frames.py PCE_TRACE CUE BIOS OUTPUT.c [--edition usa|jp]
   (CMake generates games\\ys\\generated\\equip\\equip_frames.c, outside Git: it holds the game's drawings)
 
 The frames come from the player's disc, as in the preview (equip_preview.load_frames: the session
@@ -9,7 +9,13 @@ sword and shield, each with the 4 directions x (standing, step 1, step 2). For e
 they are in VRAM (the window recognizes Adol by them), the game shield's pixels (mask) and the blade pixels painted in
 color 7 (blade7); with a shield, the sword-only frame in the same pose (under). The reference palette 13 is the one of
 the rules (equip_art.py).
+
+JP edition (Phase 3C-14, review_jp/06_phase3c_plan.md chapter 22): the same from the JP disc, with the user's recording
+session_20261222_220805: in the town, the 12 frames are in the patterns $180-$195 of VRAM, without a sword at frame
+7000, with the 1st sword at 8300 and with the 1st shield too at 11500. No ice (not seen on that disc): the ice palette
+and ice_shadow are zeros and the profile's ice_pal is YS_PALETTE_UNKNOWN.
 """
+import argparse
 import os
 import sys
 import tempfile
@@ -19,6 +25,11 @@ sys.path.insert(0, HERE)
 import equip_art as A  # noqa: E402
 import equip_ice_preview as I  # noqa: E402
 import equip_preview as P  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools"))
+import editions  # noqa: E402
+
+# The recordings of the other editions: session (its save next to it), {set: (frame, pattern added to those of P.DIRS)}
+OTHER = {"jp": ("session_20261222_220805", {"nosword": (7000, 0xB0), "sword": (8300, 0xB0), "ss": (11500, 0xB0)})}
 
 SETS = ["nosword", "sword", "ss"]  # in the order of EQUIP_SET_*
 
@@ -33,10 +44,13 @@ def bits(points, y):
 
 
 def table(sets, pal, masks, ice):
-    """List of (set, dir, pose, px, mask, blade7, under, ice_shadow) in the C order"""
-    shadows = {"sword": [I.shadow_of(sets["sword"][i], ice["sword"][i]) for i in range(12)],
-               "ss": [I.shadow_of(sets["ss_vram"][i], ice["ss"][i]) for i in range(12)]}
-    shadows["nosword"] = shadows["sword"]  # there are no ice frames without a sword in a session (docs/ys_notes.md)
+    """List of (set, dir, pose, px, mask, blade7, under, ice_shadow) in the C order; ice = None: no ice data"""
+    if ice is None:
+        shadows = {name: [frozenset()] * 12 for name in SETS}
+    else:
+        shadows = {"sword": [I.shadow_of(sets["sword"][i], ice["sword"][i]) for i in range(12)],
+                   "ss": [I.shadow_of(sets["ss_vram"][i], ice["ss"][i]) for i in range(12)]}
+        shadows["nosword"] = shadows["sword"]  # there are no ice frames without a sword in a session (docs/ys_notes.md)
     out = []
     for si, name in enumerate(SETS):
         for i, (d, k) in enumerate(P.FRAMES):
@@ -69,18 +83,32 @@ def write_c(path, pal, ice_pal, frames):
 
 
 def main():
-    if len(sys.argv) != 5:
-        print(__doc__)
-        return 2
-    pce_trace, cue, bios, out = sys.argv[1:5]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("pce_trace", "cue", "bios", "out"):
+        ap.add_argument(name)
+    editions.add_argument(ap)
+    a = ap.parse_args()
+    ed = editions.get(a.edition)
+    pce_trace, cue, bios, out = a.pce_trace, a.cue, a.bios, a.out
     with tempfile.TemporaryDirectory() as tmp:
-        sets, pal, masks = P.load_frames(os.path.abspath(pce_trace), os.path.abspath(cue), os.path.abspath(bios), tmp)
-        ice = P.load_ice(os.path.abspath(pce_trace), os.path.abspath(cue), tmp)
+        args = (os.path.abspath(pce_trace), os.path.abspath(cue), os.path.abspath(bios), tmp)
+        if ed.id in OTHER:
+            name, sources = OTHER[ed.id]
+            session = os.path.join(ed.sessions_dir, name)
+            sets, pal, masks = P.load_frames(*args, session + ".txt", sources, session + ".brm")
+            ice = None
+        else:
+            sets, pal, masks = P.load_frames(*args)
+            ice = P.load_ice(args[0], args[1], tmp)
     frames = table(sets, pal, masks, ice)
+    errors = P.check(sets, pal, masks) if ed.id in OTHER else []
+    if errors:
+        print("equip_frames: " + "; ".join(errors[:5]))
+        return 1
     if len(frames) != 36 or any(not any(any(c for c in r) for r in f[3]) for f in frames):
         print("equip_frames: empty frame (did the disc or the session change?)")
         return 1
-    write_c(out, pal, ice["pal14"], frames)
+    write_c(out, pal, ice["pal14"] if ice else [(0, 0, 0)] * 16, frames)
     print(f"equip_frames: {len(frames)} frames in {out}")
     return 0
 

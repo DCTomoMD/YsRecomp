@@ -115,10 +115,10 @@ macro(ys_edition_player_interpreter)
     add_executable(${ARG_EXE} runtime/main.c)
     platform_app_executable(${ARG_EXE} DESCRIPTION "${ARG_DESCRIPTION}")
     target_compile_definitions(${ARG_EXE} PRIVATE PCE_APP_YS "PCE_DOCS_DIR=\"${CMAKE_SOURCE_DIR}/docs\"")
-    if(ARG_EQUIP STREQUAL "none")
+    if(ARG_EQUIP STREQUAL "generated" AND edition_equip_lib)
+        target_link_libraries(${ARG_EXE} PRIVATE ${edition_equip_lib})
+    else()  # none, or no disc to take the frames from
         target_sources(${ARG_EXE} PRIVATE runtime/app/equip_none.c)
-    else()
-        message(FATAL_ERROR "ys_edition(${ARG_ID}): generated equipment needs a disc map")
     endif()
     target_link_libraries(${ARG_EXE} PRIVATE pce_app pce_input trace_profiler ${ARG_PROFILE} SDL3::SDL3-static)
     if(edition_recomp_lib)
@@ -193,6 +193,7 @@ endmacro()
 # recomp_disc<suffix> exits with 77). The USA edition keeps its own names (recomp_*_ys, ys_recomp, ys_trace).
 macro(ys_edition_recomp_other)
     set(edition_recomp_lib "")
+    set(edition_equip_lib "")
     if(PYTHON_EXE AND EXISTS "${YS_CUE}" AND EXISTS "${SYSCARD2}")
         set(gen_dir "${YS_GAME_DIR}/generated/c")
         set(gen_files "${gen_dir}/rc_table.c")
@@ -216,6 +217,29 @@ macro(ys_edition_recomp_other)
         # No LTCG for the generated C, as ys_recomp (each link would recompile the whole game)
         set_target_properties(${edition_recomp_lib} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
         platform_generated_code(${edition_recomp_lib})
+        # EQUIP generated (Phase 3C-14): Adol's 36 frames from the edition's disc, as the USA edition's equip_frames
+        # (equip_frames.py --edition: its recording in GAME_DIR/sessions), and equip_c<suffix>, the C drawing equal to
+        # the Python rules on them. --no-ice: the JP disc's ice floors are not confirmed
+        if(ARG_EQUIP STREQUAL "generated")
+            set(edition_equip_lib equip_frames_${ARG_ID})
+            set(equip_c "${YS_GAME_DIR}/generated/equip/equip_frames.c")
+            add_custom_command(
+                OUTPUT "${equip_c}"
+                COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_frames.py" $<TARGET_FILE:pce_trace> "${YS_CUE}"
+                        "${SYSCARD2}" "${equip_c}" --edition ${ARG_ID}
+                DEPENDS "${CMAKE_SOURCE_DIR}/tools/equip/equip_frames.py" "${CMAKE_SOURCE_DIR}/tools/equip/equip_preview.py"
+                        ${ARG_EQUIP_SESSION}
+                COMMENT "Extracting Adol's frames from the disc of edition ${ARG_ID} (equipment)"
+                VERBATIM)
+            add_library(${edition_equip_lib} STATIC "${equip_c}")
+            target_include_directories(${edition_equip_lib} PRIVATE runtime)
+            add_dependencies(${edition_equip_lib} pce_trace)
+            add_executable(equip_check_${ARG_ID} tools/equip/equip_check.c runtime/app/equip.c runtime/app/ys_fade.c)
+            target_link_libraries(equip_check_${ARG_ID} PRIVATE pce_core ${edition_equip_lib} ${ARG_PROFILE})
+            add_test(NAME equip_c${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_c_test.py"
+                $<TARGET_FILE:equip_check_${ARG_ID}> "${CMAKE_BINARY_DIR}/recomp_${ARG_ID}/equip_check.bin" --no-ice)
+            set_tests_properties(equip_c${ARG_SUFFIX} PROPERTIES PASS_REGULAR_EXPRESSION "equip_c_test: OK")
+        endif()
         # PCERecomp's pce_trace with the Ys options of the parts this profile has (tools/trace/ys_trace_jp.c:
         # --ram-access reads no profile; --instant-dialog and --dialog-log read its dialog part, Phase 3C-3;
         # --music-log its music part, Phase 3C-4; --fade-log its fade part, Phase 3C-5; --screen-log its screen part,
@@ -228,9 +252,13 @@ macro(ys_edition_recomp_other)
             tools/trace/ys_dialog_log.c runtime/app/ys_dialog.c tools/trace/ys_music_log.c runtime/app/ys_music.c
             tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c runtime/app/ys_fade.c tools/trace/ys_screen_log.c runtime/app/ys_screen.c runtime/app/crop.c
             tools/trace/ys_scroll_flow.c runtime/app/ys_scroll.c tools/trace/ys_windows_flow.c runtime/app/ys_windows.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c
-            tools/trace/ys_engine_check.c runtime/app/ys_engine.c runtime/app/ys_panel.c runtime/app/ys_reward.c)
+            tools/trace/ys_engine_check.c runtime/app/ys_engine.c runtime/app/ys_panel.c runtime/app/ys_reward.c
+            tools/trace/ys_equip_check.c runtime/app/equip.c)
         target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
-        target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${ARG_PROFILE})
+        target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${edition_equip_lib} ${ARG_PROFILE})
+        if(NOT edition_equip_lib)
+            target_sources(${ARG_TRACE} PRIVATE runtime/app/equip_none.c)
+        endif()
         add_test(NAME recomp_disc${ARG_SUFFIX} COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/recomp/recomp.py" disc
             "${SYSCARD2}" --cd "${YS_CUE}" --map "${YS_GAME_DIR}/disc.toml" --check "${YS_GAME_DIR}/coverage")
         set_tests_properties(recomp_disc${ARG_SUFFIX} PROPERTIES PASS_REGULAR_EXPRESSION "RESULT: OK")
@@ -262,7 +290,7 @@ endmacro()
 # executable; DESCRIPTION: its Windows FileDescription (cmake/platform_*.cmake, platform_app_executable). TRACE /
 # PTRACE: the trace tools with the recompiled code / with the interpreter only (pce_trace: the PCERecomp tool with
 # the Ys extension). EQUIP: Adol's frames generated from the disc (games/<dir>/generated/equip) or none
-# (runtime/app/equip_none.c: no visual equipment). FEATURES_OFF / BEHAVIOURS_OFF: what its profile keeps off
+# (runtime/app/equip_none.c: no visual equipment); EQUIP_SESSION: the recording they come from (not usa). FEATURES_OFF / BEHAVIOURS_OFF: what its profile keeps off
 # (app_features<suffix>). OTHER_CUE: another edition's disc, which this edition's player must refuse
 # (app_disc_other<suffix>; empty or missing: the test exits with 77).
 # An edition without a disc map (no GAME_DIR/disc.toml) has no generated C and none of the tests below the boot one:
@@ -273,7 +301,7 @@ endmacro()
 # its names unchanged (review_jp/06_phase3c_plan.md, Q3).
 function(ys_edition)
     cmake_parse_arguments(PARSE_ARGV 0 ARG ""
-        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES;OTHER_CUE"
+        "ID;CUE;BIOS;GAME_DIR;PROFILE;EXE;DESCRIPTION;TRACE;PTRACE;EQUIP;SUFFIX;BOOT_INPUT;BOOT_FRAMES;OTHER_CUE;EQUIP_SESSION"
         "BOOT_RAM16;FEATURES_OFF;BEHAVIOURS_OFF")
     if(ARG_UNPARSED_ARGUMENTS OR NOT ARG_ID OR NOT ARG_GAME_DIR)
         message(FATAL_ERROR "ys_edition: ID and GAME_DIR are needed; unknown arguments: '${ARG_UNPARSED_ARGUMENTS}'")

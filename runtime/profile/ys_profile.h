@@ -228,6 +228,7 @@ typedef struct YsPanelProfile {
 } YsPanelProfile;
 
 /* app/equip.c: what is equipped and Adol's palettes */
+#define YS_PALETTE_UNKNOWN 0xFF /* no sprite palette has this number */
 typedef struct YsEquipProfile {
     uint8_t items_bank;     /* CD RAM bank of the table of items */
     uint16_t items;         /* (logical address) the 1st item of each type */
@@ -235,7 +236,8 @@ typedef struct YsEquipProfile {
     uint8_t ys2_items[4];   /* in Ys II */
     uint16_t slots;         /* the item equipped: sword, shield, armor (3 bytes) */
     uint8_t adol_pal;       /* Adol's sprite palette */
-    uint8_t ice_pal;        /* Adol's sprite palette on ice */
+    uint8_t ice_pal;        /* Adol's sprite palette on ice; YS_PALETTE_UNKNOWN: not confirmed on this disc, on the ice
+                             * Adol stays as on the console and the generated table has no ice data */
 } YsEquipProfile;
 
 /* app/menu_font.c: the game's 8x8 font in VRAM */

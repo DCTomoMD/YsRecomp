@@ -11,12 +11,14 @@ typedef enum Part {
     P_DISC, P_MUSIC, P_SCREEN, P_SCROLL, P_REWARD, P_WINDOWS, P_INTRO, P_DIALOG, P_FADE, P_COMMON, P_ENGINE, P_PANEL,
     P_EQUIP, P_MENU_FONT, P_LAUNCHER_SFX, P_INTRO_SKIP,
     P_SCREEN_GAME2, /* not a part: the screen part's Ys II program (YS_PROGRAM_UNKNOWN: not confirmed), Phase 3C-8a */
+    P_EQUIP_ICE,    /* not a part: the equip part's ice palette (YS_PALETTE_UNKNOWN: not confirmed), Phase 3C-14 */
     P_COUNT
 } Part;
 
 static const char *const k_part_name[P_COUNT] = {
     "disc", "music", "screen", "scroll", "reward", "windows", "intro", "dialog", "fade", "common", "engine", "panel",
     "equip", "menu_font", "launcher_sfx", "intro_skip", "screen.game2_program",
+    "equip.ice_pal",
 };
 
 static int part_present(Part p)
@@ -25,9 +27,12 @@ static int part_present(Part p)
     const void *const parts[P_COUNT] = {
         y->disc, y->music, y->screen, y->scroll, y->reward, y->windows, y->intro, y->dialog, y->fade, y->common,
         y->engine, y->panel, y->equip, y->menu_font, y->launcher_sfx, y->intro_skip, y->screen,
+        y->equip,
     };
     if (p == P_SCREEN_GAME2)
         return y->screen && y->screen->game2_program != YS_PROGRAM_UNKNOWN;
+    if (p == P_EQUIP_ICE)
+        return y->equip && y->equip->ice_pal != YS_PALETTE_UNKNOWN;
     return parts[p] != NULL;
 }
 
@@ -59,7 +64,8 @@ static const FeatureParts k_features[YS_FEATURE_COUNT] = {
  * B6-3: the image fixes read what the hooks put in the frame: the windows (app/ys_windows.c), the scroll
  * (app/ys_scroll.c) and the engine's sprite list (app/ys_engine.c, which needs engine and common).
  * 3C-6: the border's fade and flash need the framed screen, which comes from the program running (the screen part).
- * 3C-8a: the screen part can leave the Ys II program unconfirmed (its geometry not seen) */
+ * 3C-8a: the screen part can leave the Ys II program unconfirmed (its geometry not seen).
+ * 3C-14: the equip part can leave the ice palette unconfirmed (the ice floors not seen) */
 static const FeatureParts k_behaviours[YS_BEHAVIOUR_COUNT] = {
     [YS_BEHAVIOUR_OPENING_MENU_LOCK] = { "options menu closed during the opening", 2, { P_SCREEN, P_INTRO_SKIP } },
     [YS_BEHAVIOUR_TORN_WINDOW_FIX] = { "torn window fix", 1, { P_WINDOWS } },
@@ -68,6 +74,7 @@ static const FeatureParts k_behaviours[YS_BEHAVIOUR_COUNT] = {
     [YS_BEHAVIOUR_WINDOW_FRONT_FIX] = { "item window in front of the portrait", 1, { P_WINDOWS } },
     [YS_BEHAVIOUR_BORDER_FADE] = { "border and panel follow the map fade", 1, { P_SCREEN } },
     [YS_BEHAVIOUR_YS2_SCREEN] = { "Ys II framed screen", 2, { P_SCREEN, P_SCREEN_GAME2 } },
+    [YS_BEHAVIOUR_EQUIP_ICE] = { "equipment on the ice", 2, { P_EQUIP, P_EQUIP_ICE } },
 };
 
 static const char *first_missing(const FeatureParts *fp)
