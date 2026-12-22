@@ -11,8 +11,8 @@
 /* The effects: cursor, confirm and "not released" ($17 in Ys I & II USA: short, low and falling, ~166 -> 81 Hz, like
  * the mock-up's): launcher_sfx_numbers (g_ys_profile.launcher_sfx) */
 
-/* Hidden console script (g_ys_profile.launcher_sfx, frames measured without the BIOS with pce_trace --input): RUN at the
- * copyright, at the goddess and at the main menu ("Beginning"); then RUN pressed now and then skips the prologue until
+/* Hidden console script (g_ys_profile.launcher_sfx, frames measured with the BIOS the edition uses, pce_trace
+ * --input): RUN on the way to the main menu ("Beginning"); then RUN pressed now and then skips the prologue until
  * the game gives the tables to the sound driver ($22D0-$22D1 = songs) */
 #define CAP_SFX_MAX 240   /* maximum frames per effect */
 #define CAP_SFX_QUIET 20  /* frames of silence = the effect ended */
@@ -40,7 +40,7 @@ static int run_capture(LauncherCapture *c)
     Pce *p = calloc(1, sizeof(Pce));
     if (!p)
         return -1;
-    if (pce_load_cd(p, NULL, c->cue) != 0) {
+    if (pce_load_cd(p, c->bios[0] ? c->bios : NULL, c->cue) != 0) {
         free(p);
         return -1;
     }
@@ -107,17 +107,20 @@ static int run_capture(LauncherCapture *c)
     return c->ok ? 0 : -1;
 }
 
-static void setup(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count)
+static void setup(LauncherCapture *c, const char *cue, const char *bios, const uint8_t *numbers, int count)
 {
     memset(c, 0, sizeof(*c));
     snprintf(c->cue, sizeof(c->cue), "%s", cue);
+    if (bios && g_ys_profile.bios->required)
+        snprintf(c->bios, sizeof(c->bios), "%s", bios);
     c->count = count > LAUNCHER_SFX_MAX ? LAUNCHER_SFX_MAX : count;
     memcpy(c->numbers, numbers, (size_t)c->count);
 }
 
-int launcher_capture_run(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count)
+int launcher_capture_run(LauncherCapture *c, const char *cue, const char *bios, const uint8_t *numbers,
+                           int count)
 {
-    setup(c, cue, numbers, count);
+    setup(c, cue, bios, numbers, count);
     int r = run_capture(c);
     SDL_SetAtomicInt(&c->done, 1);
     return r;
@@ -131,11 +134,12 @@ static int SDLCALL capture_thread(void *data)
     return 0;
 }
 
-int launcher_capture_start(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count)
+int launcher_capture_start(LauncherCapture *c, const char *cue, const char *bios, const uint8_t *numbers,
+                           int count)
 {
     if (!g_ys_profile.launcher_sfx) /* NULL in the profile: no hidden console to take the effects from */
         return -1;
-    setup(c, cue, numbers, count);
+    setup(c, cue, bios, numbers, count);
     c->thread = SDL_CreateThread(capture_thread, "sfx", c);
     return c->thread ? 0 : -1;
 }

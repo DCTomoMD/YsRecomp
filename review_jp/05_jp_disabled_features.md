@@ -35,14 +35,15 @@
 | `enemy bars` | `enemy_hp_bars` | 使える | engine, common, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。HP と最大 HP は 3C-8b で [C]、パネルは 3C-8c で [C]。プレイヤーで記録の戦闘にバーが出る：試験 `app_crop_ysjp`。Ys I の画面だけ：Ys II は `Ys II framed screen` が無効なので出ない） |
 | `intro skip` | `intro_to_menu` | 使える | intro, intro_skip, screen | — | **使える**（2026-12-22、Phase 3C-11。台本のループ・メニューのルーチン・マスクは `03_disc_analysis.md` の 5.5 の [C]、lock・flags・hurry は実行（`--ram-access`、ボタンのルーチン $48A1）で [C]。日本版の台本の画面のフェードは著作権の画面の 1 つだけ（NEC とロゴの画面はない）。実 BIOS の System Card の画面で RUN を待つループも profile に入れ、Skip intro はそこでも RUN を押す：`06_phase3c_plan.md` の 19 章、試験 `intro_log_ysjp`・`app_intro_ysjp`。画面ごとの送り（Enter）は、System Card の画面では働かず（RUN はプレイヤーが押す）、ディスクが動き出してから働く。日本版の送りの止まる画面は著作権の画面だけ） |
 | `CD track switch fix` | なし | — | music | music | 無効（ゲームが CD のフェードの途中で曲を替えるとき、前の曲を命令まで消さない。北米版の GAME OVER の雑音（`cd_pop_ys`）が日本版では残りうる [A]。値はディスクと起動で確かめた [C] が、フェード中の曲替えのある記録がなく試験が作れない：`06_phase3c_plan.md` の 10 章） |
-| `launcher sound effects` | なし | — | launcher_sfx | launcher_sfx | 無効（ランチャーは無音。`launcher_sfx.bin` を作らない） |
+| `launcher sound effects` | なし | — | launcher_sfx | — | **使える**（2026-12-22、Phase 3C-13。番号 $13・$12 は、記録でメニューの操作の 1 フレーム後に鳴ることから [C]。見えないコンソールをユーザーの BIOS ファイルで動かし、`launcher_sfx.bin` を作る：`06_phase3c_plan.md` の 21 章、試験 `sfx_numbers_ysjp`・`app_launcher_ysjp`） |
 | `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 4 行。件数の行は `--features` だけが出す
-  （`profile jp: 4 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 3 行。件数の行は `--features` だけが出す
+  （`profile jp: 3 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
   使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
-  なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6、3C-12 で `instant dialog` が使えるようになるまでは 5）。
+  なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6、3C-12 で `instant dialog` が使えるようになるまでは 5、
+  3C-13 で `launcher sound effects` が使えるようになるまでは 4）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -84,6 +85,8 @@
   launcher sound effects、game font in the menu）。
 - 3C-12（2026-12-22）：dialog を入れた（`instant dialog` が使える）。働きの行は変わらない（1 つ）。無効な機能は 4 つ（visual equipment、
   CD track switch fix、launcher sound effects、game font in the menu）。
+- 3C-13（2026-12-22）：launcher_sfx を入れた（`launcher sound effects` が使える）。働きの行は変わらない（1 つ）。無効な機能は 3 つ
+  （visual equipment、CD track switch fix、game font in the menu）。
 
 ---
 
@@ -93,7 +96,7 @@
 
 | 試験 | ROM | 確かめること |
 |---|---|---|
-| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（4 行）と `BEHAVIOURS_OFF`（1 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
+| `app_features_ysjp`（quick） | 不要 | `YsIandII_JP --features` の行が、`CMakeLists.txt` の `FEATURES_OFF`（3 行）と `BEHAVIOURS_OFF`（1 行）にちょうど一致する（多くても少なくても失敗）。この 2 つの一覧は、本書の 2 章と 3 章の「無効」の行と同じ |
 | `app_features_ys`（quick） | 不要 | 北米版は 0 件。期待値は 3B の前と同じ |
 | `app_menu_disabled`（quick） | 不要 | 灰色の項目を矢印が飛ばす |
 | `app_start_ysjp`（quick） | 日本版と BIOS | 起動時のログに出た無効な機能の設定の項目が、ini にない（3B-8、4.2） |

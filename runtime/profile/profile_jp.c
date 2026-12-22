@@ -271,6 +271,25 @@ static const YsDialogProfile k_dialog = {
     .on_by_default = 0, /* the user's choice (06, 20.2): the text letter by letter, as the game shows it */
 };
 
+/* The launcher's effects, taken by the hidden console (app/launcher_sound.c; 06_phase3c_plan.md chapter 21). Numbers: the
+ * PSG driver's requests ($22E1) in the user's recording session_20261218_161957: $13 when the direction buttons move a
+ * menu's cursor, $12 when the button confirms or a window opens; $17 = an enemy dies (03_disc_analysis.md 5.7).
+ * Frames: ys_trace_jp with System Card 3.0 and no save, --watch-ram 22D1: RUN on the System Card screen, at the copyright
+ * and at the goddess (the frames of "Skip intro", chapter 19; main menu at 918), at the menu ("Beginning") and every 40
+ * frames through the prologue: the game gives its tables to the driver at frame 2332. max_frames: the USA margin (7000 for
+ * ~3705) on 2332 = 4406, up to the hundred. $20E7: the driver's own play function, $02:C142 (LDA $E7; AND #$7F; STA $E7) */
+static const YsLauncherSfxProfile k_launcher_sfx = {
+    .numbers = { 0x13, 0x12, 0x17 },
+    .fixed = { { 4, 10 }, { 361, 367 }, { 491, 497 } },
+    .first_pulse = 940,
+    .pulse_every = 40,
+    .pulse_len = 6,
+    .max_frames = 4500,
+    .settle = 150,
+    .sfx_flags = 0x20E7,
+    .sfx_play_mask = 0x7F,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
@@ -286,6 +305,6 @@ const YsProfile g_ys_profile = {
     .intro = &k_intro,
     .intro_skip = &k_intro_skip,
     .dialog = &k_dialog,
-    /* music, equip, menu_font,
-     * launcher_sfx, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
+    .launcher_sfx = &k_launcher_sfx,
+    /* music, equip, menu_font, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

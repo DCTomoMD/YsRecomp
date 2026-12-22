@@ -2208,8 +2208,8 @@ typedef struct LauncherOptions {
 /* Runs the launcher. dir = settings folder (with the trailing slash); test_dir = --launcher-test (presses
  * the keys by itself and saves screen images). Esc/SELECT (keyboard) or Start/SELECT (controller) open the options
  * menu on top, as in the game. Returns 1 = start the game, 0 = quit. */
-static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *cue, const char *dir,
-                        const char *test_dir)
+static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *cue, const char *bios,
+                        const char *dir, const char *test_dir)
 {
     Screen *s = &g_screen;
     Menu *menu = o->menu;
@@ -2234,7 +2234,7 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
     if (launcher_sfx_load(sfx_path, &snd) == 0)
         printf("Launcher: efeitos do Ys lidos de %s.\n", sfx_path);
     else if (ys_feature_available(YS_FEATURE_LAUNCHER_SFX))
-        capturing = launcher_capture_start(&cap, cue, launcher_sfx_numbers, 3) == 0;
+        capturing = launcher_capture_start(&cap, cue, bios, launcher_sfx_numbers, 3) == 0;
 
     uint32_t *img = malloc((size_t)LAUNCHER_IMG_W * LAUNCHER_IMG_H * sizeof(uint32_t)), *txt[2] = { NULL, NULL };
     SDL_Texture *img_tex = SDL_CreateTexture(s->renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
@@ -2538,13 +2538,17 @@ static int run_launcher(SDL_AudioStream *audio, LauncherOptions *o, const char *
 
 /* --launcher-wav FOLDER: writes to WAV all the Ys effects (hidden console) and the launcher music, to
  * listen to and choose */
-static int launcher_wav(const char *cue, const char *dir)
+static int launcher_wav(const char *cue, const char *bios, const char *dir)
 {
+    if (!g_ys_profile.launcher_sfx) {
+        printf("No launcher effects in this edition's profile.\n");
+        return 1;
+    }
     static LauncherCapture cap;
     uint8_t all[0x30 - 0x10];
     for (int i = 0; i < (int)sizeof(all); i++)
         all[i] = (uint8_t)(0x10 + i);
-    if (launcher_capture_run(&cap, cue, all, (int)sizeof(all)) != 0)
+    if (launcher_capture_run(&cap, cue, bios, all, (int)sizeof(all)) != 0)
         printf("Hidden console did not reach the game (%ld frames).\n", cap.console_frames);
     char path[1024];
     for (int i = 0; i < cap.count; i++)
@@ -2835,7 +2839,7 @@ int main(int argc, char **argv)
             save_path = app_save;
     }
     if (launcher_wav_dir)
-        return rom_path ? launcher_wav(rom_path, launcher_wav_dir) : 1;
+        return rom_path ? launcher_wav(rom_path, bios_path, launcher_wav_dir) : 1;
     /* Launcher: in the player version, except in tests (button script, counted frames, turbo) */
     if (launcher_test)
         launcher_on = 1;
@@ -3018,7 +3022,7 @@ int main(int argc, char **argv)
         char dir[1024];
         snprintf(dir, sizeof(dir), "%.*s", dir_len, config_path ? config_path : "");
         LauncherOptions lo = { &vol, &skip_intro, &pause_bg, &menu, config_path };
-        int go = run_launcher(audio, &lo, rom_path, dir, launcher_test);
+        int go = run_launcher(audio, &lo, rom_path, bios_path, dir, launcher_test);
         if (g_pce.cd && !gg_mix)
             audio_mix_mednafen(&g_pce.mix, &vol); /* volumes changed in the launcher's options menu */
         if (!go) {

@@ -133,6 +133,8 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-12a | 3C-12 | `ctest --test-dir build -C Release -R "^dialog_ys(jp)?$\|^profile_ysjp$\|^app_features_ysjp$\|^app_start_ys(jp)?$" --output-on-failure` | 6 本とも合格。`dialog_ysjp`：`session as recorded: (3, 452, 389, 0, 'off')`、`with '# dialog 0 1': (2, 95, 0, 7, 'on')`、`dialog_ysjp: OK` |
 | W3C-12b | 3C-12 | `.\build\Release\YsIandII_JP.exe --features` | `instant dialog` の行がない。`4 of 12` |
 | W3C-12c | 3C-12 | `.\build\Release\YsIandII_JP.exe` で Esc → Gameplay → Instant dialog を On にし、新しいゲームを始める | 項目は灰色でなく、最初は Off。On にすると船の場面のサラの文字が 1 文字ずつでなく一度に出る |
+| W3C-13a | 3C-13 | `ctest --test-dir build -C Release -R "^sfx_numbers_ysjp$\|^app_launcher_ys(jp)?$\|^profile_ysjp$\|^app_features_ysjp$" --output-on-failure` | 5 本とも合格。`sfx_numbers_ysjp`：7 行とも `ok`。`app_launcher_ysjp`：`recorded by the hidden console: 3 of 3 (2659 frames)`、`launcher_sfx.bin: $13 …, $12 …, $17 …` |
+| W3C-13b | 3C-13 | `.\build\Release\YsIandII_JP.exe` でランチャーを 10 秒ほど開いておき、左右キー、Ys III で Enter、オプションメニュー | カーソル・決定・「未発売」の 3 つの音が鳴る。ini の隣に `launcher_sfx.bin` ができ、次の起動ではすぐ鳴る。ゲーム中のオプションメニューでも鳴る |
 
 ## 5. 危険と扱い
 
@@ -1526,7 +1528,7 @@ HEAD（`9c76c62`）と作業ツリーを別のフォルダに置いて構成だ�
 
 - ユーザーの確かめ（macOS、`dist/YsIandII_JP/YsIandII_JP.app`）：**済み**（20.8）。残り：Skip intro が Off のとき、
   System Card の画面で RUN を押した後、Enter で著作権の画面まで飛ぶこと（W3C-11b の後半。`app_intro_ysjp` が見るのは、System Card の画面で送りを受けないことまで）。
-- 残り：`launcher_sfx`（カーソルと決定の効果音の番号 [U]。隠れたコンソールは BIOS なしで動く作り（`launcher_sound.c` の
+- 残り：`launcher_sfx`（**済み：3C-13、21 章**。カーソルと決定の効果音の番号 [U]。隠れたコンソールは BIOS なしで動く作り（`launcher_sound.c` の
   `pce_load_cd(p, NULL, …)`）なので、実 BIOS を渡す変更が要る）、`equip`（装備スロット $2C70-$2C72 と装備表 $82:6326 は [C]。
   Adol の絵を取る記録とパレットの確かめ、`tools/equip` の日本版対応が要る）、`music`（記録 S6 待ち）、記録 S5（Ys II）、
   ステートセーブ・ロードの提案。`menu_font` は 3D。
@@ -1554,3 +1556,80 @@ GitHub Actions の `windows-ci`（実行 51050045602、Windows x64、ROM の要�
   Windows の実機の W3C-12a〜c は確認待ちのまま。
 - 警告 1 種類：`runtime/main.c` の 1872 行、C4457（`k` が関数の引数を隠す）。3C-8c（`9b435e7`）で入った行で、`9a60526` の CI にも出ている。
   直していない。次に `main.c` を触る段で名前を変える。
+
+## 21. 3C-13 の結果（2026-12-22、macOS arm64）：`launcher_sfx` を入れた（ランチャーとオプションメニューの効果音が鳴る）
+
+### 21.1 始める前
+
+- 3C-12 はユーザーがコミットした（`d0b2f23`）。
+- B8-1：1 分の負荷の平均 5.77（5 分 5.57、15 分 5.75）。2 を下回っていないので `app_prep_ys` を 5 回測っていない（04 の 17.10 に追記）。
+  B8-1 は開いたまま。
+- 新しいユーザーの記録 `session_20261222_204039`（プレイヤーの書き込み先だけ、29587 フレーム）を読み取りだけで調べた：フィールドの戦闘と
+  セーブで、GAME OVER（S6）も Ys II（S5）もない（600 フレームごとの絵）。CD のフェード `$0D` が 26817 に 1 回あるが、その後に曲の命令
+  （$80:425D）はない [C]。→ `music` は S6 を待つまま。
+
+### 21.2 決めたこと（2026-12-22、ユーザーの回答。すべて推奨案）
+
+| # | 問い | 答え |
+|---|---|---|
+| Q56 | 20.7 の残りのどれを先にするか | `launcher_sfx` |
+| Q57 | 見えないコンソールで RUN を押す時点 | 測ったフレームを profile に置く（北米版と同じ仕組み。`ys_intro` のフックは使わない） |
+| Q58 | 取り出しに失敗したとき | 無音で続ける（ログに `0 of 3`、ファイルは作らず、次の起動でまた試す） |
+| Q59 | 試験 | `app_launcher_ysjp` を変え、番号の試験 `sfx_numbers_ysjp` を足す |
+
+### 21.3 確かめた値 [C]
+
+- 番号：`ys_trace_jp --watch-ram 22E1`（音源ドライバへの頼み）を `session_20261218_161957` で動かした。メニューの操作の 1 フレーム後に鳴る：
+
+| 記録のフレーム | 操作 | 頼まれた番号 | 場面 |
+|---|---|---|---|
+| 2656、11402、11528、11551 | 上 | $13 | ロードのメニュー、店のメニュー |
+| 2456、2590、11594 | I | $12 | 同じ |
+
+  $17 は撃破の効果音（03 の 5.7 の [C]）。「未発売」の音に使うのは PC 版の選び方で、北米版と同じ。
+- 音源ドライバ（System Card のバンク 2）は、System Card 3.0 と TurboGrafx 2.0 でバイト単位で同じ（差 0）。→ `$22D0/D1`（曲の表）、
+  `$22E1/E2`（頼み）の意味は 3.0 でも同じ。`sfx_flags` $20E7・`sfx_play_mask` $7F は、演奏の機能 $C142 の `LDA $E7; AND #$7F; STA $E7`。
+- RUN のフレーム（System Card 3.0、セーブなし、`--watch-ram 22D1`）：4・361・491（19 章の Skip intro が押すフレーム）、メニュー（918）の後の
+  940 から 40 フレームごと。ゲームが曲の表をドライバに渡すのは 2332。RUN を 300・657・787・1000 からにしても 2572 で届いた
+  （押す時点の少しのずれでは失敗しない）。
+- `max_frames`：北米版の余裕の割合（7000／約 3705）を 2332 に掛けた 4406 を、百の位で切り上げて 4500（設計の値）。`settle` 150 と
+  `pulse_every` 40・`pulse_len` 6 は PC 側の押し方の設計の値で、日本版の実行（2659 フレームで 3 つとも録れた）で足りることを確かめた。
+
+### 21.4 作ったもの
+
+- `runtime/profile/profile_jp.c`：`k_launcher_sfx`。`profile_usa.c` は変えていない。
+- `runtime/app/launcher_sound.c`・`.h`：`launcher_capture_run`・`launcher_capture_start` に BIOS ファイルの引数。使うのは profile の
+  `bios->required` が 1 の版だけ（北米版は `--bios` で動かしても、今までどおり C の BIOS で録る。フレームが C の BIOS で測ったものだから）。
+- `runtime/main.c`：BIOS のパスを渡す。`--launcher-wav` は、`launcher_sfx` のない版では文を出して終了コード 1（今までは NULL を読んで落ちた）。
+- `tools/trace/run_sfx_numbers_test.py`（新）、`tools/app/run_launcher_test.py`（日本版は効果音あり・フォントなし、番号と音の大きさ）、
+  `CMakeLists.txt`（`sfx_numbers_ysjp`、`profile_ysjp` の部分の一覧、`FEATURES_OFF` から `launcher sound effects` を消した）。
+- `package/README_jp.txt`・`README_jp-macOS.txt`：「使えない機能」から効果音を消した。
+
+### 21.5 試験の定義と結果（macOS）
+
+- `sfx_numbers_ysjp`（`console`、`jp`、約 15 秒）：上の表の 7 つの操作。期待する番号を入れ替えると失敗する [C]。
+- `app_launcher_ysjp`（`package`、`jp`、約 20 秒）：1 回目は `3 of 3 (2659 frames)`、`launcher_sfx.bin` は $13 0.10 秒・$12 0.37 秒・$17 0.32 秒、
+  2 回目はファイルから。`menu_font.bin` は作らない。わざと System Card の画面の RUN をなくし、押し始めを 4400 にすると
+  `0 of 3 (4500 frames)` で失敗し、ランチャーは無音で続く（Q58）[C]。
+- System Card の CRC が違うとき：TurboGrafx 2.0 のファイルでも、警告の後に 3 of 3 で録れた [C]。
+- 北米版の `launcher_sfx.bin`（0.12・0.37・0.32 秒）と、長さがほぼ同じ [C]。音の聞こえ方はユーザーの確かめ待ち。
+- T1（`tools/profile_values.py d0b2f23`）：差 16 件は、すべて日本版の `launcher_sfx` に新しく入った数。
+- 北米版の試験の `add_test` は変えていない（`app_launcher_ys` の確かめも同じ）。
+- 結果：全試験 127 本（`history` を除く）を、並行できる 112 本（同時 5 本、約 10 分）と、実時間で測る 15 本（単独、約 18 分）に分けて
+  動かした。失敗 0、走らない 1（`perf_ys`：基準 `build/perf_ref/hle` がない。前と同じ）。本数：`jp` 33 本（3C-12 より 1 本多い）、`usa` 82 本。
+  `history` の 10 本は動かしていない。`app_prep_ys` も合格したが、負荷が 2 を下回る状態での 5 回ではないので、B8-1 は開いたまま
+  （終わりの負荷 4.05）。`dist/YsIandII_JP/`・`dist/YsRecomp/` を作り直した（package の 4 本も合格）。
+
+### 21.6 未解決・注意
+
+- 見えないコンソールは、ランチャーを開いている間だけ動く（この機械で数秒）。終わる前にゲームを始めると、次の起動で録り直す（北米版と同じ）。
+- 効果音のファイルができれば、オプションメニューでも同じ音が鳴る（北米版と同じ）。
+- ログの `Launcher: efeitos do Ys lidos de …` は上流に残っているポルトガル語の文。今回は変えていない。
+
+### 21.7 次
+
+- ユーザーの確かめ（macOS、W3C-13b）。残っている確かめ：Skip intro が Off のとき、System Card の画面で RUN を押した後、Enter で著作権の
+  画面まで飛ぶこと（W3C-11b の後半）。
+- 残り：`equip`（Adol の絵とパレットの確かめ、`tools/equip` の日本版対応）、`music`（記録 S6 待ち）、記録 S5（Ys II）、
+  ステートセーブ・ロードの提案。`menu_font` は 3D。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。

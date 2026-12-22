@@ -14,6 +14,9 @@
  * --log-calls E0D8): $13 = cursor, $12 = confirm/open window; the game's other effects: $14-$17, $1A, $1B, $25. The
  * result goes into launcher_sfx.bin next to YsRecomp.ini (like the menu font), for the next times; the copy of the
  * VRAM at the end also serves the menu font.
+ * An edition that needs the real System Card (profile: bios->required) runs the hidden console with the user's file
+ * (bios_file); the PSG driver's bank and the RAM above are the same bytes in System Card 3.0 and TurboGrafx 2.0
+ * (review_jp/06_phase3c_plan.md chapter 21).
  */
 #ifndef PCE_APP_LAUNCHER_SOUND_H
 #define PCE_APP_LAUNCHER_SOUND_H
@@ -35,6 +38,7 @@ typedef struct LauncherCapture {
     SDL_Thread *thread;
     SDL_AtomicInt done, cancel;
     char cue[1024];
+    char bios[1024]; /* the real System Card file; "" = the BIOS in C */
     int count;
     uint8_t numbers[LAUNCHER_SFX_MAX];
     int16_t *pcm[LAUNCHER_SFX_MAX]; /* interleaved stereo */
@@ -44,10 +48,11 @@ typedef struct LauncherCapture {
     int ok;                         /* reached the game's tables */
 } LauncherCapture;
 
-/* Runs everything right here (tests, --launcher-wav). 0 = ok */
-int launcher_capture_run(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count);
+/* Runs everything right here (tests, --launcher-wav). bios: the System Card file the game uses (NULL = none), read only
+ * when the edition needs the real one: the profile's frames were measured with that BIOS. 0 = ok */
+int launcher_capture_run(LauncherCapture *c, const char *cue, const char *bios, const uint8_t *numbers, int count);
 /* On its own thread; launcher_capture_done says when it finished */
-int launcher_capture_start(LauncherCapture *c, const char *cue, const uint8_t *numbers, int count);
+int launcher_capture_start(LauncherCapture *c, const char *cue, const char *bios, const uint8_t *numbers, int count);
 int launcher_capture_done(LauncherCapture *c);
 /* Stops (if still running), waits and frees everything */
 void launcher_capture_free(LauncherCapture *c);

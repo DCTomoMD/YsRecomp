@@ -8,9 +8,10 @@ Runs `YsRecomp --config <ini> --launcher-test <folder> --frames 120 --turbo` twi
   - the 3 saved screens exist, have an image (are not black) and differ from each other.
 
 --edition jp (Phase 3B-7, test app_launcher_ysjp): the player of the JP edition (YsIandII_JP), with the System Card
-file in the settings (--bios, required by that edition). Its profile has no launcher effects and no menu font (NULL),
-so it checks instead that nothing is recorded or read (no hidden console, no launcher_sfx.bin, no menu_font.bin) and
-that its own game ("Ys I & II", the profile's launcher name) is chosen; the screens and the options menu as above.
+file in the settings (--bios, required by that edition). Since Phase 3C-13 its profile has the launcher effects: the
+hidden console runs with that BIOS file, and launcher_sfx.bin must hold the effects $13, $12 and $17, each one with sound.
+It has no menu font (NULL): menu_font.bin must not be written. Its own game ("Ys I & II", the profile's launcher name) is
+chosen; the screens and the options menu as above.
 
 Usage: run_launcher_test.py [--edition usa|jp] [--bios FILE] PLAYER DISC_FOLDER WORK_FOLDER
 Without the disc (or, for jp, the BIOS file): exit code 77 (skipped).
@@ -28,8 +29,23 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import editions  # noqa: E402
 
 # Per edition: the launcher's first game (identity.launcher_name of runtime/profile/profile_<id>.c) and whether its
-# profile has the launcher effects and the menu font (launcher_sfx, menu_font)
-EXPECT = {"usa": ("Ys Book I & II", True), "jp": ("Ys I & II", False)}
+# profile has the launcher effects (launcher_sfx) and the menu font (menu_font)
+EXPECT = {"usa": ("Ys Book I & II", True, True), "jp": ("Ys I & II", True, False)}
+# Effect numbers checked in launcher_sfx.bin (cursor, confirm, "not released"); usa: app_launcher_ys keeps its checks
+SFX_NUMBERS = {"jp": [0x13, 0x12, 0x17]}
+
+
+def read_sfx(path):
+    """[(number, samples, peak)] of launcher_sfx.bin (app/launcher_sound.c: 8-byte magic; number, count, stereo)."""
+    with open(path, "rb") as f:
+        d = f.read()
+    out, p = [], 8
+    while p < len(d):
+        number, n = struct.unpack_from("<BI", d, p)
+        pcm = struct.unpack_from(f"<{n * 2}h", d, p + 5)
+        out.append((number, n, max(map(abs, pcm), default=0)))
+        p += 5 + n * 4
+    return out
 
 
 def lit_fraction(bmp):
@@ -67,7 +83,7 @@ def main():
     a = ap.parse_args()
     exe, game_dir, work = a.exe, a.game_dir, a.work
     ed = editions.get(a.edition)
-    game, has_sfx = EXPECT[ed.id]
+    game, has_sfx, has_font = EXPECT[ed.id]
     if not glob.glob(os.path.join(game_dir, "*.cue")):
         print(f"No .cue in {game_dir}: test skipped.")
         return 77
@@ -95,12 +111,19 @@ def main():
     if has_sfx:
         need("recorded by the hidden console: 3 of 3" in r.stdout, "the hidden console did not record the 3 effects")
         need(os.path.isfile(os.path.join(work, "launcher_sfx.bin")), "launcher_sfx.bin was not written")
-        need(os.path.isfile(os.path.join(work, "menu_font.bin")), "the menu font was not copied")
-    else:  # NULL parts of the profile: nothing taken from the disc for the launcher or the menu
+    else:  # NULL part of the profile: nothing taken from the disc for the launcher
         need("hidden console" not in r.stdout and "Ys effects" not in r.stdout,
              "effects were recorded or read, but the profile has no launcher effects")
         need(not os.path.exists(os.path.join(work, "launcher_sfx.bin")), "launcher_sfx.bin was written")
+    if has_font:
+        need(os.path.isfile(os.path.join(work, "menu_font.bin")), "the menu font was not copied")
+    else:
         need(not os.path.exists(os.path.join(work, "menu_font.bin")), "menu_font.bin was written")
+    if ed.id in SFX_NUMBERS and os.path.isfile(os.path.join(work, "launcher_sfx.bin")):
+        sfx = read_sfx(os.path.join(work, "launcher_sfx.bin"))
+        print("launcher_sfx.bin:", ", ".join(f"${n:02X} {c / 44100:.2f} s peak {p}" for n, c, p in sfx))
+        need([n for n, _, _ in sfx] == SFX_NUMBERS[ed.id], "launcher_sfx.bin: other effect numbers")
+        need(all(c > 0 and p > 500 for _, c, p in sfx), "launcher_sfx.bin: a silent effect")
     need(f"Launcher: {game} chosen" in r.stdout, f"{game} was not chosen")
     need("Window closed after 120 frames" in r.stdout, "the game did not run after the launcher")
     need("options menu opened" in r.stdout and "options menu closed" in r.stdout,
