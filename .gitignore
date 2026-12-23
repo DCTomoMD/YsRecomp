@@ -42,6 +42,10 @@ lockstep_divergence.txt
 # User saves (CD save memory), written by pce_runtime
 saves/
 
+# Save states: they hold RAM and VRAM contents that come from the disc and the BIOS. NEVER commit
+*.state
+*.state.bak
+
 # Player package (.\build.ps1 -Package)
 dist/
 

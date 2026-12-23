@@ -230,7 +230,10 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
 1. 調査：Phase 0（完了）と M0（移植性）。どちらも読み取りのみ。
 2. 設計・解析：Phase 1（Plan mode）、Phase 2（日米ディスク解析）。
 3. Mac 版を動かす：M1 → M2 → M3。北米版を macOS で動かし、これを新しい基準にする。
-4. 日本版の実装：Phase 3A〜3D。
+4. 日本版の実装：Phase 3A〜3D。続けて Phase 3E（ステートセーブ・ロード、日本版だけ）を Phase 4 の前に行う。設計・段階（3E-1〜3E-4）・試験
+   （S1〜S11）・結果は `review_jp/07_savestate_design.md`。3E-1 は 2026-12-23 に macOS で完了（PCERecomp の `runtime/pce/state.c`・`.h`、
+   試験 `pce_state`・`pce_state_fields`。まだどのプログラムも使っていない）。コンソールの構造体に項目を足したら、`state.c` に足して
+   `PCE_STATE_FORMAT` を上げるか、`tests/pce/state_tests.c` の「保存しない」の一覧に足す。`*.state` は Git に入れない。
 5. 統合試験：Phase 4（macOS と Windows の実機の両方）。
 6. 監査：Fable 5.2（別の worktree で実施）。
 
