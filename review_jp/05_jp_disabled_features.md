@@ -27,7 +27,7 @@
 | 機能（ログの名前） | 設定の項目（ini） | メニュー | 読む部分（この順で調べる） | 日本版で最初に足りない部分 | 日本版 |
 |---|---|---|---|---|---|
 | `smooth motion` | `smooth_motion` | 使える | engine, common, windows, scroll, screen | — | **使える**（2026-12-20、Phase 3C-8b。engine の歩く者と手前のセルの RAM は実行のデータの流れで [C]、組んだスプライトの一覧が VDC の表と全フレームで一致：`06_phase3c_plan.md` の 15 章、試験 `engine_flow_ysjp`。プレイヤーで Adol がふつうに歩く場面は 1.6 の速さどおり、止まり 0：試験 `app_rhythm_ysjp`） |
-| `crop` | `crop`, `hud_background` | 使える | screen, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。パネルの最大 HP・次のレベルの RAM とタイルは、ゲームがパネルに書くものから [C]：`06_phase3c_plan.md` の 16 章、試験 `panel_flow_ysjp`。frame の絵は北米版と地図の外が画素まで同じ：`app_crop_ysjp`。違い：HUD の NEXT の数字は、`menu_font` が無効なので代わりのフォントで描く（北米版はゲームのフォント）。日本版の Ys II（$30）の画面は働き `Ys II framed screen` として無効：3 章。M.P のタイル `tile_m` は UNKNOWN（Ys II だけ）） |
+| `crop` | `crop`, `hud_background` | 使える | screen, panel, windows | — | **使える**（2026-12-20、Phase 3C-8c。パネルの最大 HP・次のレベルの RAM とタイルは、ゲームがパネルに書くものから [C]：`06_phase3c_plan.md` の 16 章、試験 `panel_flow_ysjp`。frame の絵は北米版と地図の外が画素まで同じ：`app_crop_ysjp`。HUD の NEXT の数字は、`menu_font` を入れた 3D-1（2026-12-23）からゲームのフォント（北米版と同じ）。日本版の Ys II（$30）の画面は働き `Ys II framed screen` として無効：3 章。M.P のタイル `tile_m` は UNKNOWN（Ys II だけ）） |
 | `smooth fades` | `smooth_fades` | 使える | fade | — | **使える**（2026-12-20、Phase 3C-5。色の RAM $3C00 は実行のデータの流れで [C]：`06_phase3c_plan.md` の 11 章、試験 `fade_log_ysjp`）。枠とパネルをフェードに合わせて暗くする部分（働き `border and panel follow the map fade`、3 章）も、3C-8a から Ys I とロード画面で働く |
 | `visual equipment` | `visual_equipment` | 使える | equip | — | **使える**（2026-12-22、Phase 3C-14。スロットと絵は実行の突き合わせで [C]、絵 36 枚とアイコンの並びは北米版と同じ [C]：`06_phase3c_plan.md` の 22 章、試験 `equip_c_ysjp`・`equip_ysjp`）。氷の床の上では元の絵（働き `equipment on the ice`、3 章）。Ys II の画面では描かれない（`Ys II framed screen`） |
 | `instant dialog` | `instant_dialog` | 使える | dialog | — | **使える**（2026-12-22、Phase 3C-12。初期値はオフ（北米版はオン）：profile の `dialog.on_by_default`、ユーザーの決定。値はディスクの上で [C]、Ys I（$08）の遅い文字は記録で確かめた：`06_phase3c_plan.md` の 20 章、試験 `dialog_ysjp`。Ys II（$30）と $01・$52 の場所はディスクのバイトだけで、実行ではまだ見ていない） |
@@ -36,14 +36,15 @@
 | `intro skip` | `intro_to_menu` | 使える | intro, intro_skip, screen | — | **使える**（2026-12-22、Phase 3C-11。台本のループ・メニューのルーチン・マスクは `03_disc_analysis.md` の 5.5 の [C]、lock・flags・hurry は実行（`--ram-access`、ボタンのルーチン $48A1）で [C]。日本版の台本の画面のフェードは著作権の画面の 1 つだけ（NEC とロゴの画面はない）。実 BIOS の System Card の画面で RUN を待つループも profile に入れ、Skip intro はそこでも RUN を押す：`06_phase3c_plan.md` の 19 章、試験 `intro_log_ysjp`・`app_intro_ysjp`。画面ごとの送り（Enter）は、System Card の画面では働かず（RUN はプレイヤーが押す）、ディスクが動き出してから働く。日本版の送りの止まる画面は著作権の画面だけ） |
 | `CD track switch fix` | なし | — | music | music | 無効（ゲームが CD のフェードの途中で曲を替えるとき、前の曲を命令まで消さない。北米版の GAME OVER の雑音（`cd_pop_ys`）が日本版では残りうる [A]。値はディスクと起動で確かめた [C] が、フェード中の曲替えのある記録がなく試験が作れない：`06_phase3c_plan.md` の 10 章） |
 | `launcher sound effects` | なし | — | launcher_sfx | — | **使える**（2026-12-22、Phase 3C-13。番号 $13・$12 は、記録でメニューの操作の 1 フレーム後に鳴ることから [C]。見えないコンソールをユーザーの BIOS ファイルで動かし、`launcher_sfx.bin` を作る：`06_phase3c_plan.md` の 21 章、試験 `sfx_numbers_ysjp`・`app_launcher_ysjp`） |
-| `game font in the menu` | なし | — | menu_font | menu_font | 無効（オプションメニューは代わりのフォント。`menu_font.bin` を作らない） |
+| `game font in the menu` | なし | — | menu_font | — | **使える**（2026-12-23、Phase 3D-1。タイル 449〜487 と 504 は、ゲームが記録の中でこの番号を使ってメニューや装備の名前を書くことから [C]。`menu_font.bin` を作る：`06_phase3c_plan.md` の 23 章、試験 `menu_font_ysjp`・`app_launcher_ysjp`） |
 | `disc check` | なし | — | disc | — | **使える**（数値の指紋。`title` は NULL：画面に出すゲームの名前は identity から） |
 
-- 日本版の起動時のログ（と `--features`）は、上の「無効」の 2 行。件数の行は `--features` だけが出す
-  （`profile jp: 2 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
+- 日本版の起動時のログ（と `--features`）は、上の「無効」の 1 行。件数の行は `--features` だけが出す
+  （`profile jp: 1 of 12 features disabled`。3C-5 で `smooth fades` が使えるようになるまでは 11、3C-8b で `smooth motion` が
   使えるようになるまでは 10、3C-8c で `crop`・`enemy bars` が使えるようになるまでは 9、3C-9 で `reward popups` が使えるように
   なるまでは 7、3C-11 で `intro skip` が使えるようになるまでは 6、3C-12 で `instant dialog` が使えるようになるまでは 5、
-  3C-13 で `launcher sound effects` が使えるようになるまでは 4、3C-14 で `visual equipment` が使えるようになるまでは 3）。
+  3C-13 で `launcher sound effects` が使えるようになるまでは 4、3C-14 で `visual equipment` が使えるようになるまでは 3、
+  3D-1 で `game font in the menu` が使えるようになるまでは 2）。
 - 北米版はすべての部分があるので、起動時には何も出ず、`--features` は `profile usa: 0 of 12 features disabled` だけ [C]。
 - 訂正（2026-12-20、Phase 3C-4）：3B-4 から 3C-3 までは、この機能を `menu music`（オプションメニューを開いている間に CD の音楽を
   鳴らし続ける）と書いていたが、誤りだった [C]。`app/ys_music.c` がしているのは、上の表の「前の曲を消す」こと。メニューの間の
@@ -90,6 +91,8 @@
   （visual equipment、CD track switch fix、game font in the menu）。
 - 3C-14（2026-12-22）：equip を入れた（`visual equipment` が使える）。働き `equipment on the ice` を足し、日本版では無効。無効な機能は
   2 つ（CD track switch fix、game font in the menu）、無効な働きは 2 つ（Ys II framed screen、equipment on the ice）。
+- 3D-1（2026-12-23）：menu_font を入れた（`game font in the menu` が使える）。働きの行は変わらない（2 つ）。無効な機能は 1 つ
+  （CD track switch fix）。
 
 ---
 

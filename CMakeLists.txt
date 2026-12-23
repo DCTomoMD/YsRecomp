@@ -126,7 +126,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_font_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -175,7 +175,7 @@ add_test(NAME host_paths COMMAND app_tests paths ${PLATFORM_USER_DIR} "${CMAKE_B
 # (3C-12, 06 chapter 20). Label jp
 add_executable(profile_check_jp tests/profile/profile_check.c)
 target_link_libraries(profile_check_jp PRIVATE ys_profile_jp)
-add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip,dialog,launcher_sfx,equip)
+add_test(NAME profile_ysjp COMMAND profile_check_jp jp 1 identity,disc,bios,screen,fade,scroll,windows,common,engine,panel,reward,intro,intro_skip,dialog,launcher_sfx,equip,menu_font)
 set_tests_properties(profile_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "profile_check: OK"
     FAIL_REGULAR_EXPRESSION "FAILED" LABELS jp)
 
@@ -227,8 +227,8 @@ ys_edition(ID jp CUE "${YS_JP_CUE}" BIOS "${YS_JP_BIOS}" GAME_DIR "${CMAKE_SOURC
     # Phase 3C-12: the dialog part on: instant dialog works, off by default (06 chapter 20)
     # Phase 3C-13: the launcher_sfx part on: the launcher and the options menu have Ys's effects (06 chapter 21)
     # Phase 3C-14: the equip part on: visual equipment works, except on the ice floors (06 chapter 22)
+    # 3D: the menu_font part on: the menu, the launcher and the HUD have the game's font (06 chapter 23)
     FEATURES_OFF "CD track switch fix=music"
-    "game font in the menu=menu_font"
     # Phase 3B-6 (B5-6): what the PC side does without an option and the profile keeps off (not counted in the 12).
     # Phase 3C-11: the intro and intro_skip parts turn on "intro skip" and "options menu closed during the opening"
     # (06 chapter 19)
@@ -372,6 +372,18 @@ if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
     set_tests_properties(reward_check_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "reward_check_test: OK"
         SKIP_RETURN_CODE 77 LABELS jp)
 endif()
+# 3D: the menu_font part of the JP profile (review_jp/06_phase3c_plan.md chapter 23). menu_font_ysjp: --font-check on the
+# user's recording session_20261222_220805 (the font copied as the player does, and the menu's words and the H.P numbers
+# the game writes with its tiles), the same on a USA recording as the control, and the JP recording reading the tiles 1
+# further (the font must never be found). Label jp.
+if(PYTHON_EXE AND TARGET ys_trace AND TARGET ys_trace_jp)
+    add_test(NAME menu_font_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_font_check_test.py"
+        $<TARGET_FILE:ys_trace> "${YS_USA_CUE}" "${CMAKE_SOURCE_DIR}/games/ys/sessions/session_20261024_084643.txt" 8300
+        $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}" "${YS_JP_BIOS}"
+        "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_20261222_220805.txt" "${CMAKE_BINARY_DIR}/menu_font_ysjp")
+    set_tests_properties(menu_font_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "font_check_test: OK"
+        SKIP_RETURN_CODE 77 LABELS jp)
+endif()
 # Phase 3C-10: the options menu's chip music on the JP disc (review_jp/06_phase3c_plan.md chapter 18). The menu copy runs
 # the BIOS's own driver step (the psg_driver entry, $E0E1: $E6CF in System Card 3.0; before, always $E6E8, which made the
 # background vanish after Resume, 06 13.8 report 2). The user's recording with seven "# menu" lines, replayed with and
@@ -490,7 +502,7 @@ set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game ses
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
     scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
-    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp)
+    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp menu_font_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

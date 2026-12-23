@@ -10,7 +10,7 @@ Runs `YsRecomp --config <ini> --launcher-test <folder> --frames 120 --turbo` twi
 --edition jp (Phase 3B-7, test app_launcher_ysjp): the player of the JP edition (YsIandII_JP), with the System Card
 file in the settings (--bios, required by that edition). Since Phase 3C-13 its profile has the launcher effects: the
 hidden console runs with that BIOS file, and launcher_sfx.bin must hold the effects $13, $12 and $17, each one with sound.
-It has no menu font (NULL): menu_font.bin must not be written. Its own game ("Ys I & II", the profile's launcher name) is
+Since 3D it has the menu font too: menu_font.bin must be written, as in the USA edition. Its own game ("Ys I & II", the profile's launcher name) is
 chosen; the screens and the options menu as above.
 
 Usage: run_launcher_test.py [--edition usa|jp] [--bios FILE] PLAYER DISC_FOLDER WORK_FOLDER
@@ -30,7 +30,7 @@ import editions  # noqa: E402
 
 # Per edition: the launcher's first game (identity.launcher_name of runtime/profile/profile_<id>.c) and whether its
 # profile has the launcher effects (launcher_sfx) and the menu font (menu_font)
-EXPECT = {"usa": ("Ys Book I & II", True, True), "jp": ("Ys I & II", True, False)}
+EXPECT = {"usa": ("Ys Book I & II", True, True), "jp": ("Ys I & II", True, True)}
 # Effect numbers checked in launcher_sfx.bin (cursor, confirm, "not released"); usa: app_launcher_ys keeps its checks
 SFX_NUMBERS = {"jp": [0x13, 0x12, 0x17]}
 

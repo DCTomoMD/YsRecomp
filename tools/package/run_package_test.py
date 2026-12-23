@@ -11,8 +11,8 @@ Also checks that building the package again keeps YsRecomp.ini, saves/, sessions
 
 --edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
 package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
-It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1) and makes no menu_font.bin or
-launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
+It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1); menu_font.bin and
+launcher_sfx.bin are not shipped, as in the USA edition.
 
 Usage: run_package_test.py [--edition usa|jp] [--bios FILE] YsRecomp.exe DISC_FOLDER WORK_FOLDER
 Without the disc in the folder (or, for jp, the BIOS file): checks only the package and exits with 77 (skipped).

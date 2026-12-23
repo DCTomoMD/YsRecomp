@@ -304,6 +304,16 @@ static const YsEquipProfile k_equip = {
     .ice_pal = YS_PALETTE_UNKNOWN,
 };
 
+/* app/menu_font.c (3D, review_jp/06_phase3c_plan.md chapter 23): the tiles are what the game itself writes in the
+ * background map in the user's recording session_20261222_220805 (--font-check: INVENTORY, EQUIPMENT... and the H.P
+ * numbers with 449-487 in the font's order, 504 on the left of the menu's chosen line); crc: these tiles in VRAM in that
+ * run (the same drawings as on the USA disc) */
+static const YsMenuFontProfile k_menu_font = {
+    .first = 449,
+    .arrow = 504,
+    .crc = 0xAADA7A4Cu,
+};
+
 const YsProfile g_ys_profile = {
     .identity = &k_identity,
     .disc = &k_disc,
@@ -321,5 +331,6 @@ const YsProfile g_ys_profile = {
     .dialog = &k_dialog,
     .launcher_sfx = &k_launcher_sfx,
     .equip = &k_equip,
-    /* music, menu_font, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
+    .menu_font = &k_menu_font,
+    /* music, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
 };

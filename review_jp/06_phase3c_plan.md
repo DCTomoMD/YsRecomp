@@ -2,7 +2,8 @@
 
 作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。3C-3（9 章、2026-12-20）は
 道具だけ（`dialog` は 3C-12、20 章で有効にした）。3C-4（10 章）も道具だけ（`music`、記録 S6 を待つ）。
-3C-5（11 章、2026-12-20）で `fade` を有効にした（smooth fades が使える）。最新：3C-14（22 章、2026-12-22）で `equip` を有効にした。
+3C-5（11 章、2026-12-20）で `fade` を有効にした（smooth fades が使える）。3C-14（22 章、2026-12-22）で `equip` を有効にした。最新：3D-1（23 章、2026-12-23）で
+`menu_font` を有効にした。
 前提の資料：`03_disc_analysis.md`（Phase 2 の値。以下「03」）、`04_phase3b_plan.md` の 17 章（3B のまとめ）、
 `05_jp_disabled_features.md`（無効な機能と働きの表）、`02_build_layout.md` の 4.3・6 章。
 
@@ -137,6 +138,8 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-13b | 3C-13 | `.\build\Release\YsIandII_JP.exe` でランチャーを 10 秒ほど開いておき、左右キー、Ys III で Enter、オプションメニュー | カーソル・決定・「未発売」の 3 つの音が鳴る。ini の隣に `launcher_sfx.bin` ができ、次の起動ではすぐ鳴る。ゲーム中のオプションメニューでも鳴る |
 | W3C-14a | 3C-14 | `ctest --test-dir build -C Release -R "^equip_c_ys(jp)?$\|^equip_ysjp$\|^profile_ysjp$\|^app_features_ys(jp)?$" --output-on-failure` | 6 本とも合格。`equip_ysjp`：`right: hero in 11521 frames, one of the 36 in 11516, the slots' set in 11353; poses 12, 12, 12`、`equip_jp_test: OK` |
 | W3C-14b | 3C-14 | `.\build\Release\YsIandII_JP.exe` で剣・盾・鎧を装備して歩く。Esc → Visual equipment を Off / On | 項目は灰色でない。On では装備ごとの剣・盾・鎧の色で描かれ、Off ではゲームの元の絵 |
+| W3D-1a | 3D-1 | `ctest --test-dir build -C Release -R "^menu_font_ysjp$\|^app_launcher_ys(jp)?$\|^app_package_ys(jp)?$\|^profile_ysjp$\|^app_features_ys(jp)?$" --output-on-failure` | 8 本とも合格。`menu_font_ysjp`：JP `font in VRAM from frame 1891, 17184 frames with it, 0 without it after`、JP wrong `0 frames with it`、`font_check_test: OK`。`--features` は `1 of 12` |
+| W3D-1b | 3D-1 | `.\build\Release\YsIandII_JP.exe` でランチャーを 10 秒ほど開き、ゲームを始めて Esc。crop=fill で HUD を見る | オプションメニューの文字がゲームの太い英字になる。ini の隣に `menu_font.bin` ができる。HUD の NEXT の数字が GOLD の数字と同じ形 |
 
 ## 5. 危険と扱い
 
@@ -1727,4 +1730,92 @@ UNKNOWN のまま：
 - `music`：ボス戦の記録（22.3）。最初のボスとの戦いの始まりと、倒されて RUN を押した後の 10 秒まで。
 - 記録 S5（Ys II：`game2_program`、幾何、`tile_m`、Ys II の部品のアイコン）、氷の床の記録（`ice_pal`）、ステートセーブ・ロードの提案。
   `menu_font` は 3D。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+### 22.9 3C-14 のコミット後の確認（2026-12-23）
+
+**B8-1**：1 分の負荷の平均 3.97（5 分 5.06、15 分 7.21。8 コア）、少し後で 9.02（ユーザーの node・postgres が動いていた）。2 を下回って
+いないので `app_prep_ys` を測っていない（04 の 17.10 に追記）。B8-1 は開いたまま。
+
+**Windows の CI**（`c62cc75`、GitHub Actions の `windows-ci`、実行 51102376369、Windows x64、ROM の要らない試験だけ）：**成功**。
+
+- 54 本：合格 25、skip 28（合格ではない。ほとんどはディスクと BIOS がないため）、失敗 1（`cpu_huc6280`：既知の失敗 R21。基準でも同じ）。
+- 合格したもののうち 3C-14 に関わるもの：`profile_ysjp`、`app_features_ysjp`（`equipment on the ice` の行を含む一覧）。
+- CI では見ていないもの [W]：`equip_c_ysjp`・`equip_ysjp`（ディスクと BIOS がないと登録されない）。Windows の実機の確認待ち。
+- 警告は 1 か所だけ（20.9 と同じ `runtime/main.c` の 1872 行、C4457）。
+
+**新しい記録** `session_20261222_230145`（プレイヤーの書き込み先、20977 フレーム、2 回メニュー）を、写しを使って最後まで調べた [C]：
+
+| 場面 | 結果 |
+|---|---|
+| ボス戦（フェード中に別の CD の曲へ替わる） | **ない**。`$80:425D` を通るのは 2 回（397、3362）で、どちらも曲が流れていない。フェード `$0D` は 10354（10697 に同じ曲のまま音量だけ戻る）と 13593（町へのデータの読み込みで曲が止まる）だけ |
+| Ys II | **ない**。始まったプログラムは $04・$01・$08 だけ（`--screen-log`） |
+| 氷の床 | **ない**。300 フレームごとの画像 61 枚は、タイトル、ロード画面、フィールド、町と店だけ |
+
+中身：セーブからフィールドを歩き、敵を 28 体倒し、町で店に寄り、セーブの画面で終わる。`--reward-check`（28 体中 28 体）・
+`--engine-check`・`--equip-check`（主人公の絵 15572 フレーム中 15568 が 36 枚のどれか）は 22.4 までの結論と合う。`games/ys_jp/sessions/` には
+写していない。→ `music`・S5・`ice_pal` は記録待ちのまま。
+
+**`menu_font` の下調べ**（読み取りだけ）[C]：この記録の 3600（フィールド）・14100（町のメニュー）・20700（町）の日本版の VRAM を
+`--dump-state` で取り、北米版で保存された `menu_font.bin`（40 枚）と比べた。タイル 449〜487 と 504 の 40 枚が、3 つとも同じ番号で全ビット同じ。
+
+## 23. 3D-1 の結果（2026-12-23、macOS arm64）：`menu_font` を入れた（メニュー・ランチャー・HUD の NEXT がゲームのフォント）
+
+### 23.1 決めたこと（2026-12-23、ユーザーの回答）
+
+始める前の確認（B8-1、CI、新しい記録）は 22.9。
+
+| # | 問い | 答え |
+|---|---|---|
+| Q64 | どれを先にするか | `menu_font`（推奨案。記録を待たずに進められる） |
+| Q65 | どこに使うか | 北米版と同じ全部：オプションメニュー、ランチャー、HUD の NEXT の数字、報酬の表示（推奨案。共通のコードを変えない） |
+| Q66 | 試験 | 新しい `menu_font_ysjp` と、`app_launcher_ysjp` の更新（推奨案） |
+| Q67 | ボス戦の記録（`music`） | **しばらく録れない**。`music` は無効のまま置き、次の段はほかの作業から選ぶ |
+
+### 23.2 確かめた値 [C]（北米版の値を写したのではなく、日本版の実行から）
+
+- タイル 449〜487（0〜9、`:`、`/`、A〜C、塗りつぶし、D〜Z の順）：ユーザーの記録 `session_20261222_220805`（19074 フレーム）で、
+  **日本版のゲーム自身**が背景マップにこの番号を書いている。北米版の順で読むと `EQUIPMENT`・`INVENTORY`・`STATUS`・`LOAD`・`SAVE`・`SPEED`、
+  店の `TALWARL`・`SHORT`・`LONG`・`SMALL`、`SHIELD:`、H.P の `030/030` など 39 語になる。
+- 矢印 504：その記録で、選んでいる行（6 つのメニューの行すべて、店の品の行）の左のセルにある。
+- CRC32 `AADA7A4C`：この 40 枚がフレーム 1891 で VRAM にそろい、記録の終わりまでの 17184 フレームで変わらない（そろった後、ないフレームは 0）。
+  北米版と同じ値＝同じ絵（22.9 の `menu_font.bin` との比較とも合う）。
+- フォントはディスクのゲームのデータから VRAM に出る（System Card のものではない）。ソースに入れたのは番号と CRC だけで、絵は入れていない。
+
+### 23.3 作ったもの
+
+- `runtime/profile/profile_jp.c`：`k_menu_font`。`profile_usa.c` と `runtime/app/` は変えていない。
+- `tools/trace/ys_font_check.c`・`.h`（新、両方の版で共通）：`--font-check`（プレイヤーと同じ `menu_font_capture` でフォントのあるフレームを数え、
+  ゲームがそのタイルで書いた語と、左の矢印を出す）、`--font-check-shift N`（N 枚ずらす。わざとの失敗用）。
+- `tools/trace/run_font_check_test.py`（新）、`CMakeLists.txt`・`cmake/ys_edition.cmake`：試験 `menu_font_ysjp`、`FEATURES_OFF` から
+  `game font in the menu` を消し、`profile_ysjp` の一覧に `menu_font` を足した。
+- `tools/app/run_launcher_test.py`：日本版も `menu_font.bin` ができることを確かめる（「作らない」から変えた）。
+- `tools/package/make_package.py`：日本版の `GAME_DATA` に `menu_font.bin` と `launcher_sfx.bin`。後の方は 3C-13 で足し忘れていた
+  （Windows で `dist\YsIandII_JP\` を作り直すと消え、次の起動でまた作られるだけ。セーブや設定には影響しない）。
+- `package/README_jp.txt`・`README_jp-macOS.txt`：「使えない機能」から消し、ファイルの一覧に 2 つを足した。
+
+### 23.4 試験の定義と結果（macOS）
+
+- `menu_font_ysjp`（`console`、`jp`、約 31 秒）：23.2 の 3 つ（語・矢印・CRC）を日本版の記録で、同じ道具を北米版の記録で（対照）、日本版で
+  タイルを 1 枚ずらしたとき一度も見つからないこと。
+- `app_launcher_ysjp`：`menu_font.bin` ができること。`app_features_ysjp`：無効な機能は `CD track switch fix` だけ（`1 of 12`）。
+- T1（`tools/profile_values.py HEAD`、基準 `c62cc75`）：差 3 件は、すべて日本版の `menu_font` に新しく入った数（449、504、`$AADA7A4C`）。
+- 北米版の試験の `add_test` は変えていない（北米版の `pce_trace`・`ys_trace` には `--font-check` のソースが増えた）。
+- 目で見た：記録の 6500（crop=fill）で NEXT の数字が GOLD の数字と同じ形。ランチャーの文字もゲームの字形。
+- 結果：全試験 130 本（`history` を除く）を、並行できる 115 本（同時 5 本、10 分 23 秒）と、実時間で測る 15 本（単独、17 分 22 秒）に分けて
+  動かした。失敗 0、やり直し 0、走らない 1（`perf_ys`：前と同じ）。本数：`jp` 36 本（3C-14 より 1 本多い）、`usa` 72 本（`history` の 10 本を
+  足すと 82、変わらず）。`history` の 10 本は動かしていない。`app_prep_ys` も合格したが、負荷 12〜18 の中の 1 回なので B8-1 は開いたまま。
+  `dist/YsIandII_JP/`・`dist/YsRecomp/` を作り直した（package の 4 本も合格）。Windows では未確認（W3D-1a・b）。
+
+### 23.5 未解決・注意
+
+- 直した（ユーザーの指示）：`package/README_jp.txt`・`README_jp-macOS.txt` の始めの「今の版は…インタプリタで動きます」は 3C-1（生成 C）から
+  古かった [C]。ゲームのコードは置き換え済みで、System Card の待ちの処理など一部だけがインタプリタ（7.3）、と書き直した。続く「追加機能の
+  多くは、まだ使えません」も、無効が 12 のうち 1 つだけになったので直した。
+
+### 23.6 次
+
+- ユーザーの確かめ（macOS、W3D-1b）。残っている確かめ：W3C-13b の「未発売」の音、W3C-11b の後半。
+- 記録を待つもの：`music`（ボス戦、22.3。しばらく録れない：Q67）、S5（Ys II）、氷の床。
+- 記録なしで進められるもの：ステートセーブ・ロードの設計の文書（14.8）、3D の残り（Geargrafx との比較、日本版のセッション試験：3 章）。
 - B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。

@@ -15,8 +15,8 @@ ones are never touched. In it, a YsRecomp.ini with only the disc folder (the fol
 
 --edition jp (Phase 3B-7, test app_package_ysjp): the JP edition's package (YsIandII_JP, README from
 package/README_jp*.txt), with the System Card file in the settings too (--bios: bios_file, required by that edition).
-It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1) and makes no menu_font.bin or
-launcher_sfx.bin (NULL in its profile), so none is kept or shipped.
+It runs the JP generated C ("Running the recompiled code" line, since Phase 3C-1); menu_font.bin and
+launcher_sfx.bin are not shipped, as in the USA edition.
 
 Usage: run_package_test_macos.py [--edition usa|jp] [--bios FILE] YsRecomp.app/Contents/MacOS/YsRecomp DISC_FOLDER
        WORK_FOLDER

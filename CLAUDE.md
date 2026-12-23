@@ -270,7 +270,7 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
   `profile_usa.c`（`const YsProfile g_ys_profile`。北米版の値）。各モジュールは `g_ys_profile.<module>` を読み、版を尋ねない。
   実行ファイルは profile をちょうど 1 つリンクする（`ys_profile_usa`）。profile のライブラリは OBJECT（3B-2）：STATIC だと
   2 つ並べてもリンクが通り、先に書いた方が黙って使われるため。日本版の `profile_jp.c`（3B-2）は identity・`bios`（必須、
-  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`、3C-8b の `common`・`engine`（smooth motion と late frame fix が働く）、3C-8c の `panel`（crop と enemy bars が働く。M.P のタイル `tile_m` は `YS_TILE_UNKNOWN`）、3C-9 の `reward`（reward popups が働く）、3C-11 の `intro`・`intro_skip`（intro skip とオープニングの間は設定画面を開かない働き。実 BIOS の System Card 3.0 の画面で RUN を待つループ $01:C8C4 も `intro_skip` に置き、Skip intro はそこでも RUN を押す。画面の表の番地 0 は「このディスクにない画面」）、3C-12 の `dialog`（instant dialog が使える。ini に項目がないときの初期値 `on_by_default` は北米版 1、日本版 0）、3C-13 の `launcher_sfx`（ランチャーとオプションメニューの効果音。見えないコンソールは、`bios->required` の版ではユーザーの BIOS ファイルで動く）。3C-14 の `equip`（visual equipment が使える。氷の床は見ていないので `ice_pal` は `YS_PALETTE_UNKNOWN`、働き `equipment on the ice` が無効）。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
+  CRC を照合）・`disc`（数値だけ、`title` は NULL）と、3C で確かめた部分（3C-5 の `fade`、3C-7 の `scroll`・`windows`、3C-8a の `screen`、3C-8b の `common`・`engine`（smooth motion と late frame fix が働く）、3C-8c の `panel`（crop と enemy bars が働く。M.P のタイル `tile_m` は `YS_TILE_UNKNOWN`）、3C-9 の `reward`（reward popups が働く）、3C-11 の `intro`・`intro_skip`（intro skip とオープニングの間は設定画面を開かない働き。実 BIOS の System Card 3.0 の画面で RUN を待つループ $01:C8C4 も `intro_skip` に置き、Skip intro はそこでも RUN を押す。画面の表の番地 0 は「このディスクにない画面」）、3C-12 の `dialog`（instant dialog が使える。ini に項目がないときの初期値 `on_by_default` は北米版 1、日本版 0）、3C-13 の `launcher_sfx`（ランチャーとオプションメニューの効果音。見えないコンソールは、`bios->required` の版ではユーザーの BIOS ファイルで動く）。3C-14 の `equip`（visual equipment が使える。氷の床は見ていないので `ice_pal` は `YS_PALETTE_UNKNOWN`、働き `equipment on the ice` が無効）、3D-1 の `menu_font`（オプションメニュー・ランチャー・HUD の NEXT・報酬の表示がゲームのフォント。`menu_font.bin` を作る）。Ys II の番号 `game2_program` は `YS_PROGRAM_UNKNOWN`）を持ち、ほかはすべて NULL。リンクするのは試験 `profile_ysjp`
   （`profile_check_jp`）と `YsIandII_JP`（3B-3）。`g_ys_profile` を定義してよいのは `runtime/profile/profile_<版>.c` だけ
   （`check_layers.py` の規則 8）。
 - 部分が NULL の機能（3B-3）：`runtime/app/ys_features.c` の表が「機能 → 読む部分」を持ち、`main.c` の `app_features_clamp`
@@ -394,6 +394,9 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   （要約の `Reward popups: N of M kill rewards shown.` の行）。番号：reward が 3C-9、RESUME で真っ黒になる件が 3C-10、intro が 3C-11。3C-11 から intro・screen を読む `--intro-log`
   （`tools/trace/ys_intro_log.c`、両方の版で共通：台本の画面のフェード、画面、マスク、RUN の受け付け）。試験 `intro_log_ysjp`（console、`jp`。
   北米版の対照つき）・`app_intro_ysjp`（console、`jp`、`--turbo`。Skip intro、BIOS の画面、Esc。06 の 19 章）。
+  3D-1（06 の 23 章）：両方の版で共通の `--font-check`（`tools/trace/ys_font_check.c`：ゲームのフォントが VRAM にそろうフレームと、
+  ゲームがそのタイルで背景マップに書いた語。`--font-check-shift N` はわざとずらして失敗を見る）。試験 `menu_font_ysjp`（console、`jp`。
+  北米版の対照つき）。日本版で無効な機能は `CD track switch fix` だけ。
   3C-14（06 の 22 章）：日本版の装備の絵は `games/ys_jp/generated/equip/`（`equip_frames.py --edition jp`、記録 `session_20261222_220805`）、
   ライブラリ `equip_frames_jp`。試験 `equip_c_ysjp`（quick）・`equip_ysjp`（console、`jp`。`ys_trace_jp --equip-check`）。`music` は「フェード中に別の
   CD の曲へ替わる」場面＝ボス戦の記録を待つ（普通の GAME OVER では起きない [C]、06 の 22.3）。
@@ -403,7 +406,7 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   （$E0E1 の JMP の先。TG 2.0 は $E6E8、System Card 3.0 は $E6CF。C の BIOS の合成 BIOS は自分へ飛ぶので C の BIOS の $E6E8）で走らせる。
   それまでは $E6E8 に固定で、日本版では閉じた後に背景と HUD が消えた。`ys_trace_jp` も `# menu` を再生する。試験 `app_menu_chip_ysjp`
   （console、`jp`。2 本目の記録 `session_20261220_180750`、`# menu` 7 回）。直す前に録った日本版の記録の `# menu` は、再生すると遊んだときと違う。
-  日本版の HUD の NEXT の数字は代わりのフォント（`menu_font` は 3D）。`tools/trace/ram_match.py` が
+  `tools/trace/ram_match.py` が
   両方の版の記録を命令の対で照合し、`games/ys_jp/ram_check.txt` の番地を [C]／[U] にする。試験 `ram_opcodes_table`（quick）・
   `ram_match_ysjp`（console、`jp`。[C] の 35 バイトを固定）。profile に入れてよい日本版の RAM 番地は、06 の 8.6 の [C] と
   03 のシグネチャの [C]、実行のデータの流れで [C] にしたもの（06 の 11〜16 章）だけ。日本版のプレイの記録は `games/ys_jp/sessions/`（Git 管理、手順は 06 の 8.8。最初の 1 本 `session_20261218_161957` を 3C-8b で

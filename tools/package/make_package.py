@@ -15,8 +15,8 @@ the program makes from the disc (menu_font.bin, launcher_sfx.bin) are not shippe
 first start).
 
 Editions (Phase 3B-7): --edition jp packages YsIandII_JP the same way (FOLDER/YsIandII_JP/ with YsIandII_JP.exe or
-.app + README.txt from package/README_jp.txt or README_jp-macOS.txt, and FOLDER/YsIandII_JP.zip). Its profile has no
-menu font and no launcher effects (NULL), so it makes no menu_font.bin / launcher_sfx.bin and none are shipped or kept.
+.app + README.txt from package/README_jp.txt or README_jp-macOS.txt, and FOLDER/YsIandII_JP.zip). It makes
+menu_font.bin and launcher_sfx.bin on the first start too (not shipped; on Windows, kept when the folder is made anew).
 The icon and the launcher images are the USA edition's (review_jp/04_phase3b_plan.md, Q4 and Q7-1).
 
 Usage: make_package.py [--edition usa|jp] YsRecomp.exe OUTPUT_FOLDER
@@ -43,7 +43,8 @@ class Package:
 
     # README of each edition (Windows, macOS) and the files its program makes from the disc on the first run
     README = {"usa": ("README.txt", "README-macOS.txt"), "jp": ("README_jp.txt", "README_jp-macOS.txt")}
-    GAME_DATA = {"usa": ("menu_font.bin", "launcher_sfx.bin"), "jp": ()}  # jp: menu_font, launcher_sfx NULL
+    GAME_DATA = {"usa": ("menu_font.bin", "launcher_sfx.bin"),
+                 "jp": ("menu_font.bin", "launcher_sfx.bin")}
 
     def __init__(self, edition=editions.DEFAULT):
         self.edition = edition
