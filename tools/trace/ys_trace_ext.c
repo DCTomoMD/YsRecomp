@@ -1590,6 +1590,12 @@ static void ys_input(TraceRun *r, long frame)
     ys_dialog_log_input(r, frame);
 }
 
+/* The console now holds a save state (TraceExt.state): the menu's music is already in it, the dialog option is not. */
+static void ys_state(TraceRun *r, long frame)
+{
+    ys_dialog_log_state(r, frame);
+}
+
 /* End of each frame (TraceExt.frame). */
 static void ys_frame(TraceRun *r, long frame)
 {
@@ -1919,7 +1925,7 @@ static int ys_done(TraceRun *r, long frames, const char *path)
     return 0;
 }
 
-static const TraceExt ys_trace_ext = { "Ys", YS_HELP, ys_arg, ys_setup, ys_input, ys_frame, ys_done };
+static const TraceExt ys_trace_ext = { "Ys", YS_HELP, ys_arg, ys_setup, ys_input, ys_frame, ys_done, ys_state };
 
 int main(int argc, char **argv)
 {

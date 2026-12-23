@@ -18,6 +18,8 @@
 int ys_dialog_log_arg(int argc, char **argv, int *i);
 /* Session events (TraceExt.input): "# dialog" and the option, each frame. */
 void ys_dialog_log_input(TraceRun *r, long frame);
+/* The console now holds a save state (TraceExt.state): the option as the session had it after <frame> frames. */
+void ys_dialog_log_state(TraceRun *r, long frame);
 /* After the last frame (TraceExt.done): with --dialog-log, the last stretch and the summary. */
 void ys_dialog_log_done(void);
 

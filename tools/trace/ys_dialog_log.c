@@ -87,6 +87,12 @@ void ys_dialog_log_input(TraceRun *r, long frames_done)
         ys_dialog_set(r->pce, g_dialog_on);
 }
 
+void ys_dialog_log_state(TraceRun *r, long frames_done)
+{
+    g_dialog_on = 0;
+    ys_dialog_log_input(r, frames_done);
+}
+
 int ys_dialog_log_arg(int argc, char **argv, int *i)
 {
     (void)argc;

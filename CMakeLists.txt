@@ -523,6 +523,51 @@ if(PYTHON_EXE AND TARGET YsIandII_JP)
     set_tests_properties(app_rhythm_ysjp PROPERTIES SKIP_RETURN_CODE 77 LABELS jp)
 endif()
 
+# Phase 3E-2 (review_jp/07_savestate_design.md chapters 6 and 10): save states through a file, on both editions. The state
+# taken at each point of a recording goes on like the recording itself (image, sound and the whole console state), in
+# another console and back in the same one. The points include the CD in the middle of a read (scsi=4), a voice playing
+# (adpcm=1), the options menu's music ("# menu", 2699) and, in the first one, the instant dialog turned on in the middle.
+# USA with the BIOS in C, one point with the next image half drawn (2672, drawn=+), and controls with a wrong section, that must
+# not go on the same. state_lockstep_*: from the state, the generated C against the interpreter.
+set(YS_STATE_TEST "${CMAKE_SOURCE_DIR}/tools/trace/run_state_test.py")
+if(PYTHON_EXE AND TARGET ys_trace_jp)
+    set(jp_sessions "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions")
+    add_test(NAME state_fight_ysjp COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}"
+        "${jp_sessions}/session_20261218_161957.txt" 13800 "${CMAKE_BINARY_DIR}/state/fight_ysjp" --bios "${YS_JP_BIOS}"
+        --line "# dialog 6515 1" --points 340,518,2100,3200,3510,4100,4357,6400,6520,7294,9000,11000,13500
+        --expect 340:scsi=4 --expect 3200:adpcm=1 --expect 4100:scsi=4 --expect 4357:scsi=3)
+    add_test(NAME state_menu_ysjp COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}"
+        "${jp_sessions}/session_20261220_180750.txt" 13500 "${CMAKE_BINARY_DIR}/state/menu_ysjp" --bios "${YS_JP_BIOS}"
+        --points 98,110,300,1000,1900,2250,2600,2699,3200,3455,9967,13247
+        --expect 98:scsi=3 --expect 110:scsi=4 --expect 1900:adpcm=1 --expect 3200:scsi=4)
+    add_test(NAME state_equip_ysjp COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}"
+        "${jp_sessions}/session_20261222_220805.txt" 13300 "${CMAKE_BINARY_DIR}/state/equip_ysjp" --bios "${YS_JP_BIOS}"
+        --points 90,300,1000,1550,1650,1825,2000,3000,5000,7000,9000,11000,12240,12255,12420,13000
+        --expect 90:scsi=4 --expect 1000:scsi=4 --expect 1825:scsi=7 --expect 12240:scsi=4 --expect 12255:scsi=3)
+    add_test(NAME state_lockstep_ysjp COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace_jp> "${YS_JP_CUE}"
+        "${jp_sessions}/session_20261218_161957.txt" 7900 "${CMAKE_BINARY_DIR}/state/lockstep_ysjp" --bios "${YS_JP_BIOS}"
+        --lockstep --line "# dialog 6515 1" --points 340,2100,3200,4100,4357,6400,6520,7600
+        --expect 3200:adpcm=1 --expect 4100:scsi=4)
+    set_tests_properties(state_fight_ysjp state_menu_ysjp state_equip_ysjp state_lockstep_ysjp PROPERTIES
+        SKIP_RETURN_CODE 77 PROCESSORS 2 LABELS jp)
+endif()
+if(PYTHON_EXE AND TARGET ys_trace)
+    set(usa_sessions "${CMAKE_SOURCE_DIR}/games/ys/sessions")
+    add_test(NAME state_save_ys COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace> "${YS_USA_CUE}"
+        "${usa_sessions}/session_20261018_184410.txt" 4348 "${CMAKE_BINARY_DIR}/state/save_ys"
+        --points 62,150,1000,2100,2672,2700,2874,3100,3335,3400,4090 --break-from 1000 --break 2672:VCE --break 2672:PSG
+        --expect 2100:scsi=4 --expect 2672:drawn=+ --expect 2874:scsi=7 --expect 3335:scsi=3)
+    add_test(NAME state_voice_ys COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace> "${YS_USA_CUE}"
+        "${usa_sessions}/session_20261022_193936.txt" 9700 "${CMAKE_BINARY_DIR}/state/voice_ys"
+        --points 1500,2690,3097,6000,9051,9100,9300 --break-from 1500 --break 9100:SCSI --break 9300:ADPC
+        --expect 9051:scsi=3 --expect 9100:scsi=4 --expect 9300:adpcm=1)
+    add_test(NAME state_lockstep_ys COMMAND ${PYTHON_EXE} "${YS_STATE_TEST}" $<TARGET_FILE:ys_trace> "${YS_USA_CUE}"
+        "${usa_sessions}/session_20261018_184410.txt" 4348 "${CMAKE_BINARY_DIR}/state/lockstep_ys"
+        --lockstep --points 150,2100,2672,2874,3100,3335,4090 --expect 2100:scsi=4 --expect 2672:drawn=+)
+    set_tests_properties(state_save_ys state_voice_ys state_lockstep_ys PROPERTIES
+        SKIP_RETURN_CODE 77 PROCESSORS 2 LABELS usa)
+endif()
+
 # ---- Test groups (LABELS) ----
 # quick:    ~20 s; run on every change (.\build.ps1 -Test)
 # console:  simulated console (CPU, video, sound, CD, BIOS in C) against Geargrafx/the real BIOS
@@ -542,7 +587,8 @@ set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game ses
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
     scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
     intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp menu_font_ysjp
-    trace_boot_ysjp trace_run_ysjp session_boot_ysjp session_fight_ysjp session_menu_ysjp session_equip_ysjp)
+    trace_boot_ysjp trace_run_ysjp session_boot_ysjp session_fight_ysjp session_menu_ysjp session_equip_ysjp
+    state_fight_ysjp state_menu_ysjp state_equip_ysjp state_save_ys state_voice_ys)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys
@@ -550,7 +596,8 @@ set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dia
     equip_fade_bios_ys equip_ice_ys
     app_menu_image_ys app_menu_chip_ys app_hiccup_ys app_stall_ys app_stall_device_ys scroll_ys scroll_back_ys
     app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp app_rhythm_ysjp app_crop_ysjp
-    recomp_lockstep_fight_ysjp recomp_lockstep_menu_ysjp recomp_lockstep_equip_ysjp)
+    recomp_lockstep_fight_ysjp recomp_lockstep_menu_ysjp recomp_lockstep_equip_ysjp
+    state_lockstep_ysjp state_lockstep_ys)
 set(TESTS_HISTORY cd_pop_ys motion_save_ys crop_flash_ys item_window_ys motion_intro2_ys
     motion_cave_ys motion_light_ys motion_ys motion_temple_ys gpu_window_ys)
 set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_ysjp)

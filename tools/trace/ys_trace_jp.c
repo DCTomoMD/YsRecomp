@@ -110,6 +110,12 @@ static void jp_input(TraceRun *r, long frame)
     ys_dialog_log_input(r, frame);
 }
 
+/* The console now holds a save state (TraceExt.state): the menu's music is already in it, the dialog option is not. */
+static void jp_state(TraceRun *r, long frame)
+{
+    ys_dialog_log_state(r, frame);
+}
+
 static void jp_frame(TraceRun *r, long frame)
 {
     ys_music_log_frame(r, frame);
@@ -152,7 +158,7 @@ static int jp_done(TraceRun *r, long frames, const char *path)
 static const TraceExt jp_trace_ext = { "Ys", "  (with --frame)\n" YS_DIALOG_LOG_HELP YS_FADE_LOG_HELP YS_INTRO_LOG_HELP YS_MUSIC_LOG_HELP YS_RAM_WATCH_HELP YS_SCREEN_LOG_HELP
                                            YS_SCROLL_FLOW_HELP YS_WINDOWS_FLOW_HELP YS_DATA_FLOW_HELP YS_PANEL_FLOW_HELP YS_PANEL_CHECK_HELP YS_REWARD_CHECK_HELP YS_ENGINE_CHECK_HELP YS_EQUIP_CHECK_HELP YS_FONT_CHECK_HELP
                                            "  Sessions with \"# menu\" repeat the chip music of the options menu (app/menu_chip.h).\n",
-                                       jp_arg, jp_setup, jp_input, jp_frame, jp_done };
+                                       jp_arg, jp_setup, jp_input, jp_frame, jp_done, jp_state };
 
 int main(int argc, char **argv)
 {

@@ -168,3 +168,9 @@ the game's counter and stack each frame) and compares the map cells the game wri
 with the cell the profile's rect and camera give (`windows-flow: frame ...`: the first 64 windows); it also counts the
 layout switch hooks. Both in `pce_trace`, `ys_trace` and `ys_trace_jp`; nothing without the profile's part.
 `run_layout_flow_test.py --scroll|--windows` = tests `scroll_flow_ysjp`, `windows_flow_ysjp`.
+
+Save states (Phase 3E-2): `run_state_test.py` checks that a state taken in the middle of a recorded session goes on exactly
+like the session, through a file, in another console and back in the same one (tests `state_*_ysjp` and `state_*_ys`;
+`--lockstep` for the generated C against the interpreter). It uses `pce_trace`'s `--state-*` options (PCERecomp,
+`tools/trace/README.md`). After a load, sessions keep their `# dialog` setting and do not repeat a `# menu` already in the
+state; the Ys logs (`--fade-log`, `--data-flow`...) do not know that the console jumped, so do not combine them.
