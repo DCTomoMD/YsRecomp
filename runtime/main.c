@@ -43,6 +43,7 @@
  *                opens and cancels "Quit game" and closes the menu; the game must then go on the same
  *   --state-test OPS (YsIandII_JP, test) save states: "save@F[/S]" and "load@F=M[/S]", separated by commas: after F
  *                frames, saves to or loads slot S (1); after a load the --input script goes on from its frame M
+ *   --sound-hashes FILE  (YsRecomp, test) writes the CRC32 of the sound of each console frame
  *   --stall-window MS  (test) at 3 s, the window stops responding for MS milliseconds, as when
  *                Windows holds it (dragging, maximizing); the game and the sound must keep going
  *   --stall-device MS  (test) the same, and the sound device stops too (as when connecting headphones or a
@@ -76,6 +77,7 @@
 #include "pce/state.h"
 #include "bios/hle.h"
 #include "app/menu_chip.h"
+#include "app/session_state.h"
 #include "pce/pce.h"
 #include "util/u8file.h"
 #ifdef PCE_RECOMP
@@ -588,18 +590,38 @@ typedef struct Recording {
     char header[2048]; /* without the "# frames:" line */
     char marks[1200];  /* F12 marks the shown frame (defect seen by the player): " 12345 23456" */
     SDL_SpinLock marks_lock; /* F12 on the window thread, saving on the game thread */
+    /* Loading a save state closes this recording and starts another one, from that state (recording_split) */
+    int open;
+    const char *dir, *rom_path, *bios_path; /* where, and the header's lines */
+    char state[1024];  /* the state it starts from ("" = from the power-on) */
+    long base;         /* console frames done when it started: its frame 0 (0 = from the power-on) */
+    long seq_base;     /* the number of the image shown then */
 } Recording;
 static Recording g_rec;
 
-/* F12: notes in the session the frame that is on screen, to find later the defect the player saw */
-static void recording_mark(long frame)
+/* What the header's "# display:", "# clock:" and "# sound:" lines count since the program started */
+typedef struct RecCounters {
+    int switches, underruns, overflows, holds;
+    long images, late, no_frame, jumps, stalls;
+} RecCounters;
+static RecCounters g_rec_from; /* their values when the recording started (all 0 = from the power-on) */
+
+/* F12: notes in the session the frame that is on screen, to find later the defect the player saw. seq: the image shown
+ * (-1 = none yet: the console's frame) */
+static void recording_mark(long seq, long frames_done)
 {
     SDL_LockSpinlock(&g_rec.marks_lock);
+    int open = g_rec.open;
+    long frame = seq >= 0 ? seq - g_rec.seq_base : frames_done - g_rec.base;
+    int before = g_rec.base > 0 && frame < 1; /* a state was loaded and the window still shows the image before it */
     size_t len = strlen(g_rec.marks);
-    if (len < sizeof(g_rec.marks) - 16)
+    if (open && !before && len < sizeof(g_rec.marks) - 16)
         snprintf(g_rec.marks + len, sizeof(g_rec.marks) - len, " %ld", frame);
     SDL_UnlockSpinlock(&g_rec.marks_lock);
-    printf("F12: mark on frame %ld\n", frame);
+    if (open && !before)
+        printf("F12: mark on frame %ld\n", frame);
+    else if (open)
+        printf("F12: not marked, the image is from before the state was loaded\n");
 }
 
 /* Window pacing switches (by the screen <-> by the clock), noted in the recorded session ("# display:") to check
@@ -609,6 +631,9 @@ static struct {
     char notes[700];
     int motion_used; /* smooth motions used (bit 0 = off, 1 = the old one; 2 = new on the
                       * GPU, 3 = new on the CPU: "# motion:") */
+    SDL_SpinLock lock; /* the notes: written by the window, started again by the game thread (recording_split) */
+    char last[60];     /* the pacing in effect, without the time */
+    unsigned from_s;   /* the notes' seconds count from here */
 } g_pace_log;
 
 static PaceClock g_pace; /* the window's single clock (app/pacing.h) */
@@ -619,26 +644,43 @@ static PaceClock g_pace; /* the window's single clock (app/pacing.h) */
 static struct {
     char notes[1200];
     long stalls;
+    SDL_SpinLock lock; /* written by the game thread and by the window thread */
 } g_audio_rec;
 
 static void audio_note(const char *what, long frame)
 {
-    static SDL_SpinLock lock; /* called by the game thread and by the window thread */
-    SDL_LockSpinlock(&lock);
+    SDL_LockSpinlock(&g_audio_rec.lock);
     size_t len = strlen(g_audio_rec.notes);
     if (len < sizeof(g_audio_rec.notes) - 32)
-        snprintf(g_audio_rec.notes + len, sizeof(g_audio_rec.notes) - len, " %s@%ld", what, frame);
-    SDL_UnlockSpinlock(&lock);
+        snprintf(g_audio_rec.notes + len, sizeof(g_audio_rec.notes) - len, " %s@%ld", what, frame - g_rec.base);
+    SDL_UnlockSpinlock(&g_audio_rec.lock);
 }
 
 /* n = refreshes per frame (V-Sync, display a multiple of 60; 0 = it is not) or images per frame (without V-Sync) */
 static void pace_note(float hz, int vsync, int n, int is_switch)
 {
+    SDL_LockSpinlock(&g_pace_log.lock);
     size_t len = strlen(g_pace_log.notes);
     g_pace_log.switches += is_switch;
+    snprintf(g_pace_log.last, sizeof(g_pace_log.last), "%.1fHz %s%d", hz, vsync ? "screen x" : "free x", n);
     if (len < sizeof(g_pace_log.notes) - 40)
-        snprintf(g_pace_log.notes + len, sizeof(g_pace_log.notes) - len, "%s%us %.1fHz %s%d", len ? "; " : "",
-                 (unsigned)(SDL_GetTicks() / 1000), hz, vsync ? "screen x" : "free x", n);
+        snprintf(g_pace_log.notes + len, sizeof(g_pace_log.notes) - len, "%s%us %s", len ? "; " : "",
+                 (unsigned)(SDL_GetTicks() / 1000) - g_pace_log.from_s, g_pace_log.last);
+    SDL_UnlockSpinlock(&g_pace_log.lock);
+}
+
+/* The lines of the header that do not change; start_line: what it starts from besides the power-on ("" = nothing) */
+static void recording_header(const char *stamp, const char *start_line)
+{
+    char edition_line[96] = "";
+#ifdef PCE_APP_YS
+    /* the edition of the linked profile: replaying it in another edition is refused (app/session_edition.h) */
+    snprintf(edition_line, sizeof(edition_line), "# edition: %s\n", g_ys_profile.identity->edition_id);
+#endif
+    snprintf(g_rec.header, sizeof(g_rec.header),
+             "# Session recorded by YsRecomp on %s (see tools/trace/README.md, \"Recorded sessions\").\n"
+             "%s# game: %s\n# bios: %s\n%s",
+             stamp, edition_line, g_rec.rom_path, g_rec.bios_path ? g_rec.bios_path : "-", start_line);
 }
 
 /* Picks the name (session_YYYYMMDD_HHMMSS.txt). If the game started from a save, it is copied along
@@ -661,20 +703,25 @@ static void recording_start(const char *dir, const char *rom_path, const char *b
             snprintf(save_line, sizeof(save_line), "# save: %s\n", brm);
         }
     }
-    char edition_line[96] = "";
-#ifdef PCE_APP_YS
-    /* the edition of the linked profile: replaying it in another edition is refused (app/session_edition.h) */
-    snprintf(edition_line, sizeof(edition_line), "# edition: %s\n", g_ys_profile.identity->edition_id);
-#endif
-    snprintf(g_rec.header, sizeof(g_rec.header),
-             "# Session recorded by YsRecomp on %s (see tools/trace/README.md, \"Recorded sessions\").\n"
-             "%s# game: %s\n# bios: %s\n%s",
-             stamp, edition_line, rom_path, bios_path ? bios_path : "-", save_line);
+    g_rec.dir = dir;
+    g_rec.rom_path = rom_path;
+    g_rec.bios_path = bios_path;
+    g_rec.open = 1;
+    recording_header(stamp, save_line);
 }
 
-/* Writes to a temporary file and swaps: a crash in the middle of writing does not ruin the previous version. */
+static RecCounters recording_counters(void)
+{
+    RecCounters c = { g_pace_log.switches, g_emu.audio_underruns, g_emu.audio_overflows, g_emu.audio_holds,
+                      g_pace.images, g_pace.late, g_pace.holds, g_pace.jumps, g_audio_rec.stalls };
+    return c;
+}
+
+/* Writes to a temporary file and swaps: a crash in the middle of writing does not ruin the previous version.
+ * frames_done: of the console (the recording may have started later: g_rec.base) */
 static int recording_save(long frames_done)
 {
+    const RecCounters c = recording_counters(), *from = &g_rec_from;
     char header[5900], tmp[1100], marks[sizeof(g_rec.marks)];
     int u = g_pace_log.motion_used;
     SDL_LockSpinlock(&g_rec.marks_lock);
@@ -683,15 +730,26 @@ static int recording_save(long frames_done)
     snprintf(header, sizeof(header), "%s# frames: %ld\n# motion:%s%s%s\n# display: %d pacing switches: %s\n"
              "# clock: %ld images, %ld late, %ld without the frame ready, %ld skips\n"
              "# sound: queue empty %d, full %d, waited %d, window stalled %ld:%s\n# marks (F12):%s\n",
-             g_rec.header, frames_done, u & 1 ? " off" : "", u & 4 ? " new" : "",
-             u & 8 ? " new-cpu" : "", g_pace_log.switches, g_pace_log.notes, g_pace.images, g_pace.late,
-             g_pace.holds, g_pace.jumps, g_emu.audio_underruns, g_emu.audio_overflows, g_emu.audio_holds,
-             g_audio_rec.stalls,
+             g_rec.header, frames_done - g_rec.base, u & 1 ? " off" : "", u & 4 ? " new" : "",
+             u & 8 ? " new-cpu" : "", c.switches - from->switches, g_pace_log.notes, c.images - from->images,
+             c.late - from->late, c.no_frame - from->no_frame, c.jumps - from->jumps, c.underruns - from->underruns,
+             c.overflows - from->overflows, c.holds - from->holds, c.stalls - from->stalls,
              g_audio_rec.notes, marks);
     snprintf(tmp, sizeof(tmp), "%s.tmp", g_rec.path);
     if (input_script_save(&g_rec.script, tmp, header) != 0 || !SDL_RenamePath(tmp, g_rec.path))
         return -1;
     return 0;
+}
+
+/* The recording ends after frames_done frames of the console */
+static void recording_close(long frames_done)
+{
+    if (recording_save(frames_done) == 0)
+        printf("Session recorded to %s (%ld frames, %d button changes).\n", g_rec.path, frames_done - g_rec.base,
+               g_rec.script.count);
+    else
+        printf("Could not write the session to %s\n", g_rec.path);
+    input_script_free(&g_rec.script);
 }
 
 #ifdef PCE_APP_YS
@@ -743,6 +801,7 @@ static struct {
     size_t size;
     SaveStateFile *file;
     char error[96]; /* "" = it worked */
+    int rec_stopped; /* load: it worked, but the session is not being recorded any more (recording_split) */
     long asked_at;  /* game thread: the frame the request was seen on (-1 = not seen) */
     /* The console jumped: the next frame published skips a number, so that it is not taken for the one after the last
      * (game thread), and the preparation starts again from it (reset_seq = its number, 0 = none; with frame_lock) */
@@ -916,7 +975,7 @@ static void menu_chip_end(void)
         menu_chip_replay(&g_ref, pieces, g_menu_chip.samples);
     if (g_emu.record) {
         const long v[2] = { pieces, g_menu_chip.samples };
-        input_script_record_event(g_emu.record, "menu", g_emu.frames_done, v, 2); /* "# menu <frame> <pieces> <samples>" */
+        input_script_record_event(g_emu.record, "menu", g_emu.frames_done - g_rec.base, v, 2); /* "# menu <frame> <pieces> <samples>" */
     }
 }
 
@@ -977,6 +1036,8 @@ static void menu_music_feed(void)
     }
 }
 
+static FILE *g_sound_hashes; /* --sound-hashes FILE (test): the CRC32 of the sound of each console frame */
+
 /* Runs one game frame and sends the sound. 0 = ok; -1 = the game stopped (error or divergence). */
 static int emu_run_frame(void)
 {
@@ -1004,7 +1065,7 @@ static int emu_run_frame(void)
         g_pce.pad_buttons = intro_buttons(g_pce.pad_buttons);
 #endif
     if (g_emu.record)
-        input_script_record(g_emu.record, frames_done, g_pce.pad_buttons);
+        input_script_record(g_emu.record, frames_done - g_rec.base, g_pce.pad_buttons);
 #ifdef PCE_APP_YS
     /* Instant dialog: changes the game; the session notes each change and the replay follows what it noted (without the
      * line, off, as on the console). The lockstep reference receives the same (pce/lockstep.c). */
@@ -1017,7 +1078,7 @@ static int emu_run_frame(void)
         g_emu.dialog_on = SDL_GetAtomicInt(&g_emu.dialog_want);
     if (g_emu.record && g_emu.dialog_on != g_emu.dialog_rec) {
         const long v[1] = { g_emu.dialog_on != 0 };
-        input_script_record_event(g_emu.record, "dialog", frames_done, v, 1);
+        input_script_record_event(g_emu.record, "dialog", frames_done - g_rec.base, v, 1);
         g_emu.dialog_rec = g_emu.dialog_on;
     }
     ys_dialog_set(&g_pce, g_emu.dialog_on);
@@ -1028,13 +1089,18 @@ static int emu_run_frame(void)
             menu_chip_replay(&g_pce, menu_ev.v[0], (int)menu_ev.v[1]); /* menu opened in the recorded session */
             if (g_emu.lockstep_on)
                 menu_chip_replay(&g_ref, menu_ev.v[0], (int)menu_ev.v[1]);
+            if (g_emu.record) /* a session recorded again while it is replayed */
+                input_script_record_event(g_emu.record, "menu", frames_done - g_rec.base, menu_ev.v, 2);
         }
     if (!pce_run_frame(&g_pce, 10000000)) {
         fprintf(stderr, "The frame did not finish (PC=%04X).\n", g_pce.cpu.pc);
         return -1;
     }
     frames_done = ++g_emu.frames_done;
-    if (g_emu.record && frames_done % RECORD_SAVE_FRAMES == 0 && recording_save(frames_done) != 0)
+    if (g_sound_hashes)
+        fprintf(g_sound_hashes, "%ld %08X %d\n", frames_done,
+                (unsigned)SDL_crc32(0, g_pce.audio, (size_t)g_pce.audio_count * sizeof(int16_t)), g_pce.audio_count);
+    if (g_emu.record && (frames_done - g_rec.base) % RECORD_SAVE_FRAMES == 0 && recording_save(frames_done) != 0)
         printf("Could not write the session to %s\n", g_rec.path);
     if (g_emu.lockstep_on && lockstep_end_frame(&g_lockstep) != 0) {
         /* Stops the game (the image stays frozen) and reports what happened. */
@@ -1125,18 +1191,101 @@ static SaveStatePc state_pc(void)
     return pc;
 }
 
-/* The console is now the one of the state: everything that followed the old one starts again */
-static void state_entered(void)
+/* The console now holds f's: what the hooks knew, and the scanline log started again */
+static void state_apply_pc(const SaveStateFile *f)
 {
     SaveStatePc pc = state_pc();
-    savestate_apply(g_state.file, &pc);
+    savestate_apply(f, &pc);
     g_ys_engine->sat_copies = g_pce.vdc.sat_copies;
-    menu_chip_drop(&g_menu_chip); /* the music of the menu it was chosen in belongs to the old one */
     VdcLineLog *log = &g_emu.line_log;
     log->last_row = -1;
     log->closed = log->write_count = log->overflow = 0;
     if (log->next)
         log->next->last_row = -1;
+}
+
+/* A recording that starts from the state the console is in now (review_jp/07, 3.7): picks a free name, writes the state
+ * next to it, and everything counts from here. 0 = ok; otherwise nothing is being recorded. */
+static int recording_start_state(void)
+{
+    char stamp[48], name[40], line[1100];
+    time_t now = time(NULL);
+    strftime(name, sizeof(name), "%Y%m%d_%H%M%S", localtime(&now));
+    snprintf(stamp, sizeof(stamp), "%s", name);
+    for (int n = 2;; n++) { /* loading twice within a second: session_X_2, session_X_3... */
+        snprintf(g_rec.path, sizeof(g_rec.path), "%s/session_%s.txt", g_rec.dir, stamp);
+        snprintf(g_rec.state, sizeof(g_rec.state), "%s/session_%s.state", g_rec.dir, stamp);
+        if (!SDL_GetPathInfo(g_rec.path, NULL) && !SDL_GetPathInfo(g_rec.state, NULL))
+            break;
+        snprintf(stamp, sizeof(stamp), "%s_%d", name, n);
+    }
+    /* The console after the load, with the save it kept: not a copy of the slot. No buttons: a script starts with none */
+    uint8_t *console = NULL, *data = NULL;
+    size_t console_size = 0, size = 0;
+    SaveStatePc pc = state_pc();
+    g_pce.pad_buttons = 0;
+    PceStateResult r = pce_state_save(&g_pce, &console, &console_size);
+    const char *why = r == PCE_STATE_OK ? NULL : pce_state_message(r);
+    if (!why) {
+        SaveStateResult e = savestate_encode(&g_state.id, (int64_t)now, console, console_size, &pc, &data, &size);
+        if (e == SAVESTATE_OK)
+            e = savestate_write_file(g_rec.state, data, size);
+        if (e != SAVESTATE_OK)
+            why = savestate_message(e);
+    }
+    free(console);
+    free(data);
+    snprintf(line, sizeof(line), "# state: session_%s.state\n", stamp);
+    recording_header(stamp, line);
+
+    /* Everything counts from here (the window notes marks, sound failures and pacing switches at any time) */
+    SDL_LockSpinlock(&g_rec.marks_lock);
+    SDL_LockSpinlock(&g_audio_rec.lock);
+    SDL_LockSpinlock(&g_pace_log.lock);
+    g_rec.open = !why;
+    g_rec.base = g_emu.frames_done;
+    g_rec.seq_base = g_emu.frame_seq + g_state.jumped; /* the next image skips a number (emu_publish_frame) */
+    g_rec.marks[0] = g_audio_rec.notes[0] = 0;
+    g_rec_from = recording_counters();
+    g_pace_log.motion_used = 0;
+    g_pace_log.from_s = (unsigned)(SDL_GetTicks() / 1000);
+    g_pace_log.notes[0] = 0;
+    if (g_pace_log.last[0])
+        snprintf(g_pace_log.notes, sizeof(g_pace_log.notes), "0s %s", g_pace_log.last);
+    SDL_UnlockSpinlock(&g_pace_log.lock);
+    SDL_UnlockSpinlock(&g_audio_rec.lock);
+    SDL_UnlockSpinlock(&g_rec.marks_lock);
+    g_emu.dialog_rec = 0;
+    if (why) {
+        printf("Recording stopped: the state could not be written to %s: %s.\n", g_rec.state, why);
+        g_emu.record = NULL;
+        return -1;
+    }
+    printf("Recording from this state: %s\n", g_rec.path);
+    return 0;
+}
+
+/* A state was loaded while recording: the recording ends on the frame the console jumped from; another one starts */
+static void recording_split(void)
+{
+    if (!g_emu.record)
+        return;
+    if (g_emu.frames_done > g_rec.base) {
+        recording_close(g_emu.frames_done);
+    } else { /* not a single frame since it started: nothing to keep */
+        input_script_free(&g_rec.script);
+        if (g_rec.state[0])
+            SDL_RemovePath(g_rec.state);
+    }
+    if (recording_start_state() != 0)
+        g_state.rec_stopped = 1;
+}
+
+/* The console is now the one of the state: everything that followed the old one starts again */
+static void state_entered(void)
+{
+    state_apply_pc(g_state.file);
+    menu_chip_drop(&g_menu_chip); /* the music of the menu it was chosen in belongs to the old one */
     memset(&g_emu.fade_pal, 0, sizeof(g_emu.fade_pal));
     /* A state never comes from the intro: nothing left to skip */
     g_emu.intro.active = g_emu.intro.fast = g_emu.intro.wait_disc = 0;
@@ -1146,6 +1295,7 @@ static void state_entered(void)
     g_emu.rewards.n = 0;
     SDL_UnlockMutex(g_emu.frame_lock);
     g_state.jumped = 1;
+    recording_split(); /* writes two files: before the sound restarts */
     if (g_emu.audio) { /* the sound restarts from here */
         SDL_ClearAudioStream(g_emu.audio);
         queue_silence(g_emu.audio, AUDIO_RESERVE_FRAMES);
@@ -1776,8 +1926,6 @@ static SaveStateResult state_read_slot(int slot, uint8_t **data, size_t *size, S
     return r;
 }
 
-#define STATE_NO_LOAD_RECORDING "Off while recording"
-
 /* F5, F7 or the menu */
 static void state_ask(int load, int slot)
 {
@@ -1785,10 +1933,6 @@ static void state_ask(int load, int slot)
         return;
     if (!load && MENU_BLOCKED()) {
         state_refuse(load, slot, "CANNOT SAVE HERE", "the opening has no save states");
-        return;
-    }
-    if (load && g_emu.record) { /* the recording could not be replayed (review_jp/07, 3E-4) */
-        state_refuse(load, slot, "NO LOADING WHILE RECORDING", "the session is being recorded");
         return;
     }
     if (load) {
@@ -1802,6 +1946,7 @@ static void state_ask(int load, int slot)
     g_state.load = load;
     g_state.slot = slot;
     g_state.error[0] = 0;
+    g_state.rec_stopped = 0;
     g_state.asked_at = -1;
     SDL_SetAtomicInt(&g_state.phase, load ? STATE_LOAD : STATE_SAVE);
 }
@@ -1821,7 +1966,7 @@ static void state_poll(void)
         } else {
             char text[40];
             snprintf(text, sizeof(text), "STATE %d %s", slot, load ? "LOADED" : "SAVED");
-            state_notice(text);
+            state_notice(g_state.rec_stopped ? "RECORDING STOPPED" : text);
         }
         free(g_state.data);
         free(g_state.file);
@@ -1886,7 +2031,6 @@ static void state_menu(Menu *m)
     if (!g_state.on)
         return;
     s.on = 1;
-    s.no_load = g_emu.record ? STATE_NO_LOAD_RECORDING : NULL;
     for (int i = 0; i < MENU_STATE_SLOTS && i < SAVESTATE_SLOTS; i++) {
         uint8_t *data = NULL;
         size_t size;
@@ -2541,6 +2685,23 @@ static int prep_start(int parallel, const char *hashes_path)
     return 0;
 }
 
+/* Window thread: the options and textures the next frames are prepared with */
+static void prep_set(int smooth_tex, int gpu, int gpu_ok, int crop_tex, int panel_tex, int over_tex)
+{
+    PrepSettings st = { 0 };
+    st.video = g_screen.video;
+    SDL_GetCurrentRenderOutputSize(g_screen.renderer, &st.ow, &st.oh);
+    st.smooth_tex = smooth_tex;
+    st.gpu = gpu;
+    st.gpu_ok = gpu_ok;
+    st.crop_tex = crop_tex;
+    st.panel_tex = panel_tex;
+    st.over_tex = over_tex;
+    SDL_LockMutex(g_prep.slot_lock);
+    g_prep.set = st;
+    SDL_UnlockMutex(g_prep.slot_lock);
+}
+
 static void prep_stop(void)
 {
     SDL_SetAtomicInt(&g_prep.quit, 1);
@@ -3163,6 +3324,10 @@ int main(int argc, char **argv)
     const char *prep_hashes = NULL;   /* --prep-hashes FILE */
     int menu_hidden = getenv("PCE_MENU_HIDDEN") != NULL; /* test: only the image under the menu */
     const char *config_path = NULL;
+    static SaveStateFile start_state; /* the state the session of --input starts from (from_state) */
+    uint8_t *start_data = NULL;
+    size_t start_size = 0;
+    int from_state = 0, id_ok = 0;
     static char app_config[1024], app_cue[1024], app_save[1024], app_record[1024], app_bios[1024];
     int launcher_on = -1; /* launcher: -1 = only in the player version */
     const char *launcher_test = NULL, *launcher_wav_dir = NULL;
@@ -3233,6 +3398,8 @@ int main(int argc, char **argv)
             prep_inline = 1;
         else if (strcmp(argv[i], "--prep-hashes") == 0 && i + 1 < argc)
             g_prep_hashing = (prep_hashes = argv[++i]) != NULL;
+        else if (strcmp(argv[i], "--sound-hashes") == 0 && i + 1 < argc)
+            g_sound_hashes = u8_fopen(argv[++i], "w");
         else if (strcmp(argv[i], "--menu-test") == 0 && i + 1 < argc)
             menu_test_frame = strtol(argv[++i], NULL, 10);
         else if (strcmp(argv[i], "--state-test") == 0 && i + 1 < argc) {
@@ -3335,6 +3502,18 @@ int main(int argc, char **argv)
             printf("%s\n", msg);
             return 1;
         }
+        /* recorded from a save state on (app/session_state.h): without it there is nothing to replay */
+        from_state = session_state_open(input_path, &start_data, &start_size, &start_state, msg, sizeof(msg));
+        if (from_state < 0) {
+            printf("%s\n", msg);
+            return 1;
+        }
+    }
+#else
+    char start_path[1200];
+    if (input_path && session_state_path(input_path, start_path, sizeof(start_path)) > 0) {
+        printf("The session starts from a save state, %s: this program cannot replay it.\n", start_path);
+        return 1;
     }
 #endif
     if (input_path && input_script_load(&playback, input_path) != 0) {
@@ -3428,7 +3607,8 @@ int main(int argc, char **argv)
             g_pce.on_instruction = app_instruction_hook;
         }
         /* Save states: not when replaying a session, but for --state-test (the script would not match any more) */
-        if (g_ys_profile.save_states && g_pce.cd && !lockstep_on && (!input_path || g_state_test.count)) {
+        int states_on = g_ys_profile.save_states && g_pce.cd && !lockstep_on && (!input_path || g_state_test.count);
+        if (states_on || (from_state && g_pce.cd)) {
             DiscFingerprint fp;
             char msg[1024];
             if (disc_fingerprint(rom_path, &fp, msg, sizeof(msg)) == 0) {
@@ -3442,11 +3622,34 @@ int main(int argc, char **argv)
                 g_state.id.bios_in_c = g_pce.hle != NULL;
                 g_state.id.toc_crc = fp.toc_crc;
                 g_state.id.data_crc = fp.data_crc;
-                g_state.on = 1;
-                printf("Save states: %s (F5 saves to slot 1, F7 loads it).\n", g_state.dir);
+                g_state.on = states_on;
+                if (states_on)
+                    printf("Save states: %s (F5 saves to slot 1, F7 loads it).\n", g_state.dir);
+                id_ok = 1;
             } else {
                 printf("No save states: %s\n", msg);
             }
+        }
+        if (from_state) {
+            /* The session's state, with the game's save it holds (the player's own is not written: write_save) */
+            SaveStateResult e = id_ok ? savestate_decode(&g_state.id, start_data, start_size, &start_state)
+                                      : SAVESTATE_OTHER_DISC;
+            /* as in the middle of the game: turned on later, the chip filter would start again and change the sound */
+            psg_set_filter(&g_pce.psg, g_pce.mix.on && g_pce.mix.chip_filter);
+            psg_set_filter(&g_ref.psg, g_ref.mix.on && g_ref.mix.chip_filter);
+            PceStateResult r = e == SAVESTATE_OK ? pce_state_load(&g_pce, start_state.console, start_state.console_size, 0)
+                                                 : PCE_STATE_OK;
+            if (e == SAVESTATE_OK && r == PCE_STATE_OK && lockstep_on)
+                r = pce_state_load(&g_ref, start_state.console, start_state.console_size, 0);
+            if (e != SAVESTATE_OK || r != PCE_STATE_OK) {
+                printf("The session starts from a save state that cannot be loaded: %s.\n",
+                       e != SAVESTATE_OK ? savestate_message(e) : pce_state_message(r));
+                return 1;
+            }
+            if (!lockstep_on)
+                state_apply_pc(&start_state);
+            free(start_data);
+            printf("Replaying from the session's save state.\n");
         }
         if (g_state_test.count && !g_state.on) {
             fprintf(stderr, "--state-test: this edition or this run has no save states\n");
@@ -3640,6 +3843,15 @@ int main(int argc, char **argv)
         g_emu.frame_lock = SDL_CreateMutex();
         g_emu.playback = input_path ? &playback : NULL;
         g_emu.record = record_dir ? &g_rec.script : NULL;
+#ifdef PCE_APP_YS
+        if (record_dir && from_state) { /* a session that starts from a state, recorded again */
+            g_rec.dir = record_dir;
+            g_rec.rom_path = rom_path;
+            g_rec.bios_path = bios_path;
+            SDL_CreateDirectory(record_dir);
+            recording_start_state();
+        } else
+#endif
         if (record_dir)
             recording_start(record_dir, rom_path, bios_path, g_pce.cd && save_loaded ? initial_bram : NULL,
                             sizeof(initial_bram));
@@ -3687,6 +3899,12 @@ int main(int argc, char **argv)
         printf("New-frame preparation: %s.\n", prep_inline ? "on the window thread (--prep-inline)"
                                                             : "on its own thread");
         SDL_SetAtomicInt(&g_emu.dialog_want, g_screen.video.instant_dialog); /* already on the 1st frame */
+        /* A session that starts from a state: its first image is the game's, and the window may only get to its loop after it
+         * is prepared (from the power-on the first one is blank) */
+        if (from_state) {
+            SDL_SetAtomicInt(&g_emu.smooth_fades, g_screen.video.smooth_fades);
+            prep_set(smooth_tex != NULL, gpu_ok && !motion_cpu, gpu.ok, crop_tex != NULL, panel_tex != NULL, over_tex != NULL);
+        }
 #endif
         g_game_t0 = SDL_GetTicksNS();
         thread = SDL_CreateThread(emu_thread, "game", NULL);
@@ -3781,8 +3999,8 @@ int main(int argc, char **argv)
                 } else if ((ev.key.scancode == SDL_SCANCODE_F5 || ev.key.scancode == SDL_SCANCODE_F7) && g_state.on &&
                            !menu.open && !ev.key.repeat && !key_in_use(&input_map, ev.key.scancode)) {
                     state_ask(ev.key.scancode == SDL_SCANCODE_F7, 1);
-                } else if (ev.key.scancode == SDL_SCANCODE_F12 && !menu.open && !ev.key.repeat && g_emu.record) {
-                    recording_mark(last_seq >= 0 ? last_seq : g_emu.frames_done);
+                } else if (ev.key.scancode == SDL_SCANCODE_F12 && !menu.open && !ev.key.repeat && record_dir) {
+                    recording_mark(last_seq, g_emu.frames_done);
                 } else if (menu.open && k >= 0)
                     menu_result |= menu_key(&menu, (MenuKey)k);
             } else if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && have_rom) {
@@ -3988,20 +4206,7 @@ int main(int argc, char **argv)
              * console frame again (the options may have changed) */
             int prep_par = !prep_inline && !(smoothing && (motion_cpu || !gpu_ok));
             SDL_SetAtomicInt(&g_prep.parallel, prep_par);
-            {
-                PrepSettings st = { 0 };
-                st.video = g_screen.video;
-                SDL_GetCurrentRenderOutputSize(g_screen.renderer, &st.ow, &st.oh);
-                st.smooth_tex = smooth_tex != NULL;
-                st.gpu = gpu_ok && !motion_cpu;
-                st.gpu_ok = gpu.ok;
-                st.crop_tex = crop_tex != NULL;
-                st.panel_tex = panel_tex != NULL;
-                st.over_tex = over_tex != NULL;
-                SDL_LockMutex(g_prep.slot_lock);
-                g_prep.set = st;
-                SDL_UnlockMutex(g_prep.slot_lock);
-            }
+            prep_set(smooth_tex != NULL, gpu_ok && !motion_cpu, gpu.ok, crop_tex != NULL, panel_tex != NULL, over_tex != NULL);
             int use_inline = !prep_par || g_prep.restart;
 #define PREP_LATEST() (use_inline ? g_emu.frame_seq : prep_ready_seq())
 #else
@@ -4474,14 +4679,8 @@ int main(int argc, char **argv)
         else
             printf("Could not write the save to %s\n", save_path);
     }
-    if (have_rom && record_dir) {
-        if (recording_save(frames_done) == 0)
-            printf("Session recorded to %s (%ld frames, %d button changes).\n", g_rec.path, frames_done,
-                   g_rec.script.count);
-        else
-            printf("Could not write the session to %s\n", g_rec.path);
-        input_script_free(&g_rec.script);
-    }
+    if (have_rom && g_rec.open)
+        recording_close(frames_done);
     pce_free(&g_pce);
     return 0;
 }

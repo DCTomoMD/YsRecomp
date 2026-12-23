@@ -43,6 +43,7 @@
 #include "app/game_fixes.h"
 #include "app/redraw.h"
 #include "app/savestate.h"
+#include "app/session_state.h"
 #include "app/pacing.h"
 #include "app/video.h"
 #include "app/volume.h"
@@ -4700,6 +4701,38 @@ static void test_savestate_file(const char *dir)
     /* A folder that cannot be created (a file with its name): an error, not a crash */
     snprintf(bak, sizeof(bak), "%s/", path);
     CHECK(savestate_write(bak, 1, data, size) == SAVESTATE_FILE_ERROR, "written inside a file");
+
+    /* A session that starts from a state (app/session_state.h): the file with that name next to the session, wherever
+     * the header says it was */
+    char session[800], msg[2600], line[1500];
+    static SaveStateFile from;
+    snprintf(session, sizeof(session), "%ssession_x.txt", folder);
+    snprintf(path, sizeof(path), "%ssession_x.state", folder);
+    SDL_RemovePath(path);
+#define SESSION(text) CHECK(SDL_SaveFile(session, text, strlen(text)), "cannot write %s", session)
+    SESSION("# edition: jp\n0 -\n# state 5 1\n");
+    CHECK(session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == 0, "a state in a session without one");
+    memset(line, 'x', sizeof(line)); /* the text in the middle of a long line is not the header's line */
+    memcpy(line, "# game: ", 8);
+    strcpy(line + 1199, "# state: y.state\n");
+    SESSION(line);
+    CHECK(session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == 0, "a state inside another line");
+    SESSION("# edition: jp\n# state: C:\\old place/session_x.state\r\n# frames: 3\n0 -\n");
+    CHECK(session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == -1 && strstr(msg, "missing"),
+          "the state is missing: %s", msg);
+    CHECK(savestate_write_file(path, data, size) == SAVESTATE_OK, "cannot write %s", path);
+    r = session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == 1 ? SAVESTATE_OK : SAVESTATE_DAMAGED;
+    CHECK(r == SAVESTATE_OK && size2 == size && from.console_size == sizeof(k_state_console) &&
+              memcmp(from.console, k_state_console, from.console_size) == 0,
+          "the session's state was not read: %s", msg);
+    if (r == SAVESTATE_OK)
+        free(got);
+    CHECK(savestate_write_file(path, data, size - 1) == SAVESTATE_OK, "cannot overwrite %s", path);
+    CHECK(session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == -1 && strstr(msg, "damaged"),
+          "a state cut short: %s", msg);
+    SDL_RemovePath(session);
+    CHECK(session_state_open(session, &got, &size2, &from, msg, sizeof(msg)) == -1, "a session that does not exist");
+#undef SESSION
     free(newer);
     free(data);
 }
@@ -4802,19 +4835,6 @@ static void test_menu_states(const char *dir)
     m.cursor = MENU_ITEM_LOAD_STATE;
     r = menu_keys(&m, "ollb");
     CHECK(r == 0 && m.open && m.page == MENU_PAGE_MAIN && m.cursor == MENU_ITEM_LOAD_STATE, "Esc: back to Load state");
-
-    /* While recording: only Back, and the reason */
-    s.no_load = "Off while recording";
-    OPEN();
-    menu_set_states(&m, &s);
-    m.cursor = MENU_ITEM_LOAD_STATE;
-    menu_keys(&m, "o");
-    CHECK(m.item == MENU_STATE_SLOTS, "recording: the arrow is on item %d, not on Back", m.item);
-    menu_keys(&m, "d");
-    CHECK(m.item == MENU_STATE_SLOTS, "recording: the arrow left Back (%d)", m.item);
-    menu_shot(&m, 341, 242, 1, dir, "load_recording");
-    r = menu_keys(&m, "o");
-    CHECK(r == 0 && m.page == MENU_PAGE_MAIN && m.open, "recording: Back does not go back");
 #undef OPEN
 
     /* The notice in the corner */

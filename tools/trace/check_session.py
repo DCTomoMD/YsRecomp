@@ -11,12 +11,17 @@ Geargrafx has no such music; the buttons stay (without_menu). The lockstep still
 Geargrafx's output is reused while nothing changes (gg_cache.py). The session_* tests use compare()
 (tools/trace/run_session_test.py).
 
+A session that starts from a save state ("# state:" in the header: a state was loaded while recording) cannot be
+compared: Geargrafx does not read our states. It says so and exits with 3, which is not a pass; what checks such a
+session is the lockstep (check_all_sessions.py).
+
 Usage: python tools/trace/check_session.py <session.txt> [--frames N] [--work <folder>] [--edition usa]
                                             [--cue <disc>] [--bios <system card>]
        (game, BIOS and number of frames come from the session header; --frames limits. The header's paths are
        resolved on this machine by tools/editions.py; --cue/--bios replace them. The edition comes from the header's
        "# edition:" line, usa for sessions without it; --edition refuses a session of another edition)
-Exit: 0 = all equal, 1 = different, 2 = usage error or a session of another edition than --edition.
+Exit: 0 = all equal, 1 = different, 2 = usage error or a session of another edition than --edition, 3 = not compared
+(the session starts from a save state).
 """
 import argparse
 import os
@@ -98,6 +103,16 @@ def first_audio_diff(ref_path, our_path, our_hashes):
             offset += len(r)
 
 
+NOT_COMPARED = 3  # exit code
+
+
+def state_refusal(info):
+    """Why the session cannot be compared with Geargrafx, or None"""
+    state = editions.session_state(info)
+    return state and (f"NOT COMPARED: the session starts from a save state ({state}), which Geargrafx cannot read; "
+                      "only the lockstep checks it (check_all_sessions.py)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("session")
@@ -118,6 +133,9 @@ def main():
 
     info = read_header(a.session)
     ed = editions.session_edition(info, a.edition)
+    if state_refusal(info):
+        print(state_refusal(info))
+        return NOT_COMPARED
     ours_exe = os.path.abspath(a.ours or build_paths.exe("pce_trace"))
     game = info.get("game")
     bios = info.get("bios", "-")

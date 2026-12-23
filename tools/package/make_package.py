@@ -46,6 +46,9 @@ class Package:
     GAME_DATA = {"usa": ("menu_font.bin", "launcher_sfx.bin"),
                  "jp": ("menu_font.bin", "launcher_sfx.bin")}
 
+    # What else the player makes there: the save states (only in the editions whose profile has them)
+    PLAYER_DATA = {"usa": (), "jp": ("states",)}
+
     def __init__(self, edition=editions.DEFAULT):
         self.edition = edition
         self.exe = editions.get(edition).exe
@@ -55,7 +58,7 @@ class Package:
         self.readme_macos = os.path.join(ROOT, "package", self.README[edition][1])
         self.files = (f"{self.exe}.exe", "README.txt")
         self.game_data = self.GAME_DATA[edition]
-        self.keep = (f"{self.exe}.ini", "saves", "sessions") + self.game_data
+        self.keep = (f"{self.exe}.ini", "saves", "sessions") + self.PLAYER_DATA[edition] + self.game_data
 
 
 # The USA edition's names (the tests of app_package_ys use them)

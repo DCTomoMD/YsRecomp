@@ -109,7 +109,7 @@ static int item_off(const Menu *m, int page, int item)
 {
     unsigned bit = 0;
     if (page == MENU_PAGE_LOAD_STATE && item < MENU_STATE_SLOTS)
-        return m->states.no_load || m->states.slot[item] != MENU_SLOT_OK;
+        return m->states.slot[item] != MENU_SLOT_OK;
     if (page == MENU_PAGE_VIDEO)
         bit = item == MENU_VIDEO_SMOOTH ? MENU_OFF_SMOOTH_MOTION : item == MENU_VIDEO_FADES ? MENU_OFF_SMOOTH_FADES : 0;
     else if (page == MENU_PAGE_IMAGE)
@@ -771,11 +771,6 @@ static void states_page(const Menu *m, Page *p)
             r->value_color = OFF_GRAY;
         if (item_off(m, m->page, i))
             r->label_color = r->value_color = GRAY;
-    }
-    if (m->page == MENU_PAGE_LOAD_STATE && m->states.no_load) {
-        add_info(p, m->states.no_load);
-        if (m->item == MENU_STATE_SLOTS)
-            p->cursor = MENU_STATE_SLOTS + 1;
     }
     add_row(p, "Back");
 }

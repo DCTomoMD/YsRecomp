@@ -313,6 +313,20 @@ void savestate_path(const char *dir, int slot, char *path, size_t size)
     snprintf(path, size, "%sslot%d.state", dir, slot);
 }
 
+/* The whole file under a temporary name, removed if it cannot be written (e.g. disk full) */
+static SaveStateResult write_temporary(const char *tmp, const uint8_t *data, size_t size)
+{
+    FILE *f = u8_fopen(tmp, "wb");
+    if (!f)
+        return SAVESTATE_FILE_ERROR;
+    size_t n = fwrite(data, 1, size, f);
+    if (fclose(f) != 0 || n != size) {
+        SDL_RemovePath(tmp);
+        return SAVESTATE_FILE_ERROR;
+    }
+    return SAVESTATE_OK;
+}
+
 SaveStateResult savestate_write(const char *dir, int slot, const uint8_t *data, size_t size)
 {
     char path[1100], tmp[1110], bak[1110];
@@ -321,14 +335,8 @@ SaveStateResult savestate_write(const char *dir, int slot, const uint8_t *data, 
     snprintf(bak, sizeof(bak), "%s.bak", path);
     if (dir[0])
         SDL_CreateDirectory(dir);
-    FILE *f = u8_fopen(tmp, "wb");
-    if (!f)
+    if (write_temporary(tmp, data, size) != SAVESTATE_OK) /* the slot stays as it was */
         return SAVESTATE_FILE_ERROR;
-    size_t n = fwrite(data, 1, size, f);
-    if (fclose(f) != 0 || n != size) { /* e.g. disk full: the slot stays as it was */
-        SDL_RemovePath(tmp);
-        return SAVESTATE_FILE_ERROR;
-    }
     if (SDL_GetPathInfo(path, NULL) && !SDL_RenamePath(path, bak)) {
         SDL_RemovePath(tmp);
         return SAVESTATE_FILE_ERROR;
@@ -340,10 +348,28 @@ SaveStateResult savestate_write(const char *dir, int slot, const uint8_t *data, 
     return SAVESTATE_OK;
 }
 
+SaveStateResult savestate_write_file(const char *path, const uint8_t *data, size_t size)
+{
+    char tmp[1110];
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp) ||
+        write_temporary(tmp, data, size) != SAVESTATE_OK)
+        return SAVESTATE_FILE_ERROR;
+    if (!SDL_RenamePath(tmp, path)) {
+        SDL_RemovePath(tmp);
+        return SAVESTATE_FILE_ERROR;
+    }
+    return SAVESTATE_OK;
+}
+
 SaveStateResult savestate_read(const char *dir, int slot, uint8_t **data, size_t *size)
 {
     char path[1100];
     savestate_path(dir, slot, path, sizeof(path));
+    return savestate_read_file(path, data, size);
+}
+
+SaveStateResult savestate_read_file(const char *path, uint8_t **data, size_t *size)
+{
     SDL_PathInfo info;
     if (!SDL_GetPathInfo(path, &info))
         return SAVESTATE_EMPTY;

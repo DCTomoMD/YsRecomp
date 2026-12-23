@@ -149,6 +149,13 @@ def session_edition_id(info):
     return info.get("edition", "").strip() or SESSION_EDITION_NONE
 
 
+def session_state(info):
+    """The save state a session starts from ('# state:' line, written when a state was loaded while recording;
+    runtime/app/session_state.h), or ''. Only the player and the trace tools with the Ys extension can replay it:
+    Geargrafx and the tools of PCERecomp would take the line for a comment and run the buttons from the power-on."""
+    return info.get("state", "").strip()
+
+
 def session_edition(info, given=None):
     """The edition of a session: its '# edition:' header line (sessions before it have none: usa), checked against
     the one given on the command line (the edition expected). Exits (code 2) when they differ: a session of one

@@ -65,7 +65,7 @@ def main():
         return 1
     print(f"OK: package with {expected} ({os.path.getsize(zip_path) // 1024} KB zipped)")
     # Build again on top of a folder that was played in: configuration, saves and sessions stay
-    for sub in ("saves", "sessions", "stale"):
+    for sub in ("saves", "sessions", "stale") + p.PLAYER_DATA[a.edition]:
         os.makedirs(os.path.join(folder, sub))
         open(os.path.join(folder, sub, "x"), "w").close()
     for f_name in (f"{name}.ini", "menu_font.bin", "launcher_sfx.bin", "stale.txt"):

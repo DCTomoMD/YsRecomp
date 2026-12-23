@@ -99,6 +99,11 @@ SaveStateResult savestate_write(const char *dir, int slot, const uint8_t *data, 
 /* Reads the whole file into a new block (*data, freed with free()) */
 SaveStateResult savestate_read(const char *dir, int slot, uint8_t **data, size_t *size);
 
+/* The same for a file with any name (the state of a recorded session: app/session_state.h), without the .bak. Reading:
+ * SAVESTATE_EMPTY = there is no such file. */
+SaveStateResult savestate_write_file(const char *path, const uint8_t *data, size_t size);
+SaveStateResult savestate_read_file(const char *path, uint8_t **data, size_t *size);
+
 /* The result in English, for the log and the menu's reason */
 const char *savestate_message(SaveStateResult result);
 

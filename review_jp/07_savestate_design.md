@@ -1,6 +1,6 @@
-# ステートセーブ・ロードの設計（Phase 3E の提案、2026-12-23）
+# ステートセーブ・ロードの設計と結果（Phase 3E、2026-12-23〜24）
 
-コードは変えていない。この文書は設計だけで、実装はユーザーの承認の後に 1 段ずつ行う。
+1〜8 章は、コードを変える前の設計。9〜12 章は、段ごとの結果（3E-1〜3E-4）。
 出どころ：ユーザーの希望（06 の 13.8 の 3）と、06 の 14.8 の提案。
 
 確かさの印：[C] 確認済み、[A] 推測、[U] 不明。
@@ -438,11 +438,108 @@ PCERecomp（フォーク、`save-state`。ゲームに関わるものは入れ�
 
 - **Windows** [W]：CI で見るのは `app_savestate`・`app_menu_states` と MSVC の警告。実機では次を実行し、8 本とも合格になるはず（W3E-3）：
   `ctest --test-dir build -C Release -R "^app_state_|^app_savestate|^app_menu_states" --output-on-failure`。続けて
-  `dist\YsIandII_JP\YsIandII_JP.exe` で F5・F7 を試す。ステートは実行ファイルの隣の `states\` にできる。**3E-4 までは `-Package` で消える**
-  （`make_package.py` の `keep` に足すのは 3E-4）。
+  `dist\YsIandII_JP\YsIandII_JP.exe` で F5・F7 を試す。ステートは実行ファイルの隣の `states\` にできる（3E-4 から `-Package` でも残る）。
 - `CropState.white_out`（3.4）：Ys I の終わりの記録がないので見ていない [A]。
 - E-2（macOS と Windows の間）と E-4（Ys II、ボス戦、氷の床）は 7 章のまま。
 
 ### 11.7 次
 
 3E-4：ロードで記録を分ける、`# state:` の再生、`check_session.py`、パッケージ、README、`CLAUDE.md`。それまで、`record_sessions=1` の間はロードできない。
+
+### 11.8 Windows の CI の結果（2026-12-24）
+
+- 3E-3 のコミットと push は済んでいる [C]：本体 `7c356bc`（`git ls-remote fork`）、PCERecomp `0f957a6`（`git ls-remote origin` の `save-state`）。
+- CI の実行 51368701229（`7c356bc`、2026-12-23 15:26〜15:32 UTC）は成功 [C]。70 本のうち、合格 29、skip 40（ディスクか BIOS がない。合格とは
+  数えない）、失敗 1（`cpu_huc6280`、前から分かっている R21。基準のコミットでも同じ）。前の実行 51335880769（`bcddbc3`）は 62 本で 27・34・1。
+  増えた 8 本は 3E-3 の試験で、ディスクの要らない 2 本が合格、6 本が skip。
+- `app_savestate`・`app_menu_states` は合格 [C]。`tools`・`pce_state`・`pce_state_fields` も合格のまま。
+- MSVC の警告は増えていない [C]。前と同じ C4457 の 1 件だけで、行が `runtime/main.c(1872)` から `(2340)` に移った。
+- ディスクの要る `app_state_*` は CI では動いていない（W3E-3 は確認待ちのまま）。
+
+## 12. 3E-4 の結果（2026-12-24、macOS arm64）：記録を分ける、`# state:` の再生
+
+日本版で、記録中（`record_sessions=1`、`--record`）でもロードできるようになった。ロードした所で記録が分かれ、2 本目からは状態のファイル
+（`.state`）が横に付く。この段では PCERecomp は変えていない（その後の修正は 12.7）。
+
+### 12.1 作ったもの
+
+| 場所 | 中身 |
+|---|---|
+| `runtime/app/session_state.c`・`.h`（新） | 記録の見出しの `# state:` を読み、記録の隣のファイルを開いて確かめる。プレイヤーとトレースの道具の両方が使う |
+| `runtime/app/savestate.c`・`.h` | スロットではない名前のファイルの読み書き（`savestate_write_file`・`savestate_read_file`） |
+| `runtime/main.c` | 記録を閉じて、次を始める（`recording_split`・`recording_start_state`）。`--input` で状態から始める。試験用の `--sound-hashes`（音の CRC をフレームごとに書く） |
+| `runtime/app/menu.c`・`.h` | 記録中にロードを灰色にする働き（`no_load`）を外した |
+| `tools/trace/ys_session_state.c`・`.h`（新） | `pce_trace`・`ys_trace`・`ys_trace_jp` を状態から始める。lockstep の参照側にも入れる。PCERecomp の `TraceExt.input`（フレーム 0）を使うので、フォークの変更は要らなかった |
+| `tools/editions.py`・`check_session.py`・`check_all_sessions.py`・`run_session_test.py`・`run_bios_check.py` | `# state:` のある記録の扱い（12.2） |
+| `tools/package/make_package.py`・`run_package_test.py` | 日本版の `keep` に `states`。北米版は変えていない |
+| `package/README_jp*.txt`、`tools/trace/README.md`、`CLAUDE.md` | 使い方、記録の形、規則の例外（4 章） |
+
+### 12.2 決めたこと
+
+| こと | 決めたこと |
+|---|---|
+| 短い記録 | 全部残す（ユーザーの回答、2026-12-24）。1 フレームも進まないうちに次をロードしたときだけは、中身がないので残さない |
+| `.state` を書けないとき | ロードはして、記録を止める（ユーザーの回答）。画面の隅に `RECORDING STOPPED`、理由はログ |
+| 同じ秒のロード | `session_X_2`、`session_X_3`… |
+| `# state:` に書く名前 | ファイル名だけ。記録と `.state` を一緒に動かしても再生できる |
+| 最初のボタン | 状態はボタンを離した形で書く。記録の台本が「なし」から始まるため |
+| ボタン以外の行 | `# menu`・`# dialog`・F12・`# sound:` のフレームと、`# clock:`・`# display:` の数は、新しい記録の始めから数える |
+| `check_session.py` | `NOT COMPARED` と出して終了コード 3。合格（0）でも不一致（1）でもない |
+| `check_all_sessions.py` | lockstep だけを行い、結果は `LOCKSTEP ONLY`。まとめの行にも本数を出す |
+| `--coverage`・`--bios-profile`・`--bat-writers` | `# state:` のある記録では断る（電源を入れた所からの経過を追うため） |
+
+### 12.3 試験 [C]
+
+| # | 試験 | 見ていること |
+|---|---|---|
+| S10 | `app_state_split_ysjp`（console、`jp`） | 3 回ロードして 4 本に分かれる（2750・60・1・250 フレーム）。4 本ともプレイヤーで再生し、画像と、毎フレームの音が、遊んだときと同じ。状態から始まる 3 本はトレースの道具の lockstep も合格。最後の 1 本は、終わりの 1 フレーム前のコンソールの全区画が、遊んだとき・再生・トレースの道具で同じ。`# menu`・`# dialog`・F12 の数え方、書けないフォルダのときに記録が止まること |
+| S11 | `app_session_state_ysjp`（quick、ROM 不要） | ファイルがない、壊れているとき、プレイヤーと `pce_trace` が理由を出して断り、何も動かさない。`check_session.py` は終了コード 3。`run_bios_check.py` は外す |
+| S8 | `app_state_bram_ysjp` に追加 | ロードから始まる記録の `.state` が、状態の古いセーブではなく、今のセーブを持つ（Q69） |
+| — | `app_savestate` に追加（ROM 不要） | `# state:` の行の読み方、別の場所に動かした記録、壊れたファイル |
+
+- `app_state_recording_ysjp`（3E-3 の「記録中のロードを断る」）は、働きが変わったので S10 に置き換えた。`app_menu_states` の「記録中」の部分も同じ理由で外した。
+- **S10 が見つけた不具合**：再生の始めに、チップ音のフィルタが切れたまま状態を入れていて、最初のフレームでフィルタが初めから計算し直された。音が鳴って
+  いる途中のロードで、再生の音がわずかに違う。状態を入れる前に設定どおりにするよう、プレイヤーと道具の両方で直した。直す前は失敗することも見た。
+- わざと壊した 3 か所（`# dialog` を書き直さない、`# menu` の数え始めを直さない、再生で PC 側の区画を入れない）は、すべて失敗した。
+- 実時間（`--turbo` なし）で記録しながら 2 回ロードし、音の列は空にも溢れにもならなかった（1 回）。
+- S10 の記録を `check_all_sessions.py` に通し、`EQUAL` 1 本（Geargrafx とも同じ）と `LOCKSTEP ONLY` 3 本。`.state` を消すと、その 1 本だけ失敗になる。
+- **S10 が見つけた不具合（2 つ目、時々だけ起きる）**：状態から始まる記録の再生で、最初の画像が滑らかな動きなしで作られることがあった。画像を準備する
+  スレッドが、ウィンドウが設定を渡すより先に走り始めるため。電源から始まるときは最初の画面が無地なので見えない（前からの作りで、そこは変えていない）。
+  状態から始まるときだけ、走り始める前に画像の設定と smooth fades の設定を渡すようにした（`prep_set`）。ウィンドウをわざと 300 ms 遅らせると、直す前は
+  必ず 1 枚目から違い、直した後は合格した [C]。
+- **全試験**（macOS、`history` も含む）：167 本のうち合格 166、skip 1（`perf_ys`、前と同じ理由）、失敗 0（2966 秒、ほかの負荷あり）。この後に上の
+  2 つ目の不具合を直した（`runtime/main.c` だけ）ので、プレイヤーを使う 45 本（北米版と日本版）をやり直し、45 本とも合格。残りの 122 本は `main.c` を
+  使わないので、やり直していない。`--package`（両方の版、`package` の 4 本）も合格。
+- 時間：S10 は 26〜32 秒（単独）、44〜61 秒（全試験の中）、S11 は 1〜2 秒。確認を足した S8 は 60〜103 秒（負荷あり）で、1 分の目安を超えることがある。
+- 北米版の試験の定義は変えていない。167 本 = 3E-3 の 166 本 − `app_state_recording_ysjp` + S10 + S11。
+- B8-1（`app_prep_ys` の空いた機械での再確認）は、負荷が 7〜33 あったので測っていない。試験としては 2 回とも合格。
+
+### 12.4 分かったこと
+
+- **長い見出しの行の読み違い（前からある不具合、12.7 で直した）** [C]：PCERecomp の `input_script_load` は 1 行を 255 文字ずつ読むので、それより長い
+  コメントの行の続きが数字で始まると、ボタンの行と読み違えた。`# marks (F12):` に印が 45 個ある合成の記録で、`11480 なし` という偽の行ができた。
+  偽の行が先に入ると、本物のボタンはそのフレームまで効かない。
+- `pce_trace` 系の `--volumes` と `--lockstep` は一緒に使えない [C]（参照側に音量の設定が渡らず、音が違うと出る）。前からある制限。S10 では分けて走らせる。
+
+### 12.5 まだ確かめていないこと
+
+- **Windows** [W]：push の後の CI で見るのは、`app_session_state_ysjp`・`app_savestate`・`app_menu_states` と MSVC の警告。実機では次を実行し、すべて合格に
+  なるはず（W3E-4。W3E-3 を含む）：`ctest --test-dir build -C Release -R "^app_state_|^app_savestate|^app_menu_states|^app_session_state" --output-on-failure`。
+- ユーザーの確かめ：3E-3 と 3E-4 をまとめて、これから。
+- E-2（macOS と Windows の間）、E-4（Ys II、ボス戦、氷の床）、`CropState.white_out` は 11.6 のまま。
+
+### 12.6 次
+
+3E はこれで終わり。次は Phase 4（統合試験）。
+
+### 12.7 長い見出しの読み違いを直した（2026-12-24、ユーザーの決定「フォークで直す」）
+
+- PCERecomp のフォーク（ブランチ `save-state`）の `tools/trace/input_script.c` と `tools/reference_trace/gg_trace.cpp`：255 文字で切れた行の続きは
+  読み飛ばす。`gg_trace` にも同じ読み方があり、片方だけ直すと Geargrafx との比較の両側でボタンが食い違うので、両方を直した。Ys 固有のものは入れていない。
+- 試験：`pce_memory_io` に、長いコメントを 8 通りの位置で切る場合を足した（ROM 不要）。直す前は偽のボタン 4 つと偽のイベントで失敗し、直した後は合格 [C]。
+- `gg_trace`：日本版の起動の台本に長いコメントを足して 1200 フレーム走らせ、直す前は画像と音の CRC が変わり、直した後は足さない台本と同じ [C]。
+- 今ある記録と台本（56 ファイル、ユーザーのフォルダの記録も含む）で読み方が変わるのは `session_20261220_180750` だけ [C]。`# sound:` の行の続きが
+  「フレーム 1、ボタンなし」と読まれていた。ボタンを押していない所なので、結果は変わらない。
+- `gg_trace` は自動では作り直されない。Windows の実機でも、push を取り込んだ後に `external\PCERecomp\tools\reference_trace\build.ps1` を 1 回実行する [W]。
+- 全試験をもう一度走らせた（`main.c` の直しも含む最後の版、`gg_trace` も新しいもの）：167 本のうち合格 166、skip 1（`perf_ys`）、失敗 0（2427 秒）。
+  `--package`（両方の版、`package` の 4 本）も合格。

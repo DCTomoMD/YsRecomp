@@ -80,6 +80,7 @@ add_library(pce_app STATIC
     runtime/app/disc_id.c
     runtime/app/session_edition.c
     runtime/app/savestate.c
+    runtime/app/session_state.c
     runtime/app/bios_file.c
     runtime/app/volume.c
     runtime/app/menu.c
@@ -127,7 +128,7 @@ target_link_libraries(pce_runtime PRIVATE pce_core pce_app pce_input trace_profi
 
 # PCERecomp's trace generator (its tools/trace/pce_trace.c; comparison with the reference emulator) with the
 # Ys extension (tools/trace/ys_trace_ext.c: the PC version's options; pce_trace --help).
-pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_font_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+pce_trace_executable(pce_trace tools/trace/ys_trace_ext.c tools/trace/ys_session_state.c runtime/app/session_state.c runtime/app/savestate.c runtime/app/session_edition.c runtime/app/disc_id.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_font_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
     runtime/app/equip.c runtime/app/equip_none.c
     runtime/app/gpu_draw.c
     runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)
@@ -575,8 +576,8 @@ endif()
 # Phase 3E-3 (review_jp/07_savestate_design.md, S7 and S8): save states in the player. S7 (app_state_*_ysjp): saving,
 # quitting, starting again and loading goes on with the same images and ends with the same console; POINT:N = until which
 # image the smooth motion may differ (measured, 07 chapter 11). S8 (app_state_bram_ysjp): loading a state from before the
-# game's own save (written on frame 13485) keeps the newer save. app_state_recording_ysjp: no loading while recording.
-# Label jp.
+# game's own save (written on frame 13485) keeps the newer save. S10 (app_state_split_ysjp, Phase 3E-4): a load
+# while recording starts another recording, and every one of them can be replayed. Label jp.
 if(PYTHON_EXE AND TARGET YsIandII_JP)
     set(YS_STATE_APP ${CMAKE_COMMAND} -E env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_state_jp" ${PYTHON_EXE}
         "${CMAKE_SOURCE_DIR}/tools/app/run_state_app_test.py")
@@ -595,10 +596,20 @@ if(PYTHON_EXE AND TARGET YsIandII_JP)
         "${CMAKE_BINARY_DIR}/app_output/state_equip_ysjp")
     add_test(NAME app_state_bram_ysjp COMMAND ${YS_STATE_APP} bram ${state_args}
         "${jp_sessions}/session_20261222_220805.txt" 13430 13500 "${CMAKE_BINARY_DIR}/app_output/state_bram_ysjp")
-    add_test(NAME app_state_recording_ysjp COMMAND ${YS_STATE_APP} recording ${state_args}
-        "${jp_sessions}/session_20261220_180750.txt" 2100 "${CMAKE_BINARY_DIR}/app_output/state_recording_ysjp")
+    # S11 (app_session_state_ysjp): a session that starts from a state is refused without its file. No ROM.
+    add_test(NAME app_session_state_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_session_state_test.py"
+        $<TARGET_FILE:YsIandII_JP> $<TARGET_FILE:pce_trace> "${CMAKE_BINARY_DIR}/app_output/session_state_jp")
+    set_tests_properties(app_session_state_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "session_state_test: OK" LABELS jp)
+    if(TARGET ys_trace_jp)
+        add_test(NAME app_state_split_ysjp COMMAND ${YS_STATE_APP} split ${state_args}
+            "${jp_sessions}/session_20261220_180750.txt" 2650 "${CMAKE_BINARY_DIR}/app_output/state_split_ysjp"
+            --trace $<TARGET_FILE:ys_trace_jp>)
+        set_tests_properties(app_state_split_ysjp PROPERTIES
+            PASS_REGULAR_EXPRESSION "state_app_test: OK" FAIL_REGULAR_EXPRESSION "FAILED" SKIP_RETURN_CODE 77 PROCESSORS 2
+            LABELS jp)
+    endif()
     set_tests_properties(app_state_fight_ysjp app_state_fade_ysjp app_state_menu_ysjp app_state_equip_ysjp app_state_bram_ysjp
-        app_state_recording_ysjp PROPERTIES
+        PROPERTIES
         PASS_REGULAR_EXPRESSION "state_app_test: OK" FAIL_REGULAR_EXPRESSION "FAILED" SKIP_RETURN_CODE 77 PROCESSORS 2
         LABELS jp)
 endif()
@@ -615,7 +626,7 @@ endif()
 set(TESTS_QUICK app_config app_volume app_menu app_video app_image app_crop
     app_redraw app_fade app_input app_disc_id app_cd_menu_music app_start_ys nobios_ys app_launcher equip_c_ys
     app_mark_ys host_layers host_paths profile_ysjp app_version_ysjp app_bios_required_ysjp app_bios_flow_ysjp
-    app_menu_disabled app_savestate app_menu_states app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp tools_edition_args
+    app_menu_disabled app_savestate app_menu_states app_features_ys app_features_ysjp app_disc_ysjp app_session_ysjp app_session_state_ysjp tools_edition_args
     app_start_ysjp ram_opcodes_table app_cd_menu_music_ysjp equip_c_ysjp)
 set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game session_ys_save fade_ys
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
@@ -625,7 +636,7 @@ set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game ses
     trace_boot_ysjp trace_run_ysjp session_boot_ysjp session_fight_ysjp session_menu_ysjp session_equip_ysjp
     state_fight_ysjp state_menu_ysjp state_equip_ysjp state_save_ys state_voice_ys
     app_state_fight_ysjp app_state_fade_ysjp app_state_menu_ysjp app_state_equip_ysjp app_state_bram_ysjp
-    app_state_recording_ysjp)
+    app_state_split_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys

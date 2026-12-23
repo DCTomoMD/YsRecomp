@@ -38,6 +38,10 @@ def main():
         print(f"gg_trace not built ({a.gg}): run PCERecomp\\tools\\reference_trace\\build.ps1. Test skipped")
         return 77
     common = []
+    refusal = a.input and check_session.state_refusal(check_session.read_header(a.input))
+    if refusal:
+        print(refusal)
+        return check_session.NOT_COMPARED
     if a.input:
         common += ["--input", check_session.without_menu(os.path.abspath(a.input), os.path.abspath(a.work))]
     if a.bios:

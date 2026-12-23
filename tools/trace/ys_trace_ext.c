@@ -42,6 +42,7 @@
 #include "ys_music_log.h"
 #include "ys_screen_log.h"
 #include "ys_scroll_flow.h"
+#include "ys_session_state.h"
 #include "ys_data_flow.h"
 #include "ys_panel_check.h"
 #include "ys_reward_check.h"
@@ -1581,7 +1582,8 @@ static int ys_setup(TraceRun *r)
 static void ys_input(TraceRun *r, long frame)
 {
     InputEvent e;
-    while (frame > 0 && input_script_event(r->input, "menu", frame, &e)) /* menu opened in the session */
+    int from_state = ys_session_state_input(r, frame); /* "# state:": the console starts from it */
+    while ((frame > 0 || from_state) && input_script_event(r->input, "menu", frame, &e)) /* menu opened in the session */
         if (e.n >= 2) {
             menu_chip_replay(r->pce, e.v[0], (int)e.v[1]);
             if (r->ref)
@@ -1929,5 +1931,8 @@ static const TraceExt ys_trace_ext = { "Ys", YS_HELP, ys_arg, ys_setup, ys_input
 
 int main(int argc, char **argv)
 {
+    int stop = ys_session_state_open(argc, argv); /* a session that starts from a save state ("# state:") */
+    if (stop)
+        return stop;
     return pce_trace_main(argc, argv, &ys_trace_ext);
 }

@@ -10,7 +10,10 @@ package records with record_sessions=1):
      Geargrafx is no reference: it needs the BIOS, and the C routines have slightly different timing
      (docs/ROADMAP.md); the lockstep holds, plus the C routines checked by run_bios_check.py.
 
-Each session's result goes to <session>.conferencia (next to it) and an equal session is not checked again while
+A session that starts from a save state ("# state:", a state was loaded while recording) only has step 1: Geargrafx
+cannot read the state. Its result says LOCKSTEP ONLY, not EQUAL.
+
+Each session's result goes to <session>.conferencia (next to it) and an equal (or lockstep only) session is not checked again while
 its number of frames does not change (--force checks everything; different ones are always checked again). With
 YsRecomp open, sessions modified less than 3 minutes ago are skipped: the game may still be recording (the
 recording is rewritten every minute).
@@ -61,7 +64,8 @@ def game_running(ed):
 
 
 sys.path.insert(0, HERE)
-from check_session import read_header  # noqa: E402
+from check_session import read_header, state_refusal  # noqa: E402
+EQUAL, LOCKSTEP_ONLY = "EQUAL", "LOCKSTEP ONLY"  # results, besides DIFFERENT
 
 
 def lockstep(session, info, frames, ed, a):
@@ -154,8 +158,9 @@ def main():
         if not a.force and os.path.exists(result_path):
             with open(result_path, encoding="utf-8") as f:
                 old = f.read()
-            if old.startswith(f"frames: {frames}\nEQUAL\n"):  # different: check again (it may have been fixed)
-                print(f"{label}: already checked - EQUAL")
+            done = [v for v in (EQUAL, LOCKSTEP_ONLY) if old.startswith(f"frames: {frames}\n{v}\n")]
+            if done:  # different: check again (it may have been fixed)
+                print(f"{label}: already checked - {done[0]}")
                 continue
         todo.append((s, info, frames, result_path))
 
@@ -163,23 +168,28 @@ def main():
         s, info, frames, result_path = item
         ok, text = lockstep(s, info, frames, ed, a)
         lines = [text]
-        if ok and info.get("bios", "-") != "-":
+        refusal = state_refusal(info)
+        if ok and refusal:
+            lines.append(f"Geargrafx: {refusal}")
+        elif ok and info.get("bios", "-") != "-":
             ok, text = geargrafx(s, ed, a)
             lines.append(text)
-        verdict = "EQUAL" if ok else "DIFFERENT"
+        verdict = "DIFFERENT" if not ok else LOCKSTEP_ONLY if refusal else EQUAL
         with open(result_path, "w", encoding="utf-8") as f:
             f.write(f"frames: {frames}\n{verdict}\n" + "\n".join(lines) + "\n")
-        return ok, (f"{os.path.basename(s)}: {frames} frames ({frames / 59.82 / 60:.1f} min of play)\n  {verdict}\n  " +
-                    "\n  ".join("\n".join(lines).splitlines()))
+        return verdict, (f"{os.path.basename(s)}: {frames} frames ({frames / 59.82 / 60:.1f} min of play)\n  {verdict}\n  " +
+                         "\n  ".join("\n".join(lines).splitlines()))
 
-    failed = checked = 0
+    failed = checked = partly = 0
     with concurrent.futures.ThreadPoolExecutor(max(1, a.jobs)) as ex:
-        for ok, text in ex.map(check, todo):
+        for verdict, text in ex.map(check, todo):
             print(text, flush=True)
-            failed += not ok
+            failed += verdict == "DIFFERENT"
+            partly += verdict == LOCKSTEP_ONLY
             checked += 1
-    print(f"{checked} checked now; {failed} with a difference or error." if failed
-          else f"{checked} checked now; all equal.")
+    note = f" {partly} only by the lockstep (they start from a save state)." if partly else ""
+    print((f"{checked} checked now; {failed} with a difference or error." if failed
+           else f"{checked} checked now; all equal.") + note)
     return 1 if failed else 0
 
 

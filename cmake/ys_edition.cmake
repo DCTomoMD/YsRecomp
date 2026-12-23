@@ -248,14 +248,15 @@ macro(ys_edition_recomp_other)
         # Phase 3C-8c; --reward-check its reward, common and engine parts, Phase 3C-9; --intro-log its intro and screen
         # parts, Phase 3C-11; --font-check its menu_font part, 3D; "# menu" of the sessions replays the
         # options menu's chip music, app/menu_chip.c, Phase 3C-10)
-        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_jp.c tools/trace/ys_ram_watch.c runtime/app/menu_chip.c
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_jp.c tools/trace/ys_session_state.c runtime/app/session_state.c runtime/app/savestate.c runtime/app/session_edition.c runtime/app/disc_id.c
+            tools/trace/ys_ram_watch.c runtime/app/menu_chip.c
             tools/trace/ys_dialog_log.c runtime/app/ys_dialog.c tools/trace/ys_music_log.c runtime/app/ys_music.c
             tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c runtime/app/ys_fade.c tools/trace/ys_screen_log.c runtime/app/ys_screen.c runtime/app/crop.c
             tools/trace/ys_scroll_flow.c runtime/app/ys_scroll.c tools/trace/ys_windows_flow.c runtime/app/ys_windows.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c
             tools/trace/ys_engine_check.c runtime/app/ys_engine.c runtime/app/ys_panel.c runtime/app/ys_reward.c
             tools/trace/ys_equip_check.c runtime/app/equip.c tools/trace/ys_font_check.c runtime/app/menu_font.c)
         target_compile_definitions(${ARG_TRACE} PRIVATE PCE_RECOMP)
-        target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${edition_equip_lib} ${ARG_PROFILE})
+        target_link_libraries(${ARG_TRACE} PRIVATE ${edition_recomp_lib} ${edition_equip_lib} ${ARG_PROFILE} SDL3::SDL3-static)
         if(NOT edition_equip_lib)
             target_sources(${ARG_TRACE} PRIVATE runtime/app/equip_none.c)
         endif()
@@ -509,7 +510,7 @@ function(ys_edition)
         add_test(NAME equip_c_ys COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/equip/equip_c_test.py"
             $<TARGET_FILE:equip_check> "${CMAKE_BINARY_DIR}/ys_output/equip_check.bin")
         set_tests_properties(equip_c_ys PROPERTIES PASS_REGULAR_EXPRESSION "equip_c_test: OK")
-        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_font_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
+        pce_trace_executable(${ARG_TRACE} tools/trace/ys_trace_ext.c tools/trace/ys_session_state.c runtime/app/session_state.c runtime/app/savestate.c runtime/app/session_edition.c runtime/app/disc_id.c tools/trace/ys_ram_watch.c tools/trace/ys_dialog_log.c tools/trace/ys_music_log.c tools/trace/ys_fade_log.c tools/trace/ys_intro_log.c runtime/app/ys_intro.c tools/trace/ys_screen_log.c tools/trace/ys_scroll_flow.c tools/trace/ys_windows_flow.c tools/trace/ys_data_flow.c tools/trace/ys_panel_flow.c tools/trace/ys_panel_check.c tools/trace/ys_reward_check.c tools/trace/ys_engine_check.c tools/trace/ys_font_check.c tools/trace/ys_actors.c tools/trace/hud_old.c runtime/app/ys_panel.c runtime/app/ys_fade.c runtime/app/menu_chip.c runtime/app/redraw.c runtime/app/game_fixes.c runtime/app/motion.c runtime/app/ys_masks.c
         runtime/app/equip.c
         runtime/app/gpu_draw.c
         runtime/app/ys_engine.c runtime/app/ys_windows.c runtime/app/ys_scroll.c runtime/app/ys_screen.c runtime/app/ys_music.c runtime/app/ys_dialog.c runtime/app/crop.c runtime/app/fade.c runtime/app/menu_font.c runtime/app/battle.c runtime/app/ys_reward.c)

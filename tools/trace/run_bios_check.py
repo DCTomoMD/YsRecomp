@@ -64,6 +64,7 @@ def main():
 
     procs = []
     without_bios = []
+    from_state = []
     for s in sessions:
         info = read_header(s)
         game, bios = info.get("game"), info.get("bios")
@@ -79,6 +80,9 @@ def main():
             # BIOS, so there is nothing to compare against
             without_bios.append(s)
             continue
+        if editions.session_state(info):  # bios_check cannot read the state and would start from the power-on
+            from_state.append(s)
+            continue
         game, bios = editions.header_path(game, ed, a.cue), editions.header_path(bios, ed, a.bios)
         if not os.path.exists(game) or not os.path.exists(bios):
             print(f"missing {game} or {bios}: test skipped")
@@ -91,6 +95,8 @@ def main():
                                           text=True, encoding="utf-8", errors="replace")))
     if without_bios:
         print(f"{len(without_bios)} session(s) recorded without the BIOS (# bios: -) left out")
+    if from_state:
+        print(f"{len(from_state)} session(s) that start from a save state (# state:) left out")
     if not procs:
         print("no session recorded with the BIOS: nothing to check, test skipped")
         return 77

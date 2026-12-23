@@ -135,7 +135,6 @@ typedef struct MenuStates {
     int on; /* the edition has save states */
     int slot[MENU_STATE_SLOTS];         /* MENU_SLOT_* */
     char when[MENU_STATE_SLOTS][20];    /* MENU_SLOT_OK: "2026/12/23 19:40" */
-    const char *no_load; /* NULL, or why nothing can be loaded now (shown on the Load state page; at most 27 letters) */
 } MenuStates;
 
 typedef struct Menu {

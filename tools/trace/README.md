@@ -42,6 +42,17 @@ edition; a session without it is from before the line, of edition `usa` (the old
 `runtime/app/session_edition.c`), and so do `check_session.py --edition`, `run_bios_check.py` (exit code 2) and
 `check_all_sessions.py` (it skips it, naming its edition) through `tools/editions.py` (`session_edition`). Test
 `app_session_ysjp`. The C trace tools (`pce_trace`, `ys_trace`) do not check it.
+Sessions that start from a save state (Phase 3E-4, `YsIandII_JP`): loading a state while recording closes the recording on
+that frame and starts another one with `# state: <name>.state` in the header; the file is the console right after the load
+(with the game's save it kept), next to the session, and the frames (buttons, events, marks, `# sound:`) count from 0
+there. A second load within the same second makes `session_X_2`. The player and `pce_trace`, `ys_trace`, `ys_trace_jp` start
+from it (`runtime/app/session_state.c`, `ys_session_state.c`; with `--frame`, not with `--coverage`, `--bios-profile` or
+`--bat-writers`) and refuse the session if the file is missing or cannot be loaded; a new version of the program with
+another state format cannot replay the old ones. Geargrafx cannot read a state: `check_session.py` says `NOT COMPARED`
+(exit code 3), `check_all_sessions.py` gives `LOCKSTEP ONLY`, `run_bios_check.py` leaves them out. PCERecomp's own programs
+(`gg_trace`, `bios_check`, its generic `pce_trace`) take the line for a comment: do not give them such a session. The Ys logs
+do not know what happened before the state. `.state` files hold data of the disc and the BIOS: never in the repository, so
+neither are these sessions. Tests `app_state_split_ysjp` and `app_session_state_ysjp`.
 
 ## BIOS routines in C
 - `python tools\trace\run_bios_check.py [sessions] [--routines E009,E012|all]` (test `bios_c_ys`): runs PCERecomp's
