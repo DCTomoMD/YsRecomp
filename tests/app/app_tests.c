@@ -5,6 +5,8 @@
  *   app_tests menu DIR                options menu: keys, volumes, exit confirmation and images;
  *                                     skipping the intro with synthetic images
  *   app_tests menuoff DIR             options menu with the options the edition cannot use (grayed, skipped)
+ *   app_tests savestate DIR           save states: the file of a slot (round trip, damage, other disc, .bak)
+ *   app_tests menustates DIR          options menu with the save states' pages
  *   app_tests input DIR               controls: defaults, rebinding from the menu (duplicates refused), reading and
  *                                     writing the configuration, SDL virtual gamepad (buttons and analog)
  *   app_tests video DIR               screen: pacing by refresh rate, fullscreen mode choice, lists,
@@ -40,6 +42,7 @@
 #include "app/present.h"
 #include "app/game_fixes.h"
 #include "app/redraw.h"
+#include "app/savestate.h"
 #include "app/pacing.h"
 #include "app/video.h"
 #include "app/volume.h"
@@ -4458,6 +4461,369 @@ static void test_paths(const char *policy)
     CHECK(SDL_RemovePath(user), "cannot remove %s: %s", user, SDL_GetError());
 }
 
+/* ---- Save states (review_jp/07_savestate_design.md, chapter 5): the file, without a console ---- */
+
+static uint32_t g_state_rand = 1;
+static uint8_t state_rand(void)
+{
+    g_state_rand = g_state_rand * 1103515245u + 12345u;
+    return (uint8_t)(g_state_rand >> 16);
+}
+
+typedef struct StateParts {
+    YsScreen screen;
+    YsEngine engine;
+    YsWindows windows;
+    YsFade fade;
+    YsIntro intro;
+    YsScroll scroll;
+    YsReward reward;
+} StateParts;
+
+static SaveStatePc state_parts(StateParts *p)
+{
+    SaveStatePc pc = { &p->screen, &p->engine, &p->windows, &p->fade, &p->intro, &p->scroll, &p->reward };
+    return pc;
+}
+
+static void state_window_ok(YsWindow *w)
+{
+    w->bat_x &= 63;
+    w->bat_y &= 31;
+    w->state &= 3;
+}
+
+/* Every byte with some value, those used as indexes within what the game allows */
+static void state_fill(StateParts *p)
+{
+    memset(p, 0, sizeof(*p));
+    for (size_t i = 0; i < sizeof(p->windows); i++)
+        ((uint8_t *)&p->windows)[i] = state_rand();
+    for (size_t i = 0; i < sizeof(p->fade); i++)
+        ((uint8_t *)&p->fade)[i] = state_rand();
+    YsWindows *w = &p->windows;
+    for (int i = 0; i < YS_WIN_MAX; i++) {
+        state_window_ok(&w->win[i]);
+        state_window_ok(&w->snap_win[i]);
+        state_window_ok(&w->gone[i]);
+    }
+    w->count = 5;
+    w->prev_n = 4;
+    w->snap_n = 3;
+    w->gone_n = 2;
+    w->opens = 1000001;
+    w->closes = 1000002;
+    w->frames = 1000003;
+    w->mismatch = -4;
+    w->first_mismatch = -1;
+    p->fade.transforms = 2000001;
+    p->fade.flashes = 2000002;
+    p->fade.uploads = 2000003;
+    p->fade.unknown_dest = 2000004;
+    YsFadeColor *all[3] = { p->fade.ram, p->fade.vce, p->fade.prev };
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 512; i++) {
+            all[k][i].src &= 0x1FF;
+            all[k][i].level &= 7;
+            all[k][i].add &= 7;
+        }
+    p->screen.program = 4;
+    p->engine.hero = 17;
+    p->intro.screen = INTRO_SCREEN_MENU;
+}
+
+static const SaveStateId k_state_id = { "jp", 0x6D9A73EFu, 0, 0x11111111u, 0x22222222u };
+static const uint8_t k_state_console[300] = { 1, 2, 3, 200 };
+
+static uint8_t *state_encode(StateParts *p, size_t *size)
+{
+    uint8_t *data = NULL;
+    SaveStatePc pc = state_parts(p);
+    SaveStateResult r = savestate_encode(&k_state_id, 1766500000, k_state_console, sizeof(k_state_console), &pc, &data, size);
+    CHECK(r == SAVESTATE_OK, "encode: %s", savestate_message(r));
+    return data;
+}
+
+/* What decoding says of a file made from these parts */
+static SaveStateResult state_try(StateParts *p)
+{
+    static SaveStateFile f;
+    size_t size;
+    uint8_t *data = state_encode(p, &size);
+    SaveStateResult r = savestate_decode(&k_state_id, data, size, &f);
+    free(data);
+    return r;
+}
+
+/* Bytes of the structure that do not reach the file: only the padding may be among them. A field added to the
+ * structure and forgotten in savestate.c raises the count */
+static int state_bytes_lost(StateParts *p, void *part, size_t n)
+{
+    size_t size, size2;
+    uint8_t *base = state_encode(p, &size);
+    int lost = 0;
+    for (size_t i = 0; i < n; i++) {
+        ((uint8_t *)part)[i] ^= 0x01;
+        uint8_t *now = state_encode(p, &size2);
+        lost += size2 == size && memcmp(base, now, size) == 0;
+        free(now);
+        ((uint8_t *)part)[i] ^= 0x01;
+    }
+    free(base);
+    return lost;
+}
+
+static void test_savestate_file(const char *dir)
+{
+    static StateParts a, b;
+    static SaveStateFile f;
+    size_t size, size2;
+    int long8 = sizeof(long) == 8;
+    state_fill(&a);
+
+    /* Round trip: decoding, applying and encoding again gives the same bytes */
+    uint8_t *data = state_encode(&a, &size);
+    SaveStateResult r = savestate_decode(&k_state_id, data, size, &f);
+    CHECK(r == SAVESTATE_OK, "decode: %s", savestate_message(r));
+    CHECK(f.time == 1766500000 && strcmp(f.id.edition, "jp") == 0, "header: time %lld, edition %s", (long long)f.time,
+          f.id.edition);
+    CHECK(f.console_size == sizeof(k_state_console) && memcmp(f.console, k_state_console, f.console_size) == 0,
+          "the console's block did not come back");
+    memset(&b, 0x55, sizeof(b));
+    SaveStatePc pc = state_parts(&b);
+    savestate_apply(&f, &pc);
+    uint8_t *again = state_encode(&b, &size2);
+    CHECK(size2 == size && memcmp(data, again, size) == 0, "the parts are not the same after a round trip");
+    CHECK(b.engine.done_count == 0 && b.engine.hero == 17 && !b.scroll.cur.valid && b.scroll.cur.row_map == -1 &&
+              b.reward.queue.n == 0 && !b.reward.open,
+          "the engine's lists, the scroll switches and the rewards must start again");
+    free(again);
+
+    /* No field forgotten: the bytes that do not reach the file are the padding (counted by hand, savestate.h) */
+    int lost = state_bytes_lost(&a, &a.windows, sizeof(a.windows)), pad = long8 ? 13 : 9;
+    CHECK(lost == pad, "YsWindows: %d bytes do not reach the file, %d of padding expected", lost, pad);
+    lost = state_bytes_lost(&a, &a.fade, sizeof(a.fade));
+    pad = 3 * 512 * 3 + (long8 ? 5 : 1);
+    CHECK(lost == pad, "YsFade: %d bytes do not reach the file, %d of padding expected", lost, pad);
+    CHECK(sizeof(YsScreen) == (long8 ? 16 : 8) && sizeof(YsIntro) == 8,
+          "YsScreen or YsIntro changed (%d, %d bytes): see savestate.c", (int)sizeof(YsScreen), (int)sizeof(YsIntro));
+
+    /* Damage: any byte, any cut */
+    int accepted = 0;
+    for (size_t i = 0; i < size; i += i < 200 || i > size - 200 ? 1 : 7) {
+        data[i] ^= 0x10;
+        accepted += savestate_decode(&k_state_id, data, size, &f) == SAVESTATE_OK;
+        data[i] ^= 0x10;
+    }
+    CHECK(accepted == 0, "%d damaged files accepted", accepted);
+    accepted = 0;
+    for (size_t i = 0; i < size; i += i < 600 ? 1 : 97)
+        accepted += savestate_decode(&k_state_id, data, i, &f) == SAVESTATE_OK;
+    CHECK(accepted == 0, "%d files cut short accepted", accepted);
+    data[8]++;
+    CHECK(savestate_decode(&k_state_id, data, size, &f) == SAVESTATE_OTHER_FORMAT, "another format not refused");
+    data[8]--;
+
+    /* Correct sums and a value that would be used as an index out of its table */
+#define BAD(field, value)                                                                                            \
+    do {                                                                                                             \
+        b = a;                                                                                                       \
+        b.field = value;                                                                                             \
+        CHECK(state_try(&b) == SAVESTATE_DAMAGED, #field " = %d accepted", (int)(value));                             \
+    } while (0)
+    BAD(windows.count, 6);
+    BAD(windows.count, -1);
+    BAD(windows.prev_n, 6);
+    BAD(windows.snap_n, 6);
+    BAD(windows.gone_n, 6);
+    BAD(windows.win[4].bat_x, 64);
+    BAD(windows.snap_win[0].bat_y, 32);
+    BAD(windows.gone[1].state, 4);
+    BAD(fade.ram[511].src, 0x200);
+    BAD(fade.vce[0].level, 8);
+    BAD(fade.prev[3].add, 8);
+    BAD(screen.program, 256);
+    BAD(screen.program, -2);
+    BAD(engine.hero, YS_ACTORS);
+    BAD(intro.screen, (IntroScreen)(INTRO_SCREEN_MENU + 1));
+#undef BAD
+    b = a;
+    b.engine.hero = YS_NO_ACTOR;
+    b.screen.program = -1;
+    CHECK(state_try(&b) == SAVESTATE_OK, "no hero and no program: refused");
+
+    /* Another edition, BIOS or disc */
+    SaveStateId id = k_state_id;
+    strcpy(id.edition, "usa");
+    CHECK(savestate_decode(&id, data, size, &f) == SAVESTATE_OTHER_EDITION, "another edition not refused");
+    id = k_state_id;
+    id.bios_crc++;
+    CHECK(savestate_decode(&id, data, size, &f) == SAVESTATE_OTHER_BIOS, "another BIOS not refused");
+    id = k_state_id;
+    id.bios_in_c = 1;
+    CHECK(savestate_decode(&id, data, size, &f) == SAVESTATE_OTHER_BIOS, "the BIOS in C not refused");
+    id = k_state_id;
+    id.data_crc++;
+    CHECK(savestate_decode(&id, data, size, &f) == SAVESTATE_OTHER_DISC, "another disc not refused");
+    id = k_state_id;
+    id.toc_crc++;
+    CHECK(savestate_decode(&id, data, size, &f) == SAVESTATE_OTHER_DISC, "another track table not refused");
+
+    /* Files: the folder is created, the previous state stays as .bak, an empty slot, the others untouched */
+    char folder[600], path[800], bak[820];
+    snprintf(folder, sizeof(folder), "%s/est\xC3\xA1" "dos/", dir);
+    for (int s = 1; s <= SAVESTATE_SLOTS; s++) {
+        savestate_path(folder, s, path, sizeof(path));
+        snprintf(bak, sizeof(bak), "%s.bak", path);
+        SDL_RemovePath(path);
+        SDL_RemovePath(bak);
+    }
+    uint8_t *got = NULL;
+    CHECK(savestate_read(folder, 2, &got, &size2) == SAVESTATE_EMPTY, "a slot without a file is not empty");
+    CHECK(savestate_write(folder, 2, data, size) == SAVESTATE_OK, "cannot write slot 2 in %s", folder);
+    b = a;
+    b.screen.program = 1;
+    uint8_t *newer = state_encode(&b, &size2);
+    CHECK(savestate_write(folder, 2, newer, size2) == SAVESTATE_OK, "cannot overwrite slot 2");
+    r = savestate_read(folder, 2, &got, &size2);
+    CHECK(r == SAVESTATE_OK && size2 == size && memcmp(got, newer, size) == 0, "slot 2 is not the last one written");
+    free(got);
+    savestate_path(folder, 2, path, sizeof(path));
+    snprintf(bak, sizeof(bak), "%s.bak", path);
+    size_t n = 0;
+    void *old = SDL_LoadFile(bak, &n);
+    CHECK(old && n == size && memcmp(old, data, size) == 0, "%s is not the previous state", bak);
+    SDL_free(old);
+    snprintf(bak, sizeof(bak), "%s.tmp", path);
+    CHECK(!SDL_GetPathInfo(bak, NULL), "the temporary file stayed");
+    CHECK(savestate_read(folder, 1, &got, &size2) == SAVESTATE_EMPTY, "slot 1 was touched");
+    /* A folder that cannot be created (a file with its name): an error, not a crash */
+    snprintf(bak, sizeof(bak), "%s/", path);
+    CHECK(savestate_write(bak, 1, data, size) == SAVESTATE_FILE_ERROR, "written inside a file");
+    free(newer);
+    free(data);
+}
+
+/* The menu's Save state and Load state (S9) */
+static MenuStates menu_states(void)
+{
+    MenuStates s = { 0 };
+    s.on = 1;
+    s.slot[0] = s.slot[3] = MENU_SLOT_OK;
+    s.slot[2] = MENU_SLOT_BAD;
+    strcpy(s.when[0], "2026/12/23 19:40");
+    strcpy(s.when[3], "2026/12/24 08:05");
+    return s;
+}
+
+static int menu_keys(Menu *m, const char *keys)
+{
+    int r = 0;
+    for (; *keys; keys++)
+        r = menu_key(m, *keys == 'u'   ? MENU_KEY_UP
+                        : *keys == 'd' ? MENU_KEY_DOWN
+                        : *keys == 'o' ? MENU_KEY_OK
+                        : *keys == 'l' ? MENU_KEY_LEFT
+                                       : MENU_KEY_BACK);
+    return r;
+}
+
+static void test_menu_states(const char *dir)
+{
+    AudioVolumes vol = { 100, 100, 100, 100, 100, 1 };
+    InputMap input;
+    VideoSettings video;
+    Menu m;
+    input_default_keys(&input);
+    input_default_buttons(&input);
+    video_defaults(&video);
+    menu_font_forget();
+    MenuStates s = menu_states();
+#define OPEN() menu_open(&m, &vol, 0, 1, &input, &video, NULL)
+
+    /* Without menu_set_states: the menu as always, from Gameplay straight to Quit game, and the same picture as with
+     * the states turned off */
+    OPEN();
+    menu_keys(&m, "dddddd");
+    CHECK(m.cursor == MENU_ITEM_QUIT, "states off: after Gameplay comes item %d", m.cursor);
+    menu_keys(&m, "u");
+    CHECK(m.cursor == MENU_ITEM_GAMEPLAY, "states off: before Quit game comes item %d", m.cursor);
+    Uint32 off = menu_shot(&m, 341, 242, 1, dir, "main_without");
+    s.on = 0;
+    menu_set_states(&m, &s);
+    CHECK(menu_shot(&m, 341, 242, 1, dir, "main_off") == off, "states off: another picture");
+    s.on = 1;
+    menu_set_states(&m, &s);
+    CHECK(menu_shot(&m, 341, 242, 1, dir, "main_with") != off, "states on: the main page did not change");
+    OPEN();
+    menu_set_states(&m, &s);
+    menu_keys(&m, "dddddd");
+    CHECK(m.cursor == MENU_ITEM_SAVE_STATE, "after Gameplay comes item %d", m.cursor);
+    menu_keys(&m, "dd");
+    CHECK(m.cursor == MENU_ITEM_QUIT, "after Load state comes item %d", m.cursor);
+
+    /* An empty slot is saved at once */
+    menu_keys(&m, "uuo");
+    CHECK(m.page == MENU_PAGE_SAVE_STATE && m.item == 0, "Save state: page %d, item %d", m.page, m.item);
+    menu_shot(&m, 341, 242, 1, dir, "save");
+    int r = menu_keys(&m, "do");
+    CHECK(r == (MENU_CLOSED | MENU_STATE_SAVE) && m.state_slot == 2 && !m.open, "empty slot: %d, slot %d", r, m.state_slot);
+
+    /* A used one asks, with No selected; so does one that cannot be loaded */
+    OPEN();
+    menu_set_states(&m, &s);
+    m.cursor = MENU_ITEM_SAVE_STATE;
+    r = menu_keys(&m, "oo");
+    CHECK(r == 0 && m.confirm_state && !m.yes, "used slot: no question");
+    menu_shot(&m, 341, 242, 1, dir, "save_confirm");
+    r = menu_keys(&m, "o");
+    CHECK(r == 0 && !m.confirm_state && m.open && m.page == MENU_PAGE_SAVE_STATE, "No must go back to the slots");
+    r = menu_keys(&m, "ob");
+    CHECK(r == 0 && !m.confirm_state && m.open, "Esc must go back to the slots");
+    r = menu_keys(&m, "ddodo");
+    CHECK(r == (MENU_CLOSED | MENU_STATE_SAVE) && m.state_slot == 3, "slot 3, Yes: %d, slot %d", r, m.state_slot);
+
+    /* Loading: only the slots that can be loaded, always asking */
+    OPEN();
+    menu_set_states(&m, &s);
+    m.cursor = MENU_ITEM_LOAD_STATE;
+    menu_keys(&m, "o");
+    CHECK(m.page == MENU_PAGE_LOAD_STATE && m.item == 0, "Load state: page %d, item %d", m.page, m.item);
+    menu_keys(&m, "d");
+    CHECK(m.item == 3, "slots 2 (empty) and 3 (bad) must be skipped: item %d", m.item);
+    menu_shot(&m, 341, 242, 1, dir, "load");
+    r = menu_keys(&m, "o");
+    CHECK(r == 0 && m.confirm_state && !m.yes, "loading does not ask");
+    menu_shot(&m, 341, 242, 1, dir, "load_confirm");
+    r = menu_keys(&m, "uo");
+    CHECK(r == (MENU_CLOSED | MENU_STATE_LOAD) && m.state_slot == 4, "slot 4, Yes: %d, slot %d", r, m.state_slot);
+    OPEN();
+    menu_set_states(&m, &s);
+    m.cursor = MENU_ITEM_LOAD_STATE;
+    r = menu_keys(&m, "ollb");
+    CHECK(r == 0 && m.open && m.page == MENU_PAGE_MAIN && m.cursor == MENU_ITEM_LOAD_STATE, "Esc: back to Load state");
+
+    /* While recording: only Back, and the reason */
+    s.no_load = "Off while recording";
+    OPEN();
+    menu_set_states(&m, &s);
+    m.cursor = MENU_ITEM_LOAD_STATE;
+    menu_keys(&m, "o");
+    CHECK(m.item == MENU_STATE_SLOTS, "recording: the arrow is on item %d, not on Back", m.item);
+    menu_keys(&m, "d");
+    CHECK(m.item == MENU_STATE_SLOTS, "recording: the arrow left Back (%d)", m.item);
+    menu_shot(&m, 341, 242, 1, dir, "load_recording");
+    r = menu_keys(&m, "o");
+    CHECK(r == 0 && m.page == MENU_PAGE_MAIN && m.open, "recording: Back does not go back");
+#undef OPEN
+
+    /* The notice in the corner */
+    static uint32_t px[256 * MENU_NOTICE_H];
+    int w = menu_draw_notice("STATE 1 SAVED", px, 256);
+    CHECK(w == 15 * 8, "notice: width %d", w);
+    CHECK(px[0] == 0xFF000000u && px[257] == 0xFFFFFFFFu && px[w] == 0, "notice: no border, or drawn past its width");
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && strcmp(argv[1], "--fingerprint") == 0) {
@@ -4487,6 +4853,12 @@ int main(int argc, char **argv)
     } else if (argc == 3 && strcmp(argv[1], "menuoff") == 0) {
         SDL_CreateDirectory(argv[2]);
         test_menu_unavailable(argv[2]);
+    } else if (argc == 3 && strcmp(argv[1], "savestate") == 0) {
+        SDL_CreateDirectory(argv[2]);
+        test_savestate_file(argv[2]);
+    } else if (argc == 3 && strcmp(argv[1], "menustates") == 0) {
+        SDL_CreateDirectory(argv[2]);
+        test_menu_states(argv[2]);
     } else if (argc == 4 && strcmp(argv[1], "menufont") == 0) {
         /* Tool: the menu pages with the font copied from the game (the menu_font.bin that YsRecomp writes next to
          * the .ini; e.g. build/app_output/recorte/menu_font.bin after app_crop_ys) */

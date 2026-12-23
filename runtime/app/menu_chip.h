@@ -33,6 +33,9 @@ void menu_chip_play(MenuChip *m, const Pce *src, int16_t *buf, int n);
  * Returns how many chunks were played (0 = nothing changed). */
 long menu_chip_finish(MenuChip *m, Pce *dst);
 
+/* Throws the copy away without passing anything on (a save state was loaded: the console it came from is gone). */
+void menu_chip_drop(MenuChip *m);
+
 /* Replays a recorded menu: the same as pieces calls of menu_chip_play with n samples and menu_chip_finish. */
 void menu_chip_replay(Pce *pce, long pieces, int n);
 

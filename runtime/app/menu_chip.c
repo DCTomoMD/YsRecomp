@@ -113,6 +113,13 @@ long menu_chip_finish(MenuChip *m, Pce *dst)
     return m->pieces;
 }
 
+void menu_chip_drop(MenuChip *m)
+{
+    if (m->on)
+        pce_free_clone(&m->clone);
+    m->on = 0;
+}
+
 void menu_chip_replay(Pce *pce, long pieces, int n)
 {
     static MenuChip m;

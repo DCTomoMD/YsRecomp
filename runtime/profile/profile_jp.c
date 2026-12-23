@@ -333,4 +333,5 @@ const YsProfile g_ys_profile = {
     .equip = &k_equip,
     .menu_font = &k_menu_font,
     /* music, trace: NULL (UNKNOWN on the Japanese disc; feature off) */
+    .save_states = 1, /* the user's decision (review_jp/07_savestate_design.md, Q68) */
 };

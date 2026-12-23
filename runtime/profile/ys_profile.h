@@ -306,6 +306,10 @@ typedef struct YsProfile {
     const YsLauncherSfxProfile *launcher_sfx;
     const YsIntroSkipProfile *intro_skip;
     const YsTraceProfile *trace;
+    /* 1 = the player has save states (runtime/app/savestate.h). A decision about the edition, not a value of its disc:
+     * with 0 the player shows nothing about them, so it is not in the table of app/ys_features.c either
+     * (review_jp/07_savestate_design.md, 3.6) */
+    int save_states;
 } YsProfile;
 
 extern const YsProfile g_ys_profile;

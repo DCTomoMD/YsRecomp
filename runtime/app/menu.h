@@ -10,7 +10,8 @@
  * item that opened the one above.
  *
  * Main page: "Resume", "Video", "Image", "Audio", "Controls", "Gameplay" and "Quit game" (asks for
- * confirmation: "Are you sure?" Yes/No, with No selected at first).
+ * confirmation: "Are you sure?" Yes/No, with No selected at first). With menu_set_states, also "Save state" and
+ * "Load state" before "Quit game".
  *   Gameplay: "Skip intro" On/Off (open straight into the game's main menu; skipping screen by screen with
  *     Enter/A is always on; takes effect the next time the game starts) and "Pause in background" On/Off;
  *     "Enemy HP bars" and "Reward popups" On/Off (app/battle.h; stored with the screen options, m->video);
@@ -25,6 +26,8 @@
  *   Controls: "Keyboard" and "Controller" (pages with the key/button for each PC-Engine button, with the
  *     name of what it does in Ys; choosing an item waits for the new key; "Defaults" restores the default,
  *     "Layout" chooses the controller scheme).
+ *   Save state / Load state: the slots with the date of each one ("Empty"; "Cannot load"); a slot in use asks
+ *     "Are you sure?" before being overwritten, and loading always asks. The window does the work after the menu closes.
  * Every page ends in "Back"; footer with the help keys.
  */
 #ifndef PCE_APP_MENU_H
@@ -52,6 +55,8 @@ typedef enum MenuKey {
 #define MENU_CHANGED_SETTING 8 /* another option changed (Gameplay): save to the config */
 #define MENU_CHANGED_INPUT 16  /* key or button changed: apply now (m->input) */
 #define MENU_CHANGED_VIDEO 32  /* screen option changed: apply now (m->video) */
+#define MENU_STATE_SAVE 64     /* save the state to slot m->state_slot (with MENU_CLOSED) */
+#define MENU_STATE_LOAD 128    /* load the state of slot m->state_slot (with MENU_CLOSED) */
 
 /* Main page */
 typedef enum MenuItem {
@@ -61,6 +66,8 @@ typedef enum MenuItem {
     MENU_ITEM_AUDIO,
     MENU_ITEM_CONTROLS,
     MENU_ITEM_GAMEPLAY,
+    MENU_ITEM_SAVE_STATE, /* only with menu_set_states: otherwise neither drawn nor reached by the arrow */
+    MENU_ITEM_LOAD_STATE,
     MENU_ITEM_QUIT,
     MENU_ITEM_COUNT
 } MenuItem;
@@ -116,8 +123,20 @@ typedef enum MenuPage {
     MENU_PAGE_KEYBOARD,
     MENU_PAGE_CONTROLLER,
     MENU_PAGE_IMAGE,
-    MENU_PAGE_GAMEPLAY
+    MENU_PAGE_GAMEPLAY,
+    MENU_PAGE_SAVE_STATE, /* the slots (0..MENU_STATE_SLOTS-1), then Back */
+    MENU_PAGE_LOAD_STATE
 } MenuPage;
+
+/* Save states (app/savestate.h): what the window says about the slots */
+#define MENU_STATE_SLOTS 4
+enum { MENU_SLOT_EMPTY, MENU_SLOT_OK, MENU_SLOT_BAD /* a file that cannot be loaded (it can be overwritten) */ };
+typedef struct MenuStates {
+    int on; /* the edition has save states */
+    int slot[MENU_STATE_SLOTS];         /* MENU_SLOT_* */
+    char when[MENU_STATE_SLOTS][20];    /* MENU_SLOT_OK: "2026/12/23 19:40" */
+    const char *no_load; /* NULL, or why nothing can be loaded now (shown on the Load state page; at most 27 letters) */
+} MenuStates;
 
 typedef struct Menu {
     int open;
@@ -145,6 +164,9 @@ typedef struct Menu {
     uint64_t confirm_last_ms;
     int sfx; /* the effect to play after menu_key (MENU_SFX_*); whoever plays it sets MENU_SFX_NONE */
     unsigned unavailable; /* MENU_OFF_* (menu_set_unavailable) */
+    MenuStates states;    /* menu_set_states */
+    int confirm_state;    /* "Are you sure?" of the slot in item */
+    int state_slot;       /* with MENU_STATE_SAVE/MENU_STATE_LOAD: the slot chosen (1..MENU_STATE_SLOTS) */
 } Menu;
 
 /* Options the running edition cannot use (the window fills them from app/ys_features.h): drawn in gray with the
@@ -159,6 +181,8 @@ typedef struct Menu {
 #define MENU_OFF_INSTANT_DIALOG 0x80u /* Gameplay: Instant dialog */
 /* After menu_open (which clears it): the options above that are off (bits) */
 void menu_set_unavailable(Menu *m, unsigned mask);
+/* After menu_open (which turns them off): "Save state" and "Load state" with these slots */
+void menu_set_states(Menu *m, const MenuStates *s);
 
 /* Menu effects (Ys's own, as in the equipment window; the same numbers as LAUNCHER_SFX_*) */
 enum { MENU_SFX_NONE = -1, MENU_SFX_MOVE = 0, MENU_SFX_OK = 1 };
@@ -182,6 +206,11 @@ int menu_capture_button(Menu *m, int button);
 
 /* Draws over the image (ARGB, w x h, pitch in pixels), centered. blink_on: arrow lit. */
 void menu_draw(const Menu *m, uint32_t *pixels, int w, int h, int pitch, int blink_on);
+
+/* A notice of one line in a small window like the menu's ("STATE 1 SAVED"): draws it at the top left of pixels (pitch in
+ * pixels, MENU_NOTICE_H lines) and returns its width */
+#define MENU_NOTICE_H 24
+int menu_draw_notice(const char *text, uint32_t *pixels, int pitch);
 
 /* Arrow lit at this instant (8 frames at 60 Hz on, 8 off), by the clock in ms. */
 int menu_blink_on(uint64_t ms);

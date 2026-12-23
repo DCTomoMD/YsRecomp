@@ -234,7 +234,10 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
    （S1〜S11）・結果は `review_jp/07_savestate_design.md`。3E-1 は 2026-12-23 に macOS で完了（PCERecomp の `runtime/pce/state.c`・`.h`、
    試験 `pce_state`・`pce_state_fields`）。3E-2 も同じ日に macOS で完了（07 の 10 章）：`pce_trace` の `--state-save`・`--state-load`・`--state-rewind`・
    `--state-hashes`、試験 `state_{fight,menu,equip,lockstep}_ysjp`・`state_{save,voice,lockstep}_ys`（`tools/trace/run_state_test.py`）。
-   プレイヤーはまだ使っていない。次は 3E-3。コンソールの構造体に項目を足したら、`state.c` に足して
+   3E-3 も同じ日に macOS で完了（07 の 11 章）：`YsIandII_JP` のメニューの `Save state`・`Load state` と F5・F7（スロット 1）。`runtime/app/savestate.c`、
+   profile の `save_states`（日本版 1、北米版 0）、ファイルは ini の隣の `states/slotN.state`。記録中のロードは断る。試験用の `--state-test`、
+   試験 `app_state_{fight,fade,menu,equip,bram,recording}_ysjp`（`tools/app/run_state_app_test.py`）・`app_savestate`・`app_menu_states`。
+   次は 3E-4。`YsWindows`・`YsFade`・`YsScreen`・`YsIntro` に項目を足したら `savestate.c` にも足して `SAVESTATE_FORMAT` を上げる。コンソールの構造体に項目を足したら、`state.c` に足して
    `PCE_STATE_FORMAT` を上げるか、`tests/pce/state_tests.c` の「保存しない」の一覧に足す。`*.state` は Git に入れない。
 5. 統合試験：Phase 4（macOS と Windows の実機の両方）。
 6. 監査：Fable 5.2（別の worktree で実施）。

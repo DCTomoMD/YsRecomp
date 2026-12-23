@@ -41,6 +41,8 @@
  *   --mark-test F (test) on frame F simulates F12, which marks the shown frame in the recorded session
  *   --menu-test F (YsRecomp, test) on game frame F opens the options menu, changes the music volume,
  *                opens and cancels "Quit game" and closes the menu; the game must then go on the same
+ *   --state-test OPS (YsIandII_JP, test) save states: "save@F[/S]" and "load@F=M[/S]", separated by commas: after F
+ *                frames, saves to or loads slot S (1); after a load the --input script goes on from its frame M
  *   --stall-window MS  (test) at 3 s, the window stops responding for MS milliseconds, as when
  *                Windows holds it (dragging, maximizing); the game and the sound must keep going
  *   --stall-device MS  (test) the same, and the sound device stops too (as when connecting headphones or a
@@ -71,6 +73,7 @@
 #include "profiler.h"
 #include "pce/coverage.h"
 #include "pce/lockstep.h"
+#include "pce/state.h"
 #include "bios/hle.h"
 #include "app/menu_chip.h"
 #include "pce/pce.h"
@@ -102,6 +105,7 @@
 #include "app/motion.h"
 #include "app/game_fixes.h"
 #include "app/redraw.h"
+#include "app/savestate.h"
 #include "app/volume.h"
 #endif
 #include "app/pacing.h"
@@ -725,6 +729,52 @@ static void app_instruction_hook(Pce *pce, int after)
 }
 #endif
 
+#ifdef PCE_APP_YS
+/* ---- Save states (app/savestate.h; only in the editions that have them: YsProfile.save_states) ----
+ * The window asks for one (state_ask), the game thread does it between two frames (state_serve) and the window finishes
+ * it (state_poll). Files, checks and notices belong to the window: the game thread only copies the console, at once.
+ * phase says whose turn it is: everything else in the request is touched only by the thread whose turn it is. */
+enum { STATE_IDLE, STATE_SAVE, STATE_LOAD /* the game's turn */, STATE_DONE /* the window's */ };
+static struct {
+    int on;        /* the edition has them and this run allows them (not when replaying a session or in lockstep) */
+    SDL_AtomicInt phase;
+    int load, slot;
+    uint8_t *data; /* load: the slot's file (file points into it); save: the file to write */
+    size_t size;
+    SaveStateFile *file;
+    char error[96]; /* "" = it worked */
+    long asked_at;  /* game thread: the frame the request was seen on (-1 = not seen) */
+    /* The console jumped: the next frame published skips a number, so that it is not taken for the one after the last
+     * (game thread), and the preparation starts again from it (reset_seq = its number, 0 = none; with frame_lock) */
+    int jumped;
+    long reset_seq;
+    SaveStateId id;
+    char dir[1024]; /* states/ next to the settings */
+    /* The notice in the corner (window) */
+    char notice[40];
+    Uint64 notice_until; /* SDL_GetTicks */
+    SDL_Texture *notice_tex;
+    int notice_w;
+} g_state;
+#define STATE_NOTICE_MS 2000
+#define STATE_BRAM_WAIT 60 /* frames to wait for the game to finish writing its own save */
+
+/* --state-test (test): "save@F[/S]" and "load@F=M[/S]", separated by commas. After F frames the game thread stops until
+ * the window has done it (slot 1 with a real F5 or F7 in the event queue); after a load the button script goes on from
+ * its frame M. With --turbo and --prep-hashes the game also waits for each frame to be prepared (state_test_wait_prep). */
+typedef struct StateOp {
+    int load, slot;
+    long at, to;
+} StateOp;
+static struct {
+    StateOp op[16];
+    int count, next;
+    SDL_AtomicInt want; /* the operation the window must do now (its number + 1) */
+    int asked;          /* window: want already asked */
+    long offset;        /* game thread: script frame - frames_done */
+} g_state_test;
+#endif
+
 static void emu_publish_frame(void)
 {
     int w = g_pce.vce.frame_width, h = g_pce.vce.frame_height;
@@ -758,6 +808,12 @@ static void emu_publish_frame(void)
     ys_panel_read(&g_pce, &g_emu.frame_panel);
     g_emu.frame_next = crop_next_exp(&g_emu.frame_panel);
     g_emu.frame_seq++;
+#ifdef PCE_APP_YS
+    if (g_state.jumped) {
+        g_state.jumped = 0;
+        g_state.reset_seq = ++g_emu.frame_seq;
+    }
+#endif
     g_emu.published_run = SDL_GetAtomicInt(&g_emu.started);
 #ifdef PCE_APP_YS
     g_emu.fade = g_ys_fade_frame;
@@ -925,8 +981,9 @@ static void menu_music_feed(void)
 static int emu_run_frame(void)
 {
     SDL_AudioStream *audio = g_emu.audio;
-    long frames_done = g_emu.frames_done;
+    long frames_done = g_emu.frames_done, script_frame = frames_done;
 #ifdef PCE_APP_YS
+    script_frame += g_state_test.offset; /* 0 without --state-test */
     if (!g_emu.start_ns)
         g_emu.start_ns = SDL_GetTicksNS();
 #endif
@@ -940,7 +997,7 @@ static int emu_run_frame(void)
     /* Mutes the old track when the game routine changes music with a fade active (app/ys_music.h) */
     g_pce.mix.hide_cd_pop = g_ref.mix.hide_cd_pop = 1;
 #endif
-    g_pce.pad_buttons =g_emu.playback ? input_script_update(g_emu.playback, frames_done, g_pce.pad_buttons)
+    g_pce.pad_buttons =g_emu.playback ? input_script_update(g_emu.playback, script_frame, g_pce.pad_buttons)
                                        : (uint8_t)SDL_GetAtomicInt(&g_emu.pad);
 #ifdef PCE_APP_YS
     if (!g_emu.playback)
@@ -953,7 +1010,7 @@ static int emu_run_frame(void)
      * line, off, as on the console). The lockstep reference receives the same (pce/lockstep.c). */
     if (g_emu.playback) {
         InputEvent e; /* "# dialog <frame> <0|1>" */
-        while (input_script_event(g_emu.playback, "dialog", frames_done, &e))
+        while (input_script_event(g_emu.playback, "dialog", script_frame, &e))
             if (e.n >= 1)
                 g_emu.dialog_on = (int)e.v[0];
     } else
@@ -966,7 +1023,7 @@ static int emu_run_frame(void)
     ys_dialog_set(&g_pce, g_emu.dialog_on);
 #endif
     InputEvent menu_ev; /* "# menu <frame> <pieces> <samples>" */
-    while (g_emu.playback && input_script_event(g_emu.playback, "menu", frames_done, &menu_ev))
+    while (g_emu.playback && input_script_event(g_emu.playback, "menu", script_frame, &menu_ev))
         if (menu_ev.n >= 2) {
             menu_chip_replay(&g_pce, menu_ev.v[0], (int)menu_ev.v[1]); /* menu opened in the recorded session */
             if (g_emu.lockstep_on)
@@ -1061,6 +1118,132 @@ static int emu_run_frame(void)
     return 0;
 }
 
+#ifdef PCE_APP_YS
+static SaveStatePc state_pc(void)
+{
+    SaveStatePc pc = { &g_ys_screen, g_ys_engine, &g_ys_windows, &g_ys_fade, &g_ys_intro, &g_ys_scroll, &g_ys_reward };
+    return pc;
+}
+
+/* The console is now the one of the state: everything that followed the old one starts again */
+static void state_entered(void)
+{
+    SaveStatePc pc = state_pc();
+    savestate_apply(g_state.file, &pc);
+    g_ys_engine->sat_copies = g_pce.vdc.sat_copies;
+    menu_chip_drop(&g_menu_chip); /* the music of the menu it was chosen in belongs to the old one */
+    VdcLineLog *log = &g_emu.line_log;
+    log->last_row = -1;
+    log->closed = log->write_count = log->overflow = 0;
+    if (log->next)
+        log->next->last_row = -1;
+    memset(&g_emu.fade_pal, 0, sizeof(g_emu.fade_pal));
+    /* A state never comes from the intro: nothing left to skip */
+    g_emu.intro.active = g_emu.intro.fast = g_emu.intro.wait_disc = 0;
+    g_emu.intro_auto_prev = 0;
+    SDL_SetAtomicInt(&g_emu.opening, ys_screen_in_opening(g_ys_screen.program, g_emu.frames_done));
+    SDL_LockMutex(g_emu.frame_lock);
+    g_emu.rewards.n = 0;
+    SDL_UnlockMutex(g_emu.frame_lock);
+    g_state.jumped = 1;
+    if (g_emu.audio) { /* the sound restarts from here */
+        SDL_ClearAudioStream(g_emu.audio);
+        queue_silence(g_emu.audio, AUDIO_RESERVE_FRAMES);
+    }
+}
+
+/* Game thread, between two frames: does what the window asked for. Returns 1 if the console changed (a load) */
+static int state_serve(void)
+{
+    int phase = SDL_GetAtomicInt(&g_state.phase), loaded = 0;
+    if ((phase != STATE_SAVE && phase != STATE_LOAD) || g_emu.intro.fast) /* fast-forwarding: when it ends */
+        return 0;
+    if (g_state.asked_at < 0)
+        g_state.asked_at = g_emu.frames_done;
+    if (g_pce.cd->bram_enabled) {
+        /* the game is writing its own save: a state would have half of it, a load would leave half of it */
+        if (g_emu.frames_done - g_state.asked_at < STATE_BRAM_WAIT)
+            return 0;
+        snprintf(g_state.error, sizeof(g_state.error), "the game did not finish writing its save");
+    } else if (phase == STATE_SAVE) {
+        uint8_t *console = NULL;
+        size_t size = 0;
+        PceStateResult r = pce_state_save(&g_pce, &console, &size);
+        if (r != PCE_STATE_OK) {
+            snprintf(g_state.error, sizeof(g_state.error), "%s", pce_state_message(r));
+        } else {
+            SaveStatePc pc = state_pc();
+            SaveStateResult e = savestate_encode(&g_state.id, (int64_t)time(NULL), console, size, &pc, &g_state.data,
+                                                 &g_state.size);
+            if (e != SAVESTATE_OK)
+                snprintf(g_state.error, sizeof(g_state.error), "%s", savestate_message(e));
+        }
+        free(console);
+    } else {
+        PceStateResult r = pce_state_load(&g_pce, g_state.file->console, g_state.file->console_size, PCE_STATE_KEEP_BRAM);
+        if (r != PCE_STATE_OK) {
+            snprintf(g_state.error, sizeof(g_state.error), "%s", pce_state_message(r));
+        } else {
+            state_entered();
+            loaded = 1;
+        }
+    }
+    if (!g_state.error[0])
+        printf("State %d %s after frame %ld (image %ld).\n", g_state.slot, loaded ? "loaded" : "saved", g_emu.frames_done,
+               g_emu.frame_seq);
+    SDL_SetAtomicInt(&g_state.phase, STATE_DONE);
+    return loaded;
+}
+
+/* --state-test, game thread, before each frame. Returns 1 if a state was loaded */
+static int state_test_step(void)
+{
+    if (g_state_test.next >= g_state_test.count || g_emu.frames_done < g_state_test.op[g_state_test.next].at)
+        return 0;
+    const StateOp *op = &g_state_test.op[g_state_test.next++];
+    int loaded = 0;
+    Uint64 t0 = SDL_GetTicksNS();
+    SDL_SetAtomicInt(&g_state_test.want, g_state_test.next);
+    SDL_SignalSemaphore(g_emu.frame_ready); /* the window may be waiting for the next frame */
+    while (SDL_GetAtomicInt(&g_state_test.want) && !SDL_GetAtomicInt(&g_emu.quit)) {
+        if (g_pce.cd->bram_enabled)
+            return 0; /* the game must go on for the request to be served (state_serve in the thread's loop) */
+        loaded |= state_serve();
+        if (SDL_GetTicksNS() - t0 > 10000000000ull) {
+            printf("--state-test: FAILED: the window did not answer on frame %ld\n", g_emu.frames_done);
+            break;
+        }
+        SDL_DelayNS(200000);
+    }
+    if (loaded && g_emu.playback) {
+        InputEvent e;
+        g_state_test.offset = op->to - g_emu.frames_done;
+        g_pce.pad_buttons = input_script_seek(g_emu.playback, op->to, 0);
+        /* the PC's instant dialog as it was there; the events of frame M itself are still to come */
+        g_emu.dialog_on = 0;
+        while (input_script_event(g_emu.playback, "dialog", op->to - 1, &e))
+            if (e.n >= 1)
+                g_emu.dialog_on = (int)e.v[0];
+        input_script_skip_events(g_emu.playback, op->to - 1);
+    }
+    return loaded;
+}
+
+static long prep_ready_seq(void);
+static int g_prep_hashing; /* --prep-hashes */
+/* --state-test with --turbo and --prep-hashes: from 600 frames before the first operation on, waits (at most 2 s) until
+ * the last frame published is prepared */
+static void state_test_wait_prep(void)
+{
+    if (!g_state_test.count || !g_prep_hashing || g_emu.frames_done < g_state_test.op[0].at - 600)
+        return;
+    Uint64 t0 = SDL_GetTicksNS();
+    while (g_emu.frame_seq > 0 && prep_ready_seq() < g_emu.frame_seq &&
+           !SDL_GetAtomicInt(&g_emu.quit) && SDL_GetTicksNS() - t0 < 2000000000ull)
+        SDL_DelayNS(100000);
+}
+#endif
+
 static int audio_needs_frame(void)
 {
     return SDL_GetAudioStreamQueued(g_emu.audio) <= AUDIO_BYTES_PER_FRAME * AUDIO_TARGET_FRAMES;
@@ -1089,6 +1272,11 @@ static int SDLCALL emu_thread(void *data)
             next_frame = frame_start = SDL_GetTicksNS();
             continue;
         }
+#ifdef PCE_APP_YS
+        /* Save states, before the menu's chip music goes back to the console: a save leaves it out, a load drops it */
+        if (state_test_step() | state_serve())
+            next_frame = frame_start = SDL_GetTicksNS();
+#endif
         menu_chip_end();
 #ifdef PCE_APP_YS
         int fast = g_emu.intro.fast || g_emu.turbo; /* intro fast forward: no waiting */
@@ -1098,8 +1286,12 @@ static int SDLCALL emu_thread(void *data)
         if (window_stalled && !SDL_GetAtomicInt(&g_emu.screen_paced))
             window_stalled = 0; /* pacing is no longer by the screen (option changed): clock */
         if (fast) {
-            if (g_emu.turbo)
+            if (g_emu.turbo) {
                 dump_wait();
+#ifdef PCE_APP_YS
+                state_test_wait_prep();
+#endif
+            }
             next_frame = SDL_GetTicksNS();
         } else if (SDL_GetAtomicInt(&g_emu.screen_paced) && !window_stalled) {
             /* No signal for ~2 frames: the window is stuck. The wait fits comfortably within the sound
@@ -1536,11 +1728,228 @@ static void screen_present(SDL_Renderer *r)
     pace_presented(&g_pace, call, draw, g_pace_heavy);
 }
 
+#ifdef PCE_APP_YS
+/* ---- Save states: the window's side (see g_state) ---- */
+/* A key the player gave to a button is that button, not a shortcut */
+static int key_in_use(const InputMap *map, int scancode)
+{
+    for (int i = 0; i < PAD_FN_COUNT; i++)
+        if (map->key[i] == scancode)
+            return 1;
+    return 0;
+}
+
+static void state_notice(const char *text)
+{
+    snprintf(g_state.notice, sizeof(g_state.notice), "%s", text);
+    g_state.notice_until = SDL_GetTicks() + STATE_NOTICE_MS;
+    g_state.notice_w = 0; /* drawn again */
+}
+
+/* The request ends without having changed anything: a notice for the player, the reason in the log */
+static void state_refuse(int load, int slot, const char *notice, const char *why)
+{
+    char text[40];
+    snprintf(text, sizeof(text), notice, slot);
+    state_notice(text);
+    printf("State %d not %s: %s.\n", slot, load ? "loaded" : "saved", why);
+}
+
+/* Reads and checks a slot. *data and *file (free both) only with SAVESTATE_OK */
+static SaveStateResult state_read_slot(int slot, uint8_t **data, size_t *size, SaveStateFile **file)
+{
+    uint8_t *d = NULL;
+    SaveStateResult r = savestate_read(g_state.dir, slot, &d, size);
+    if (r != SAVESTATE_OK)
+        return r;
+    SaveStateFile *f = malloc(sizeof(*f));
+    r = f ? savestate_decode(&g_state.id, d, *size, f) : SAVESTATE_NO_MEMORY;
+    if (r == SAVESTATE_OK && pce_state_check(&g_pce, f->console, f->console_size) != PCE_STATE_OK)
+        r = SAVESTATE_DAMAGED; /* e.g. the console's block from a version with another format */
+    if (r != SAVESTATE_OK) {
+        free(d);
+        free(f);
+        return r;
+    }
+    *data = d;
+    *file = f;
+    return r;
+}
+
+#define STATE_NO_LOAD_RECORDING "Off while recording"
+
+/* F5, F7 or the menu */
+static void state_ask(int load, int slot)
+{
+    if (!g_state.on || SDL_GetAtomicInt(&g_state.phase) != STATE_IDLE)
+        return;
+    if (!load && MENU_BLOCKED()) {
+        state_refuse(load, slot, "CANNOT SAVE HERE", "the opening has no save states");
+        return;
+    }
+    if (load && g_emu.record) { /* the recording could not be replayed (review_jp/07, 3E-4) */
+        state_refuse(load, slot, "NO LOADING WHILE RECORDING", "the session is being recorded");
+        return;
+    }
+    if (load) {
+        SaveStateResult r = state_read_slot(slot, &g_state.data, &g_state.size, &g_state.file);
+        if (r != SAVESTATE_OK) {
+            state_refuse(load, slot, r == SAVESTATE_EMPTY ? "STATE %d IS EMPTY" : "CANNOT LOAD STATE %d",
+                         savestate_message(r));
+            return;
+        }
+    }
+    g_state.load = load;
+    g_state.slot = slot;
+    g_state.error[0] = 0;
+    g_state.asked_at = -1;
+    SDL_SetAtomicInt(&g_state.phase, load ? STATE_LOAD : STATE_SAVE);
+}
+
+/* On each window loop: the game thread has done its part */
+static void state_poll(void)
+{
+    if (SDL_GetAtomicInt(&g_state.phase) == STATE_DONE) {
+        int load = g_state.load, slot = g_state.slot;
+        if (!load && !g_state.error[0]) {
+            SaveStateResult r = savestate_write(g_state.dir, slot, g_state.data, g_state.size);
+            if (r != SAVESTATE_OK)
+                snprintf(g_state.error, sizeof(g_state.error), "%s", savestate_message(r));
+        }
+        if (g_state.error[0]) {
+            state_refuse(load, slot, load ? "CANNOT LOAD STATE %d" : "STATE %d NOT SAVED", g_state.error);
+        } else {
+            char text[40];
+            snprintf(text, sizeof(text), "STATE %d %s", slot, load ? "LOADED" : "SAVED");
+            state_notice(text);
+        }
+        free(g_state.data);
+        free(g_state.file);
+        g_state.data = NULL;
+        g_state.file = NULL;
+        SDL_SetAtomicInt(&g_state.phase, STATE_IDLE);
+    }
+    if (g_state_test.asked && SDL_GetAtomicInt(&g_state.phase) == STATE_IDLE) { /* --state-test: the game goes on */
+        g_state_test.asked = 0;
+        SDL_SetAtomicInt(&g_state_test.want, 0);
+    }
+}
+
+/* --state-test: before the events are read, the F5 or F7 (slot 1) or the menu's request (the others) */
+static void state_test_ask(void)
+{
+    int want = SDL_GetAtomicInt(&g_state_test.want);
+    if (!want || g_state_test.asked)
+        return;
+    const StateOp *op = &g_state_test.op[want - 1];
+    g_state_test.asked = 1;
+    if (op->slot != 1) {
+        state_ask(op->load, op->slot);
+        return;
+    }
+    SDL_Event key = { 0 };
+    key.type = SDL_EVENT_KEY_DOWN;
+    key.key.scancode = op->load ? SDL_SCANCODE_F7 : SDL_SCANCODE_F5;
+    key.key.down = true;
+    SDL_PushEvent(&key);
+}
+
+/* --state-test: reads the operations; 0 = ok */
+static int state_test_parse(const char *p)
+{
+    while (*p) {
+        StateOp op = { 0, 1, 0, 0 };
+        char *end;
+        if (g_state_test.count == (int)(sizeof(g_state_test.op) / sizeof(g_state_test.op[0])))
+            return -1;
+        if (strncmp(p, "load@", 5) == 0)
+            op.load = 1;
+        else if (strncmp(p, "save@", 5) != 0)
+            return -1;
+        op.at = op.to = strtol(p + 5, &end, 10);
+        if (op.load && *end == '=')
+            op.to = strtol(end + 1, &end, 10);
+        if (*end == '/')
+            op.slot = (int)strtol(end + 1, &end, 10);
+        if ((*end && *end != ',') || op.slot < 1 || op.slot > SAVESTATE_SLOTS)
+            return -1;
+        g_state_test.op[g_state_test.count++] = op;
+        p = *end ? end + 1 : end;
+    }
+    return 0;
+}
+
+/* The menu's Save state and Load state pages: what each slot has now */
+static void state_menu(Menu *m)
+{
+    MenuStates s = { 0 };
+    if (!g_state.on)
+        return;
+    s.on = 1;
+    s.no_load = g_emu.record ? STATE_NO_LOAD_RECORDING : NULL;
+    for (int i = 0; i < MENU_STATE_SLOTS && i < SAVESTATE_SLOTS; i++) {
+        uint8_t *data = NULL;
+        size_t size;
+        SaveStateFile *f = NULL;
+        SaveStateResult r = state_read_slot(i + 1, &data, &size, &f);
+        s.slot[i] = r == SAVESTATE_OK ? MENU_SLOT_OK : r == SAVESTATE_EMPTY ? MENU_SLOT_EMPTY : MENU_SLOT_BAD;
+        if (r == SAVESTATE_OK) {
+            time_t t = (time_t)f->time;
+            struct tm *lt = localtime(&t);
+            if (!lt || !strftime(s.when[i], sizeof(s.when[i]), "%Y/%m/%d %H:%M", lt))
+                snprintf(s.when[i], sizeof(s.when[i]), "?");
+        } else if (r != SAVESTATE_EMPTY) {
+            printf("State %d cannot be loaded: %s.\n", i + 1, savestate_message(r));
+        }
+        free(data);
+        free(f);
+    }
+    menu_set_states(m, &s);
+}
+
+/* The notice, on top of the w x h image, in its top left corner and at its scale */
+static void state_draw_notice(Screen *s, int w, int h, int divider)
+{
+    enum { TEX_W = 256 };
+    if (!g_state.notice[0] || w <= 0 || h <= 0)
+        return;
+    if (SDL_GetTicks() >= g_state.notice_until) {
+        g_state.notice[0] = 0;
+        return;
+    }
+    if (!g_state.notice_tex) {
+        g_state.notice_tex = SDL_CreateTexture(s->renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, TEX_W,
+                                               MENU_NOTICE_H);
+        if (!g_state.notice_tex)
+            return;
+        SDL_SetTextureScaleMode(g_state.notice_tex, SDL_SCALEMODE_NEAREST);
+    }
+    if (!g_state.notice_w) {
+        static uint32_t px[TEX_W * MENU_NOTICE_H];
+        g_state.notice_w = menu_draw_notice(g_state.notice, px, TEX_W);
+        SDL_UpdateTexture(g_state.notice_tex, NULL, px, TEX_W * (int)sizeof(uint32_t));
+    }
+    int ow = 0, oh = 0, kx, ky;
+    VideoRect d, r;
+    SDL_GetCurrentRenderOutputSize(s->renderer, &ow, &oh);
+    video_layout(ow, oh, w, h, divider, &s->video, &d, &kx, &ky);
+    int nw = g_state.notice_w, x = w >= nw + 16 ? 8 : 0;
+    r.x = d.x + (int)((long long)d.w * x / w);
+    r.y = d.y + (int)((long long)d.h * 8 / h);
+    r.w = (int)((long long)d.w * nw / w);
+    r.h = (int)((long long)d.h * MENU_NOTICE_H / h);
+    present_layer(&s->present, s->renderer, g_state.notice_tex, nw, MENU_NOTICE_H, &r, &s->video);
+}
+#endif
+
 static void screen_draw(Screen *s, SDL_Texture *texture, int w, int h, int sub, int divider)
 {
     if (g_gpu_time)
         gpu_time_mark(s->renderer, 1);
     present_draw(&s->present, s->renderer, texture, w, h, sub, divider, &s->video);
+#ifdef PCE_APP_YS
+    state_draw_notice(s, w, h, divider);
+#endif
     screen_dump(s->renderer);
     screen_present(s->renderer);
 }
@@ -1777,6 +2186,51 @@ static uint32_t prep_slot_hash(const PrepSlot *s)
     return ~c;
 }
 
+/* --prep-hashes with --state-test: two sums, to compare a run that goes on with one that loaded a state. [0] what is shown
+ * of the console's frame itself (the textures, the crop, the panel). [1] what the smooth motion makes of it: the positions
+ * at 5 fractions (to 1/1024 of a pixel: the unwrapped camera starts again after a load, and the rounding differs by
+ * ~1e-12) and the frame assembled on the GPU. With the display off nothing of [1] is drawn (the log of the lines, and so
+ * the sprite table, stays as it was): 0. */
+static void prep_state_hash(const PrepSlot *s, uint32_t out[2])
+{
+    size_t px = (size_t)s->w * s->h * sizeof(uint32_t);
+    uint32_t c = prep_crc(0xFFFFFFFFu, s->tex, px);
+    c = prep_crc(c, s->shown, px);
+    if (s->crop_ready)
+        c = prep_crc(c, s->crop_px, (size_t)s->crop_v.w * s->crop_ready * s->crop_v.h * s->crop_ready * 4);
+    if (s->panel)
+        c = prep_crc(c, s->panel_px, sizeof(s->panel_px));
+    if (s->over_sub)
+        c = prep_crc(c, s->over_px, (size_t)s->over_v.w * s->over_sub * s->over_v.h * s->over_sub * 4);
+    out[0] = ~c;
+    out[1] = 0;
+    const GpuFrameInfo *g = &s->gpu.f;
+    if (s->frame.seq != s->seq || !s->gpu_on || !g->ready || !g->nregions)
+        return;
+    c = prep_crc(0xFFFFFFFFu, g->piece, (size_t)g->npieces * sizeof(GpuPiece));
+    c = prep_crc(c, g->region, (size_t)g->nregions * sizeof(GpuRegion));
+    c = prep_crc(c, s->gpu.base, px);
+    c = prep_crc(c, s->gpu.atlas, sizeof(s->gpu.atlas));
+    if (g->nbehind)
+        c = prep_crc(c, s->gpu.masks, sizeof(s->gpu.masks));
+    static MotionLayout lay;
+    static Motion m;
+    static RedrawMask masks[REDRAW_BEHIND];
+    motion_copy(&m, &s->motion, masks);
+    for (int k = 0; k <= 4; k++) {
+        memset(&lay, 0, sizeof(lay));
+        motion_layout(&m, &s->frame, k / 4.0, &lay);
+        const struct { const double *v; int n; } part[] = { { &lay.map_ox, 1 }, { &lay.map_oy, 1 },
+            { lay.ox, VCE_ACTIVE_LINES }, { lay.oy, VCE_ACTIVE_LINES }, { lay.sx, YS_ACTORS }, { lay.sy, YS_ACTORS } };
+        for (int p = 0; p < 6; p++)
+            for (int i = 0; i < part[p].n; i++) {
+                int32_t q = (int32_t)floor(part[p].v[i] * 1024.0 + 0.5);
+                c = prep_crc(c, &q, sizeof(q));
+            }
+    }
+    out[1] = ~c;
+}
+
 /* Copies the published frame from the console (with frame_lock and Prep.lock). force: even if already prepared. Returns the
  * chosen slot, or -1 */
 static int prep_input_locked(int force)
@@ -1790,6 +2244,20 @@ static int prep_input_locked(int force)
     while (k == g_prep.shown || k == g_prep.last)
         k++;
     SDL_UnlockMutex(g_prep.slot_lock);
+    if (g_state.reset_seq && seq >= g_state.reset_seq) { /* a save state was loaded: nothing from before it counts */
+        g_state.reset_seq = 0;
+        long frames = g_prep.crop.frames, framed = g_prep.crop.framed;
+        motion_reset(&g_prep.motion);
+        battle_init(&g_prep.battle);
+        equip_init(&g_prep.equip, g_equip_table);
+        memset(&g_prep.crop, 0, sizeof(g_prep.crop));
+        g_prep.crop.frames = frames;
+        g_prep.crop.framed = framed;
+        g_prep.ring.keep_ok = g_prep.ring.next_ok = g_prep.ring.ghost_n = g_prep.ring.nmasks = 0;
+        g_prep.ring.skip_seq = g_prep.map_skip_seq = -1;
+        g_prep.ring_got = g_prep.ring_fix_ok = 0;
+        memset(&g_prep.fade_px, 0, sizeof(g_prep.fade_px));
+    }
     PrepSlot *s = g_prep.slot[k];
     g_prep.seq = seq;
     g_prep.w = w;
@@ -2002,7 +2470,11 @@ static void prep_publish(int k)
     g_prep.last = g_prep.ready = k;
     g_prep.done_seq = g_prep.slot[k]->seq;
     SDL_UnlockMutex(g_prep.slot_lock);
-    if (g_prep.hashes)
+    if (g_prep.hashes && g_state_test.count) {
+        uint32_t sum[2];
+        prep_state_hash(g_prep.slot[k], sum);
+        fprintf(g_prep.hashes, "%ld %08X %08X\n", g_prep.slot[k]->seq, sum[0], sum[1]);
+    } else if (g_prep.hashes)
         fprintf(g_prep.hashes, "%ld %08X\n", g_prep.slot[k]->seq, g_prep.slot[k]->hash);
 }
 
@@ -2146,6 +2618,7 @@ static void crop_screen_draw(Screen *s, SDL_Texture *tex, const CropView *v, int
         md.y = md.y < gap ? gap : md.y + md.h > oh - gap ? oh - gap - md.h : md.y;
         present_layer(&s->present, s->renderer, menu_layer, v->w, menu_h, &md, &s->video);
     }
+    state_draw_notice(s, v->w, v->h, divider);
     screen_dump(s->renderer);
     screen_present(s->renderer);
 }
@@ -2759,10 +3232,15 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--prep-inline") == 0)
             prep_inline = 1;
         else if (strcmp(argv[i], "--prep-hashes") == 0 && i + 1 < argc)
-            prep_hashes = argv[++i];
+            g_prep_hashing = (prep_hashes = argv[++i]) != NULL;
         else if (strcmp(argv[i], "--menu-test") == 0 && i + 1 < argc)
             menu_test_frame = strtol(argv[++i], NULL, 10);
-        else if (strcmp(argv[i], "--intro-to-menu") == 0)
+        else if (strcmp(argv[i], "--state-test") == 0 && i + 1 < argc) {
+            if (state_test_parse(argv[++i]) != 0) {
+                fprintf(stderr, "--state-test: cannot read \"%s\"\n", argv[i]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--intro-to-menu") == 0)
             skip_intro = 1; /* test: as with the Skip intro option on */
         else if (strcmp(argv[i], "--launcher") == 0)
             launcher_on = 1; /* development: the launcher also with the .cue on the command line */
@@ -2790,6 +3268,9 @@ int main(int argc, char **argv)
             rom_path = argv[i];
     }
     host_paths_init(g_ys_profile.identity->app_id);
+#ifdef PCE_APP_YS
+    int save_given = save_path != NULL; /* --save */
+#endif
 
 #ifdef PCE_APP_YS
     ys_profile_report(); /* the features this edition keeps off, one line each (none in the USA edition) */
@@ -2945,6 +3426,31 @@ int main(int argc, char **argv)
             ys_screen_init(&g_ys_screen);
             ys_intro_init(&g_ys_intro);
             g_pce.on_instruction = app_instruction_hook;
+        }
+        /* Save states: not when replaying a session, but for --state-test (the script would not match any more) */
+        if (g_ys_profile.save_states && g_pce.cd && !lockstep_on && (!input_path || g_state_test.count)) {
+            DiscFingerprint fp;
+            char msg[1024];
+            if (disc_fingerprint(rom_path, &fp, msg, sizeof(msg)) == 0) {
+                int dir_len = 0;
+                for (int i = 0; config_path && config_path[i]; i++)
+                    if (config_path[i] == '/' || config_path[i] == '\\')
+                        dir_len = i + 1;
+                snprintf(g_state.dir, sizeof(g_state.dir), "%.*sstates/", dir_len, config_path ? config_path : "");
+                snprintf(g_state.id.edition, sizeof(g_state.id.edition), "%s", g_ys_profile.identity->edition_id);
+                g_state.id.bios_crc = g_pce.rom_crc32;
+                g_state.id.bios_in_c = g_pce.hle != NULL;
+                g_state.id.toc_crc = fp.toc_crc;
+                g_state.id.data_crc = fp.data_crc;
+                g_state.on = 1;
+                printf("Save states: %s (F5 saves to slot 1, F7 loads it).\n", g_state.dir);
+            } else {
+                printf("No save states: %s\n", msg);
+            }
+        }
+        if (g_state_test.count && !g_state.on) {
+            fprintf(stderr, "--state-test: this edition or this run has no save states\n");
+            return 1;
         }
 #endif
         if (coverage_dir) {
@@ -3233,6 +3739,7 @@ int main(int argc, char **argv)
                 g_menu_press_next++;
             g_menu_press_wait = !g_menu_press_wait;
         }
+        state_test_ask();
 #endif
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT)
@@ -3271,6 +3778,9 @@ int main(int argc, char **argv)
                     snprintf(title, sizeof(title), "%s%s", WINDOW_TITLE,
                              motion_cpu || !gpu_ok ? " - smooth motion on the CPU" : " - smooth motion on the GPU");
                     SDL_SetWindowTitle(window, title);
+                } else if ((ev.key.scancode == SDL_SCANCODE_F5 || ev.key.scancode == SDL_SCANCODE_F7) && g_state.on &&
+                           !menu.open && !ev.key.repeat && !key_in_use(&input_map, ev.key.scancode)) {
+                    state_ask(ev.key.scancode == SDL_SCANCODE_F7, 1);
                 } else if (ev.key.scancode == SDL_SCANCODE_F12 && !menu.open && !ev.key.repeat && g_emu.record) {
                     recording_mark(last_seq >= 0 ? last_seq : g_emu.frames_done);
                 } else if (menu.open && k >= 0)
@@ -3324,6 +3834,7 @@ int main(int argc, char **argv)
         if (menu_opening) {
             menu_open(&menu, &vol, skip_intro, pause_bg, &input_map, &g_screen.video, &g_screen.modes);
             menu_set_unavailable(&menu, app_menu_unavailable());
+            state_menu(&menu);
             menu.pad_mode = menu_pad_mode;
             SDL_SetAtomicInt(&g_emu.menu_music, 1); /* only the CD music goes on */
             SDL_SetAtomicInt(&g_emu.paused, 1);
@@ -3366,6 +3877,9 @@ int main(int argc, char **argv)
             menu_start_input = input_map;
             menu_start_video = g_screen.video;
         }
+        if (menu_result & (MENU_STATE_SAVE | MENU_STATE_LOAD)) /* before the game goes on: at this very frame */
+            state_ask((menu_result & MENU_STATE_LOAD) != 0, menu.state_slot);
+        state_poll();
         if (menu_result & MENU_CLOSED) {
             pad_block = keyboard_to_pad();
             last_seq = -1; /* shows the image without the menu again */
@@ -3510,7 +4024,12 @@ int main(int argc, char **argv)
                 gpu_time_mark(renderer, 0);
             g_pace_armed = !g_emu.turbo; /* --turbo (tests): neither the console nor the window waits */
             int live = running && !menu_is_open && !SDL_GetAtomicInt(&g_emu.paused);
-            while (live && PREP_LATEST() < pace_need(&g_pace) && !SDL_GetAtomicInt(&g_emu.quit)) {
+#ifdef PCE_APP_YS
+#define STATE_TEST_WAITS() SDL_GetAtomicInt(&g_state_test.want) /* --state-test: the console is stopped, no frame will come */
+#else
+#define STATE_TEST_WAITS() 0
+#endif
+            while (live && PREP_LATEST() < pace_need(&g_pace) && !SDL_GetAtomicInt(&g_emu.quit) && !STATE_TEST_WAITS()) {
                 double deadline = (double)g_pace.present_at; /* with V-Sync too (the delivery's refresh) */
                 double left = deadline - g_pace.draw_ns - (double)SDL_GetTicksNS();
                 if (left <= 0.0)
@@ -3707,6 +4226,7 @@ int main(int argc, char **argv)
                         smooth_ns += SDL_GetTicksNS() - t0;
                         present_draw_canvas(&g_screen.present, g_screen.renderer, gpu.canvas, w, h, kx, ky, divider,
                                             &g_screen.video);
+                        state_draw_notice(&g_screen, w, h, divider);
                         screen_dump(g_screen.renderer);
                         screen_present(g_screen.renderer);
                         gpu_done = 1;
@@ -3806,6 +4326,9 @@ int main(int argc, char **argv)
             profiler_stop(getenv("PCE_PROFILE"));
         SDL_WaitThread(thread, NULL);
 #ifdef PCE_APP_YS
+        if (SDL_GetAtomicInt(&g_state.phase) == STATE_SAVE)
+            state_serve(); /* asked for just before closing */
+        state_poll();
         prep_stop(); /* uses frame_lock */
 #endif
         SDL_DestroySemaphore(g_emu.tick);
@@ -3903,6 +4426,10 @@ int main(int argc, char **argv)
     if (audio)
         SDL_DestroyAudioStream(audio);
     SDL_DestroyTexture(texture);
+#ifdef PCE_APP_YS
+    if (g_state.notice_tex)
+        SDL_DestroyTexture(g_state.notice_tex);
+#endif
     present_free(&g_screen.present);
     gpu_time_quit();
     SDL_DestroyRenderer(renderer);
@@ -3925,7 +4452,11 @@ int main(int argc, char **argv)
             printf("Could not write the coverage to %s\n", path);
         coverage_free(&coverage);
     }
-    if (have_rom && g_pce.cd && !input_path) {
+    int write_save = !input_path;
+#ifdef PCE_APP_YS
+    write_save = write_save || (g_state_test.count && save_given); /* --state-test: the save the test asked for */
+#endif
+    if (have_rom && g_pce.cd && write_save) {
         /* Stores the game's save (the CD save memory) for next time. When replaying a session
          * (--input) it is not written, so as not to ruin the player's save. */
         char dir[1024];

@@ -5,10 +5,12 @@
  *   profile_check EDITION BIOS_REQUIRED PRESENT
  *     EDITION        the expected identity->edition_id
  *     BIOS_REQUIRED  the expected bios->required (0 or 1)
- *     PRESENT        comma-separated list of the parts that must be non-NULL; every other part must be NULL
+ *     PRESENT        comma-separated list of the parts that must be non-NULL; every other part must be NULL.
+ *                    "save_states" in it: the edition has save states (without it, it must not)
  *
  * Exit: 0 = "profile_check: OK"; 1 = some difference ("FAILED: ..."); 2 = usage error.
  */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +53,9 @@ int main(int argc, char **argv)
         PART(equip), PART(menu_font), PART(launcher_sfx), PART(intro_skip), PART(trace),
     };
     /* every pointer of YsProfile is in parts[] (a new one must be added above) */
-    _Static_assert(sizeof(YsProfile) == 19 * sizeof(const void *), "parts[] does not list every part of YsProfile");
+    _Static_assert(offsetof(YsProfile, save_states) == 19 * sizeof(const void *) &&
+                       sizeof(YsProfile) == 20 * sizeof(const void *),
+                   "parts[] does not list every part of YsProfile");
     int fails = 0;
 
     for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
@@ -63,6 +67,12 @@ int main(int argc, char **argv)
                    want ? "present" : "NULL");
             fails++;
         }
+    }
+    /* not a part: the edition's decision about save states, in the same list */
+    printf("profile_check: save states %s\n", g_ys_profile.save_states ? "on" : "off");
+    if (listed(argv[3], "save_states") != (g_ys_profile.save_states != 0)) {
+        printf("profile_check: FAILED: save states not as expected\n");
+        fails++;
     }
     const YsIdentity *id = g_ys_profile.identity;
     if (id) {

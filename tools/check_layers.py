@@ -12,8 +12,8 @@
   7. common code and the trace extension (runtime/main.c, runtime/app/, tools/trace/): no branch on the edition
      (no edition_id comparison, no PCE_EDITION): the edition is chosen by linking one profile, not by code. One file
      is named as the exception (EDITION_TAG_FILES): runtime/app/session_edition.c compares the edition written in a
-     recorded session with the linked profile's, to refuse another edition's session (Phase 3B-6); it chooses no
-     behaviour;
+     recorded session or a save state with the linked profile's, to refuse another edition's file (Phases 3B-6 and
+     3E-3); it chooses no behaviour;
   8. the profile itself (g_ys_profile) is defined only in runtime/profile/profile_<edition>.c, exactly once in each
      (review_jp/04_phase3b_plan.md, 3B-2): runtime/, tools/ and tests/ define it nowhere else.
 

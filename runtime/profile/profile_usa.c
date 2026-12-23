@@ -319,4 +319,5 @@ const YsProfile g_ys_profile = {
     .launcher_sfx = &k_launcher_sfx,
     .intro_skip = &k_intro_skip,
     .trace = &k_trace,
+    .save_states = 0, /* as upstream: no save states */
 };

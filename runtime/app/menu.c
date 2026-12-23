@@ -18,7 +18,7 @@
 #define BLACK 0xFF000000u
 
 static const char *const k_main_labels[MENU_ITEM_COUNT] = { "Resume", "Video", "Image", "Audio", "Controls", "Gameplay",
-                                                            "Quit game" };
+                                                            "Save state", "Load state", "Quit game" };
 static const char *const k_video_labels[MENU_VIDEO_COUNT] = { "Fullscreen", "Resolution", "Refresh rate", "V-Sync",
                                                               "Window size", "Apply", "Smooth motion", "Smooth fades", "Back" };
 static const char *const k_image_labels[MENU_IMAGE_COUNT] = { "Integer scale", "Filter", "CRT effect", "CRT brightness",
@@ -74,6 +74,8 @@ static int page_count(const Menu *m)
     case MENU_PAGE_AUDIO: return MENU_AUDIO_COUNT;
     case MENU_PAGE_CONTROLS: return MENU_CONTROLS_COUNT;
     case MENU_PAGE_GAMEPLAY: return MENU_GAMEPLAY_COUNT;
+    case MENU_PAGE_SAVE_STATE:
+    case MENU_PAGE_LOAD_STATE: return MENU_STATE_SLOTS + 1;
     case MENU_PAGE_KEYBOARD:
     case MENU_PAGE_CONTROLLER: return MENU_PAGE_COUNT;
     default: return MENU_ITEM_COUNT;
@@ -96,14 +98,18 @@ static void page_back(Menu *m)
                 : m->page == MENU_PAGE_IMAGE ? MENU_ITEM_IMAGE
                 : m->page == MENU_PAGE_AUDIO ? MENU_ITEM_AUDIO
                 : m->page == MENU_PAGE_GAMEPLAY ? MENU_ITEM_GAMEPLAY
+                : m->page == MENU_PAGE_SAVE_STATE ? MENU_ITEM_SAVE_STATE
+                : m->page == MENU_PAGE_LOAD_STATE ? MENU_ITEM_LOAD_STATE
                                              : MENU_ITEM_CONTROLS;
     m->page = MENU_PAGE_MAIN;
 }
 
-/* 1 when the item of the page is an option the edition cannot use (Menu.unavailable) */
+/* 1 when the item of the page is an option the edition cannot use (Menu.unavailable), or a slot with nothing to load */
 static int item_off(const Menu *m, int page, int item)
 {
     unsigned bit = 0;
+    if (page == MENU_PAGE_LOAD_STATE && item < MENU_STATE_SLOTS)
+        return m->states.no_load || m->states.slot[item] != MENU_SLOT_OK;
     if (page == MENU_PAGE_VIDEO)
         bit = item == MENU_VIDEO_SMOOTH ? MENU_OFF_SMOOTH_MOTION : item == MENU_VIDEO_FADES ? MENU_OFF_SMOOTH_FADES : 0;
     else if (page == MENU_PAGE_IMAGE)
@@ -143,6 +149,49 @@ void menu_set_unavailable(Menu *m, unsigned mask)
     m->unavailable = mask;
     if (m->page != MENU_PAGE_MAIN && item_off(m, m->page, m->item))
         item_move(m, 1);
+}
+
+void menu_set_states(Menu *m, const MenuStates *s)
+{
+    m->states = *s;
+}
+
+/* The main page's items that do not exist now (save states off) */
+static int main_hidden(const Menu *m, int item)
+{
+    return (item == MENU_ITEM_SAVE_STATE || item == MENU_ITEM_LOAD_STATE) && !m->states.on;
+}
+
+static void main_move(Menu *m, int step)
+{
+    do
+        m->cursor = (m->cursor + step + MENU_ITEM_COUNT) % MENU_ITEM_COUNT;
+    while (main_hidden(m, m->cursor));
+}
+
+/* The slot under the arrow: the menu closes and the window does it */
+static int state_chosen(Menu *m)
+{
+    m->state_slot = m->item + 1;
+    m->confirm_state = 0;
+    m->open = 0;
+    return MENU_CLOSED | (m->page == MENU_PAGE_SAVE_STATE ? MENU_STATE_SAVE : MENU_STATE_LOAD);
+}
+
+/* Save state / Load state pages */
+static int states_key(Menu *m, MenuKey key)
+{
+    if (key == MENU_KEY_BACK || (key == MENU_KEY_OK && m->item == MENU_STATE_SLOTS)) {
+        page_back(m);
+        return 0;
+    }
+    if (key != MENU_KEY_OK || item_off(m, m->page, m->item))
+        return 0;
+    if (m->page == MENU_PAGE_SAVE_STATE && m->states.slot[m->item] == MENU_SLOT_EMPTY)
+        return state_chosen(m); /* nothing to lose */
+    m->confirm_state = 1;
+    m->yes = 0;
+    return 0;
 }
 
 /* Chosen resolution (0 = the Windows one) and those in the monitor's list */
@@ -468,12 +517,23 @@ static int menu_key_do(Menu *m, MenuKey key)
             return video_revert(m);
         return 0;
     }
+    if (m->confirm_state) {
+        if (key == MENU_KEY_UP || key == MENU_KEY_DOWN)
+            m->yes = !m->yes;
+        else if (key == MENU_KEY_OK && m->yes)
+            return state_chosen(m);
+        else if (key == MENU_KEY_OK || key == MENU_KEY_BACK)
+            m->confirm_state = 0;
+        return 0;
+    }
     if (m->page != MENU_PAGE_MAIN && (key == MENU_KEY_UP || key == MENU_KEY_DOWN)) {
         item_move(m, key == MENU_KEY_UP ? -1 : 1); /* skipping the options that are off */
         return 0;
     }
     if (m->page == MENU_PAGE_KEYBOARD || m->page == MENU_PAGE_CONTROLLER)
         return page_key(m, key);
+    if (m->page == MENU_PAGE_SAVE_STATE || m->page == MENU_PAGE_LOAD_STATE)
+        return states_key(m, key);
     if (m->page != MENU_PAGE_MAIN)
         return submenu_key(m, key);
     if (m->confirm_quit) {
@@ -487,18 +547,21 @@ static int menu_key_do(Menu *m, MenuKey key)
     }
     switch (key) {
     case MENU_KEY_UP:
-        m->cursor = (m->cursor + MENU_ITEM_COUNT - 1) % MENU_ITEM_COUNT;
+        main_move(m, -1);
         break;
     case MENU_KEY_DOWN:
-        m->cursor = (m->cursor + 1) % MENU_ITEM_COUNT;
+        main_move(m, 1);
         break;
     case MENU_KEY_OK:
         if (m->cursor == MENU_ITEM_VIDEO || m->cursor == MENU_ITEM_IMAGE || m->cursor == MENU_ITEM_AUDIO ||
-            m->cursor == MENU_ITEM_CONTROLS || m->cursor == MENU_ITEM_GAMEPLAY) {
+            m->cursor == MENU_ITEM_CONTROLS || m->cursor == MENU_ITEM_GAMEPLAY || m->cursor == MENU_ITEM_SAVE_STATE ||
+            m->cursor == MENU_ITEM_LOAD_STATE) {
             page_enter(m, m->cursor == MENU_ITEM_VIDEO      ? MENU_PAGE_VIDEO
                           : m->cursor == MENU_ITEM_IMAGE    ? MENU_PAGE_IMAGE
                           : m->cursor == MENU_ITEM_AUDIO    ? MENU_PAGE_AUDIO
                           : m->cursor == MENU_ITEM_GAMEPLAY ? MENU_PAGE_GAMEPLAY
+                          : m->cursor == MENU_ITEM_SAVE_STATE ? MENU_PAGE_SAVE_STATE
+                          : m->cursor == MENU_ITEM_LOAD_STATE ? MENU_PAGE_LOAD_STATE
                                                             : MENU_PAGE_CONTROLS);
             break;
         }
@@ -680,10 +743,41 @@ static void main_page(const Menu *m, Page *p)
     p->title = "OPTIONS";
     p->cols = MAIN_COLS;
     p->sep_last = 1;
-    for (int i = 0; i < MENU_ITEM_COUNT; i++)
+    for (int i = 0; i < MENU_ITEM_COUNT; i++) {
+        if (main_hidden(m, i))
+            continue;
+        if (i == m->cursor)
+            p->cursor = p->n;
         add_row(p, k_main_labels[i]);
-    p->cursor = m->cursor;
+    }
     p->footer = select_help(m);
+}
+
+/* Save state / Load state pages: the slots with their dates, why nothing can be loaded, Back */
+static void states_page(const Menu *m, Page *p)
+{
+    static const char *const k_slots[MENU_STATE_SLOTS] = { "1", "2", "3", "4" };
+    memset(p, 0, sizeof(*p));
+    p->title = m->page == MENU_PAGE_SAVE_STATE ? "SAVE STATE" : "LOAD STATE";
+    p->cols = SUB_COLS;
+    p->sep_last = 1;
+    p->footer = select_help(m);
+    p->cursor = m->item;
+    for (int i = 0; i < MENU_STATE_SLOTS; i++) {
+        int s = m->states.slot[i];
+        add_value(p, k_slots[i], s == MENU_SLOT_OK ? m->states.when[i] : s == MENU_SLOT_BAD ? "Cannot load" : "Empty");
+        Row *r = &p->row[p->n - 1];
+        if (s != MENU_SLOT_OK)
+            r->value_color = OFF_GRAY;
+        if (item_off(m, m->page, i))
+            r->label_color = r->value_color = GRAY;
+    }
+    if (m->page == MENU_PAGE_LOAD_STATE && m->states.no_load) {
+        add_info(p, m->states.no_load);
+        if (m->item == MENU_STATE_SLOTS)
+            p->cursor = MENU_STATE_SLOTS + 1;
+    }
+    add_row(p, "Back");
 }
 
 /* Video, Image, Audio, Controls and Gameplay pages; item = the page item with the arrow */
@@ -805,7 +899,7 @@ static void keys_page(const Menu *m, Page *p, char *title, size_t title_size)
                               : "ENTER:CHANGE ESC:BACK";
 }
 
-/* Confirmations: "Quit the game?" (No/Yes) and "Keep these settings?" (Yes/No, with the time left) */
+/* Confirmations: "Quit the game?" and the save states' (No/Yes), "Keep these settings?" (Yes/No, with the time left) */
 static void confirm_page(const Menu *m, Page *p, char *left, size_t left_size)
 {
     memset(p, 0, sizeof(*p));
@@ -813,6 +907,15 @@ static void confirm_page(const Menu *m, Page *p, char *left, size_t left_size)
     p->footer = select_help(m);
     if (m->confirm_quit) {
         p->title = "QUIT THE GAME?";
+        add_info(p, "Are you sure?");
+        add_row(p, "No");
+        add_row(p, "Yes");
+        p->cursor = m->yes ? 2 : 1;
+        return;
+    }
+    if (m->confirm_state) {
+        snprintf(left, left_size, m->page == MENU_PAGE_SAVE_STATE ? "OVERWRITE STATE %d?" : "LOAD STATE %d?", m->item + 1);
+        p->title = left;
         add_info(p, "Are you sure?");
         add_row(p, "No");
         add_row(p, "Yes");
@@ -851,6 +954,10 @@ void menu_draw(const Menu *m, uint32_t *pixels, int w, int h, int pitch, int bli
         sub_page(m, MENU_PAGE_CONTROLS,
                  m->page == MENU_PAGE_KEYBOARD ? MENU_CONTROLS_KEYBOARD : MENU_CONTROLS_CONTROLLER, &pages[n++]);
         keys_page(m, &pages[n++], title, sizeof(title));
+    } else if (m->page == MENU_PAGE_SAVE_STATE || m->page == MENU_PAGE_LOAD_STATE) {
+        states_page(m, &pages[n++]);
+        if (m->confirm_state)
+            confirm_page(m, &pages[n++], left, sizeof(left));
     } else if (m->page != MENU_PAGE_MAIN) {
         sub_page(m, m->page, m->item, &pages[n++]);
         if (m->confirm_video)
@@ -862,4 +969,16 @@ void menu_draw(const Menu *m, uint32_t *pixels, int w, int h, int pitch, int bli
          * item that opened the one above */
         draw_page(&c, x0 + dx * i, y0, &pages[i], top ? blink_on || m->waiting : 1, top);
     }
+}
+
+int menu_draw_notice(const char *text, uint32_t *pixels, int pitch)
+{
+    int w = ((int)strlen(text) + 2) * CELL;
+    w = w > pitch ? pitch : w;
+    Canvas c = { pixels, w, MENU_NOTICE_H, pitch };
+    fill(&c, 0, 0, w, MENU_NOTICE_H, BLACK);
+    fill(&c, 1, 1, w - 2, MENU_NOTICE_H - 2, WHITE);
+    fill(&c, 2, 2, w - 4, MENU_NOTICE_H - 4, BLACK);
+    draw_text(&c, CELL, 8, text, WHITE);
+    return w;
 }

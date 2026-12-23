@@ -22,6 +22,10 @@
  * Returns 1 when the line was there, 0 when it was not, -1 when the file could not be opened. */
 int session_edition_read(const char *path, char *out, size_t out_size);
 
+/* 1 = a file's edition tag (a session, a save state: app/savestate.c) is the edition given. It only accepts or refuses
+ * the file. */
+int session_edition_same(const char *tag, const char *own);
+
 /* 1 = the session is of the linked profile's edition (it may be replayed); 0 = it is not, or it could not be read:
  * msg says why, for the log. */
 int session_edition_check(const char *path, char *msg, size_t msg_size);

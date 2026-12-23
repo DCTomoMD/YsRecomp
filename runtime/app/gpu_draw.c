@@ -191,6 +191,7 @@ void gpu_draw_prepare(GpuPrep *pr, int ok, Motion *m, Redraw *s, const RedrawFra
     g->w = b->w;
     g->h = b->h;
     g->npieces = g->nregions = 0;
+    g->x0 = g->raster0 = 0; /* no valid line (display off): not the ones of the slot's previous frame (--prep-hashes) */
     g->windows = 0;
     g->nbehind = 0;
     pr->rows = 0;

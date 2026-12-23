@@ -45,6 +45,12 @@ int session_edition_read(const char *path, char *out, size_t out_size)
     return found;
 }
 
+int session_edition_same(const char *tag, const char *own)
+{
+    /* It accepts or refuses the file, it chooses no behaviour (tools/check_layers.py, rule 7, names this file) */
+    return strcmp(tag, own) == 0;
+}
+
 int session_edition_check(const char *path, char *msg, size_t msg_size)
 {
     char recorded[64];
@@ -54,9 +60,7 @@ int session_edition_check(const char *path, char *msg, size_t msg_size)
         snprintf(msg, msg_size, "Could not read the script %s", path);
         return 0;
     }
-    /* Compares a file's tag with the linked profile: it accepts or refuses the file, it chooses no behaviour
-     * (tools/check_layers.py, rule 7, names this file) */
-    if (strcmp(recorded, own->edition_id) == 0)
+    if (session_edition_same(recorded, own->edition_id))
         return 1;
     snprintf(msg, msg_size,
              "The session %s is of edition '%s'%s, but %s is edition '%s':\n"
