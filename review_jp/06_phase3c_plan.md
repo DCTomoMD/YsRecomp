@@ -3,7 +3,7 @@
 作成：2026-12-06（Opus 5.5、macOS arm64）。状態：3C-1（7 章、2026-12-06）と 3C-2（8 章、2026-12-18。プレイの記録の照合は記録が来てから）を実施。3C-3（9 章、2026-12-20）は
 道具だけ（`dialog` は 3C-12、20 章で有効にした）。3C-4（10 章）も道具だけ（`music`、記録 S6 を待つ）。
 3C-5（11 章、2026-12-20）で `fade` を有効にした（smooth fades が使える）。3C-14（22 章、2026-12-22）で `equip` を有効にした。最新：3D-1（23 章、2026-12-23）で
-`menu_font` を有効にした。
+`menu_font` を有効にした。3D-2（24 章、2026-12-23）で Geargrafx との比較とセッション試験を足した。
 前提の資料：`03_disc_analysis.md`（Phase 2 の値。以下「03」）、`04_phase3b_plan.md` の 17 章（3B のまとめ）、
 `05_jp_disabled_features.md`（無効な機能と働きの表）、`02_build_layout.md` の 4.3・6 章。
 
@@ -140,6 +140,7 @@ Geargrafx との比較、日本版のセッション試験。
 | W3C-14b | 3C-14 | `.\build\Release\YsIandII_JP.exe` で剣・盾・鎧を装備して歩く。Esc → Visual equipment を Off / On | 項目は灰色でない。On では装備ごとの剣・盾・鎧の色で描かれ、Off ではゲームの元の絵 |
 | W3D-1a | 3D-1 | `ctest --test-dir build -C Release -R "^menu_font_ysjp$\|^app_launcher_ys(jp)?$\|^app_package_ys(jp)?$\|^profile_ysjp$\|^app_features_ys(jp)?$" --output-on-failure` | 8 本とも合格。`menu_font_ysjp`：JP `font in VRAM from frame 1891, 17184 frames with it, 0 without it after`、JP wrong `0 frames with it`、`font_check_test: OK`。`--features` は `1 of 12` |
 | W3D-1b | 3D-1 | `.\build\Release\YsIandII_JP.exe` でランチャーを 10 秒ほど開き、ゲームを始めて Esc。crop=fill で HUD を見る | オプションメニューの文字がゲームの太い英字になる。ini の隣に `menu_font.bin` ができる。HUD の NEXT の数字が GOLD の数字と同じ形 |
+| W3D-2 | 3D-2 | 先に Geargrafx のツールを作り（`external\PCERecomp\tools\reference_trace\build.ps1`）、`ctest --test-dir build -C Release -R "^(trace\|session\|recomp_lockstep)_.*_ysjp$" --output-on-failure` | 9 本とも合格（`gg_trace` がないと trace・session の 6 本は skip で、合格ではない）。`EQUAL: 3000000`・`8000000 instructions`、`EQUAL:` 6000・43200・18200・19074 フレーム、`LOCKSTEP OK:` 1186349796・508580991・525883022 命令（macOS と同じ数） |
 
 ## 5. 危険と扱い
 
@@ -1818,4 +1819,69 @@ UNKNOWN のまま：
 - ユーザーの確かめ（macOS、W3D-1b）。残っている確かめ：W3C-13b の「未発売」の音、W3C-11b の後半。
 - 記録を待つもの：`music`（ボス戦、22.3。しばらく録れない：Q67）、S5（Ys II）、氷の床。
 - 記録なしで進められるもの：ステートセーブ・ロードの設計の文書（14.8）、3D の残り（Geargrafx との比較、日本版のセッション試験：3 章）。
+- B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。
+
+## 24. 3D-2 の結果（2026-12-23、macOS arm64）：Geargrafx との比較と、日本版のセッション試験
+
+### 24.1 始める前
+
+- 3D-1 はユーザーがコミットした（`5a65f8f`）。Windows の CI（実行 51252494023、ROM の要らない試験だけ）は**成功**：54 本のうち合格 25、
+  skip 28（合格ではない）、失敗 1（`cpu_huc6280`、既知の R21）。22.9 と同じ数。`menu_font_ysjp` は CI では見ていない [W]。
+- B8-1：1 分の負荷の平均 7.16（5 分 4.37、15 分 4.79）。2 を下回っていないので測っていない（04 の 17.10 に追記）。
+- ユーザーは「3D の残り（Geargrafx との比較と日本版のセッション試験）」で進めると答えた。細部（どの記録を使うか、`# menu` の扱い）は
+  聞かずに 24.3 のように決めた。
+
+### 24.2 結果 [C]
+
+本物の CD-ROM² のエミュレータ（Geargrafx 1.8.6）と、System Card 3.0・日本版のディスクで比べた。違いは 0。
+
+| 比べたもの | 範囲 | 結果 |
+|---|---|---|
+| CPU の命令ごと | 起動の 300 万命令、RUN の後のディスクの読み込み 800 万命令（フレーム 299 から） | 同じ |
+| 全フレームの画像と全部の音 | 起動の台本 6000 フレーム | 同じ |
+| 同じ | `session_20261218_161957`（43200 フレーム、Ys I の始まりと最初の戦闘） | 同じ |
+| 同じ | `session_20261220_180750`（18200 フレーム、`# menu` の 7 行を外す） | 同じ |
+| 同じ | `session_20261222_220805`（19074 フレーム、店、装備、GAME OVER） | 同じ |
+| 生成 C とインタプリタ（lockstep） | 上の記録 3 本の全部（`# menu` も再生する） | 1186349796・508580991・525883022 命令、同じ |
+
+- 画面の途中で横幅が変わるフレーム（1 回の実行に 1〜5 フレーム）は、今までの北米版と同じ決まりで画像を比べていない（音は比べる）。
+- 2 つを合わせると、この範囲では生成 C も Geargrafx と同じと言える。ただし lockstep は `# menu` を再生し、Geargrafx との比較は外すので、
+  2 本目のメニューより後は別々の確かめになる。
+- 確かめたのは「コンソールとしての動き」だけ。PC 側の機能（crop、滑らかな動きなど）は 3C の試験が見る。Ys II・ボス戦・氷の床は、記録が
+  ないので見ていない [U]。
+
+### 24.3 `# menu` の扱い
+
+- `# menu` はオプションメニューの間の音楽（PC 側の働き）で、Geargrafx にはない。外さずに比べると、2 本目は音が 3589、画像が 9457 フレームから
+  違った。外すと 18200 フレームすべて同じ。→ 原因はこの行だけ [C]。比較が違いを見つけられることの確かめにもなった。
+- `check_session.py` の `without_menu` が、作業フォルダの写しから `# menu` の行だけを外す（元の記録は変えない。ボタンは残す）。外した行数を
+  必ず出す。北米版の記録にも働くが、北米版の `session_ys_*` の台本に `# menu` はないので、結果は変わらない。
+
+### 24.4 作ったもの
+
+- `CMakeLists.txt`：試験 9 本（すべてラベル `jp`）。`console`：`trace_boot_ysjp`・`trace_run_ysjp`・`session_boot_ysjp`・`session_fight_ysjp`・
+  `session_menu_ysjp`・`session_equip_ysjp`。`recomp`：`recomp_lockstep_fight_ysjp`・`_menu_ysjp`・`_equip_ysjp`。
+- `tools/trace/check_session.py`・`run_session_test.py`：`without_menu`。`check_session.py` は、どの版でも `pce_trace` を使う（Ys のオプションを
+  使わないので profile を読まない）。それまでは日本版だと、まだない `pce_trace_jp` を探して止まった。これで
+  `check_all_sessions.py --edition jp` も動く（5000 フレームに縮めた写し 2 本で確かめた）。
+- `tools/trace/README.md`。`runtime/`・profile・PCERecomp は変えていないので、`dist/` は作り直していない。
+
+### 24.5 試験の定義と結果（macOS）
+
+- 試験の一覧を前後で比べた（`ctest --show-only=json-v1`）：140 本 → 149 本。足した 9 本のほかは、定義の違いも消えたものもない。
+- 新しい 9 本：同時に動かして 2 分 56 秒、すべて合格。一番長いのは `session_fight_ysjp`（173 秒）。2 回目からは Geargrafx の出力を使い回す。
+- 残りの 130 本（`history` を除く）：並行できる 115 本（同時 5 本、9 分 10 秒）と、実時間で測る 15 本（単独、16 分 27 秒）。合格 128、
+  skip 1（`perf_ys`：前と同じ）、**失敗 1**（北米版の `app_rhythm_sewer_ys`）。`app_prep_ys` も合格したが、負荷 2 を超える中の 1 回なので B8-1 は
+  開いたまま。`history` の 10 本は動かしていない。Windows では未確認（W3D-2）。
+- **`app_rhythm_sewer_ys` の失敗**：単独でやり直すと合格した（915 歩、止まり 0）。失敗した回は、リズムが崩れたのではなく、プレイヤーが
+  10098 フレームまで行かず 8334 フレーム（約 141 秒）で正常に閉じていた（終了コード 0。クラッシュの報告もない）[C]。測る範囲（9031〜）の前なので
+  数が 0 になった。窓を閉じる合図（`SDL_EVENT_QUIT` など）が来たと見られるが [A]、何が送ったかは不明 [U]。この段はゲームのコードを変えて
+  おらず、`YsRecomp` は 12-22 にビルドしたもののまま。また起きたら調べる。
+- `build/ys_jp_output/` は 1.8 GB になる（北米版の試験と同じ仕組みの、トレースと音の出力。消してもまた作られる）。
+
+### 24.6 次
+
+- ユーザーの確かめ（前から残っているもの）：W3D-1b、W3C-13b の「未発売」の音、W3C-11b の後半。この段で新しく見るものはない。
+- 記録を待つもの：`music`（ボス戦、22.3）、S5（Ys II）、氷の床。
+- 記録なしで進められるもの：ステートセーブ・ロードの設計の文書（14.8）。その後は Phase 4（統合試験、Windows の実機を含む）。
 - B8-1：負荷が 2 を下回ったときに `app_prep_ys` を 5 回。

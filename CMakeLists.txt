@@ -407,6 +407,45 @@ if(PYTHON_EXE AND TARGET ys_trace_jp AND TARGET YsIandII_JP)
     set_tests_properties(dialog_ysjp PROPERTIES PASS_REGULAR_EXPRESSION "dialog_ysjp: OK" SKIP_RETURN_CODE 77 LABELS jp)
 endif()
 
+# Phase 3D-2: the JP disc against Geargrafx and the recorded JP sessions (review_jp/06_phase3c_plan.md chapter 24), as
+# trace_ys_* and session_ys_*. trace_*_ysjp: every CPU instruction of the System Card 3.0 boot (3 million) and of the
+# disc load after RUN (8 million from frame 299). session_*_ysjp: the image of every frame and all of the sound, on the
+# boot script (new game) and on the user's whole recordings (fight: Ys I's start and the first fights; menu: seven
+# options menus, whose "# menu" lines are left out, check_session.without_menu; equip: shop, equipment, GAME OVER).
+# recomp_lockstep_*_ysjp: the generated C against the interpreter on the same recordings, "# menu" included. pce_trace
+# with no Ys option reads no profile. Label jp.
+if(PYTHON_EXE)
+    add_test(NAME trace_boot_ysjp COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_trace_test.py" "${GG_TRACE}"
+        $<TARGET_FILE:pce_trace> "${YS_JP_CUE}" 3000000 "${CMAKE_BINARY_DIR}/ys_jp_output"
+        --bios "${YS_JP_BIOS}" --name boot)
+    add_test(NAME trace_run_ysjp COMMAND ${PYTHON_EXE} "${PCERECOMP_DIR}/tools/trace/run_trace_test.py" "${GG_TRACE}"
+        $<TARGET_FILE:pce_trace> "${YS_JP_CUE}" 8000000 "${CMAKE_BINARY_DIR}/ys_jp_output"
+        --bios "${YS_JP_BIOS}" --input "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt" --from-frame 299 --name run)
+    add_test(NAME session_boot_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_session_test.py"
+        "${GG_TRACE}" $<TARGET_FILE:pce_trace> "${YS_JP_CUE}" "${CMAKE_BINARY_DIR}/ys_jp_output/session_boot" 6000
+        --bios "${YS_JP_BIOS}" --input "${CMAKE_SOURCE_DIR}/tests/input/ys_jp_boot.txt")
+    set_tests_properties(trace_boot_ysjp trace_run_ysjp session_boot_ysjp PROPERTIES SKIP_RETURN_CODE 77 PROCESSORS 2
+        LABELS jp)
+    foreach(s "fight|20261218_161957|43200" "menu|20261220_180750|18200" "equip|20261222_220805|19074")
+        string(REPLACE "|" ";" s "${s}")
+        list(GET s 0 name)
+        list(GET s 2 frames)
+        list(GET s 1 session)
+        set(session "${CMAKE_SOURCE_DIR}/games/ys_jp/sessions/session_${session}")
+        add_test(NAME session_${name}_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/trace/run_session_test.py"
+            "${GG_TRACE}" $<TARGET_FILE:pce_trace> "${YS_JP_CUE}" "${CMAKE_BINARY_DIR}/ys_jp_output/session_${name}"
+            ${frames} --bios "${YS_JP_BIOS}" --input "${session}.txt" --bram "${session}.brm")
+        set_tests_properties(session_${name}_ysjp PROPERTIES SKIP_RETURN_CODE 77 PROCESSORS 2 LABELS jp)
+        if(TARGET ys_trace_jp)
+            add_test(NAME recomp_lockstep_${name}_ysjp COMMAND ys_trace_jp --frame --lockstep --input "${session}.txt"
+                --bram "${session}.brm" --bios "${YS_JP_BIOS}" "${YS_JP_CUE}" ${frames}
+                "${CMAKE_BINARY_DIR}/recomp_jp/lockstep_${name}.ppm")
+            set_tests_properties(recomp_lockstep_${name}_ysjp PROPERTIES
+                PASS_REGULAR_EXPRESSION "LOCKSTEP OK: [0-9]+ instructions and ${frames} frames" LABELS jp)
+        endif()
+    endforeach()
+endif()
+
 # Phase 3C-14: the equip part of the JP profile (review_jp/06_phase3c_plan.md chapter 22), on the user's recording with the
 # 1st sword and shield equipped: --equip-check (the hero's drawings against the 36 frames from the disc and the slots;
 # the slots one byte further must fail) and the JP player's image with and without visual_equipment. The C drawing on
@@ -502,14 +541,16 @@ set(TESTS_CONSOLE trace_ys_boot trace_ys_run session_ys_boot session_ys_game ses
     coverage_ys bios_c_ys hle_timing_ys nobios_cabin_ys equip_preview_ys equip_ice_preview_ys game_windows_ys windows_ys1 windows_crop_ys
     panel_ys jp_boot_ysjp app_boot_ysjp app_bios_player_ysjp app_disc_other_ysjp ram_match_ysjp fade_log_ysjp
     scroll_flow_ysjp windows_flow_ysjp screen_log_ysjp screen_log_load_ysjp engine_flow_ysjp panel_flow_ysjp reward_check_ysjp app_menu_chip_ysjp
-    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp menu_font_ysjp)
+    intro_log_ysjp app_intro_ysjp sfx_numbers_ysjp equip_ysjp menu_font_ysjp
+    trace_boot_ysjp trace_run_ysjp session_boot_ysjp session_fight_ysjp session_menu_ysjp session_equip_ysjp)
 set(TESTS_RECOMP recomp_disc_ys recomp_lockstep_ys recomp_lockstep_ys_nobios dialog_ys dialog_ysjp app_menu_ys app_intro_ys app_menu_intro_ys perf_ys torn_window_ys save_window_ring_ys hud_save_ys hud_save_ys2
     app_crop_ys app_torn_window_ys app_load_no_border_ys layout_switches_ys app_rhythm_sewer_ys rhythm_cave_ys equipment_ys actors_ys actors_ys1 motion_fast_ys
     motion_cave_fast_ys gpu_roof_ys motion_edge_ys gpu_behind_roof_ys masks_mine_ys masks_window_ys light_window_ys zoom_save_ys zoom_gameover_ys app_ring_list_ys
     equip_ys1 equip_ys2 battle_ys2 equip_blue_monster_ys equip_yellow_monster_ys equip_monster_back_ys equip_list_ys
     equip_fade_bios_ys equip_ice_ys
     app_menu_image_ys app_menu_chip_ys app_hiccup_ys app_stall_ys app_stall_device_ys scroll_ys scroll_back_ys
-    app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp app_rhythm_ysjp app_crop_ysjp)
+    app_prep_ys recomp_disc_ysjp recomp_lockstep_ysjp app_rhythm_ysjp app_crop_ysjp
+    recomp_lockstep_fight_ysjp recomp_lockstep_menu_ysjp recomp_lockstep_equip_ysjp)
 set(TESTS_HISTORY cd_pop_ys motion_save_ys crop_flash_ys item_window_ys motion_intro2_ys
     motion_cave_ys motion_light_ys motion_ys motion_temple_ys gpu_window_ys)
 set(TESTS_PACKAGE app_package_ys app_launcher_ys app_package_ysjp app_launcher_ysjp)

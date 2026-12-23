@@ -397,6 +397,9 @@ roms/ 直下に北米版の cue と bin 43 本、System Card (USA) v2.0 を上�
   3D-1（06 の 23 章）：両方の版で共通の `--font-check`（`tools/trace/ys_font_check.c`：ゲームのフォントが VRAM にそろうフレームと、
   ゲームがそのタイルで背景マップに書いた語。`--font-check-shift N` はわざとずらして失敗を見る）。試験 `menu_font_ysjp`（console、`jp`。
   北米版の対照つき）。日本版で無効な機能は `CD track switch fix` だけ。
+  3D-2（06 の 24 章）：Geargrafx との比較 `trace_boot_ysjp`・`trace_run_ysjp`・`session_{boot,fight,menu,equip}_ysjp`（console）と、記録の全部の
+  lockstep `recomp_lockstep_{fight,menu,equip}_ysjp`（recomp）。`# menu` の行は PC 側の音楽なので、Geargrafx との比較では外す
+  （`check_session.without_menu`）。`check_session.py`・`check_all_sessions.py --edition jp` が使える。
   3C-14（06 の 22 章）：日本版の装備の絵は `games/ys_jp/generated/equip/`（`equip_frames.py --edition jp`、記録 `session_20261222_220805`）、
   ライブラリ `equip_frames_jp`。試験 `equip_c_ysjp`（quick）・`equip_ysjp`（console、`jp`。`ys_trace_jp --equip-check`）。`music` は「フェード中に別の
   CD の曲へ替わる」場面＝ボス戦の記録を待つ（普通の GAME OVER では起きない [C]、06 の 22.3）。

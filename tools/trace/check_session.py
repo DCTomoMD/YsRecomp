@@ -6,6 +6,8 @@ Then compares frame by frame and reports the first different frame. If there is 
 both images of that frame (and the difference) as PNG.
 
 Our side's sound uses Geargrafx's fade (--gg-fader), so the comparison is valid (see runtime/cd/cdrom.h).
+A session's "# menu" lines (the options menu's chip music, added by the PC side) are left out on both sides:
+Geargrafx has no such music; the buttons stay (without_menu). The lockstep still runs them.
 Geargrafx's output is reused while nothing changes (gg_cache.py). The session_* tests use compare()
 (tools/trace/run_session_test.py).
 
@@ -54,6 +56,21 @@ def dialog_on_frame(path):
     return None
 
 
+def without_menu(path, work):
+    """The session to compare with Geargrafx: the same file, or a copy in the work folder without its "# menu" lines."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.readlines()
+    kept = [line for line in lines if line.split()[:2] != ["#", "menu"]]
+    if len(kept) == len(lines):
+        return path
+    os.makedirs(work, exist_ok=True)
+    copy = os.path.join(work, "input_without_menu.txt")
+    with open(copy, "w", encoding="utf-8", newline="\n") as f:
+        f.writelines(kept)
+    print(f"({len(lines) - len(kept)} '# menu' lines left out: the options menu's music is not the console's)", flush=True)
+    return copy
+
+
 def read_hashes(path):
     with open(path) as f:
         return [line.split() for line in f if line.strip()]
@@ -87,7 +104,8 @@ def main():
     ap.add_argument("--frames", type=int)
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "sessions"))
     ap.add_argument("--ours",
-                    help="our executable (default: the edition's pce_trace, interpreter only; e.g. "
+                    help="our executable (default: pce_trace, interpreter only, for every edition: no Ys option is "
+                         "used, so no profile is read; e.g. "
                          "build/Release/ys_trace for the recompiled code)")
     ap.add_argument("--hle", action="store_true",
                     help="our side uses the BIOS routines rewritten in C (runtime/bios/hle.h)")
@@ -100,7 +118,7 @@ def main():
 
     info = read_header(a.session)
     ed = editions.session_edition(info, a.edition)
-    ours_exe = os.path.abspath(a.ours or build_paths.exe(ed.ptrace))
+    ours_exe = os.path.abspath(a.ours or build_paths.exe("pce_trace"))
     game = info.get("game")
     bios = info.get("bios", "-")
     frames = a.frames or int(info.get("frames", "0"))
@@ -129,7 +147,7 @@ def main():
 
     name = os.path.splitext(os.path.basename(a.session))[0]
     work = os.path.join(a.work, name)
-    common = ["--input", a.session]
+    common = ["--input", without_menu(a.session, work)]
     if bios != "-":
         common += ["--bios", bios]
     if info.get("save"):

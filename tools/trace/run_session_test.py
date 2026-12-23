@@ -5,7 +5,8 @@ Same check as check_session.py, with the game and the buttons given on the comma
 
 Usage: python run_session_test.py <gg_trace.exe> <pce_trace.exe> <game> <work folder> <frames>
                                   [--input <script>] [--bios <system card>] [--bram <save>]
-(with --bios, <game> is the .cue CD image; our side uses Geargrafx's fade, --gg-fader)
+(with --bios, <game> is the .cue CD image; our side uses Geargrafx's fade, --gg-fader; a recorded session's "# menu"
+lines are left out on both sides, check_session.without_menu)
 Exit: 0 = equal, 1 = different, 77 = game, BIOS or gg_trace missing (test skipped).
 """
 import argparse
@@ -38,7 +39,7 @@ def main():
         return 77
     common = []
     if a.input:
-        common += ["--input", os.path.abspath(a.input)]
+        common += ["--input", check_session.without_menu(os.path.abspath(a.input), os.path.abspath(a.work))]
     if a.bios:
         common += ["--bios", os.path.abspath(a.bios)]
     if a.bram:
