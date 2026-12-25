@@ -527,7 +527,7 @@ PCERecomp（フォーク、`save-state`。ゲームに関わるものは入れ�
   なるはず（W3E-4。W3E-3 を含む）：`ctest --test-dir build -C Release -R "^app_state_|^app_savestate|^app_menu_states|^app_session_state" --output-on-failure`。
 - ユーザーの確かめ（2026-12-24、macOS、3E-3 と 3E-4 をまとめて。ユーザーの報告）：F5・F7、ロードの後の音、ゲーム自身のセーブは問題なし。
   記録中のロードで分かれた 4 本（`session_20261224_052040`・`052227`・`052347`・`052402`）は `check_all_sessions.py` で合格。
-  **スロット 2〜4（Esc のメニューから）は未確認**。
+  スロット 2〜4（Esc のメニューから）も問題なし（2026-12-26、ユーザーの報告。`08` の H1）。
 - 決定（2026-12-24、ユーザー）：F5・F7 はスロット 1 専用のまま。スロット 2〜4 はメニューの `Save state`・`Load state` から使う。
 - E-2（macOS と Windows の間）、E-4（Ys II、ボス戦、氷の床）、`CropState.white_out` は 11.6 のまま。
 
