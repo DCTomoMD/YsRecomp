@@ -523,6 +523,8 @@ PCERecomp（フォーク、`save-state`。ゲームに関わるものは入れ�
 
 ### 12.5 まだ確かめていないこと
 
+→ 2026-12-26：Windows の実機の確認を行わずに Phase 4 を締めた（`08_phase4_plan.md` の 8 章）。行うときは、この手順ではなく、全部をまとめた `09_phase4_windows.md` を使う。
+
 - **Windows** [W]：push の後の CI で見るのは、`app_session_state_ysjp`・`app_savestate`・`app_menu_states` と MSVC の警告。実機では次を実行し、すべて合格に
   なるはず（W3E-4。W3E-3 を含む）：`ctest --test-dir build -C Release -R "^app_state_|^app_savestate|^app_menu_states|^app_session_state" --output-on-failure`。
 - ユーザーの確かめ（2026-12-24、macOS、3E-3 と 3E-4 をまとめて。ユーザーの報告）：F5・F7、ロードの後の音、ゲーム自身のセーブは問題なし。

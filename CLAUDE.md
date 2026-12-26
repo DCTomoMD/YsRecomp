@@ -185,7 +185,9 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
 - 主開発機：macOS / Apple Silicon（arm64）、APFS ボリューム、パスに空白なし。
 - 上流 YsRecomp は Windows / MSVC / PowerShell 前提。M3 完了まで macOS ではゲーム本体をビルドできない。
   ビルドできない状態で「動作確認済み」と報告してはならない。
-- Windows での検証は、ユーザーが後日 Windows の実機でまとめて行う（2026-11-28 の方針。それまでは macOS の実機で
+- Windows の実機の確認は、行わずに Phase 4 を締めた（2026-12-26、ユーザーの決定。macOS だけで使うため）。**Windows は 3A 以降ずっと未確認**。
+  Windows を使うとき、または人に渡す前に、`review_jp/09_phase4_windows.md` の手順を 1 回行う（下の一覧の全部をまとめたもの）。
+- それまでの方針：Windows での検証は、ユーザーが後日 Windows の実機でまとめて行う（2026-11-28 の方針。それまでは macOS の実機で
   開発を先に進める）。各段では Windows で実行するコマンドと期待結果を文書に残し、「Windows で確認待ち」の一覧に足して、
   止まらずに次の承認を待つ。Windows で確かめていないことを「Windows で確認済み」と書かない。
   確認待ちの一覧：`review_jp/05_phase3a_plan.md` の 14.4（3A 全体）と、`review_jp/04_phase3b_plan.md` の 17 章
@@ -245,8 +247,9 @@ natively on PC (Windows). The generated C mimics the CPU instruction by instruct
    **ステートのロードは「PC 側はコンソールの状態を変えない」の例外**（`# menu`・`# dialog` と同じく、記録に残して再生できるようにしてある）。
    `YsWindows`・`YsFade`・`YsScreen`・`YsIntro` に項目を足したら `savestate.c` にも足して `SAVESTATE_FORMAT` を上げる。コンソールの構造体に項目を足したら、`state.c` に足して
    `PCE_STATE_FORMAT` を上げるか、`tests/pce/state_tests.c` の「保存しない」の一覧に足す。`*.state` は Git に入れない。
-5. 統合試験：Phase 4（macOS と Windows の実機の両方）。
-6. 監査：Fable 5.2（別の worktree で実施）。
+5. 統合試験：Phase 4。2026-12-26 に macOS の分だけで締めた（候補版 `9ac9321`、167 本：合格 166・skip 1（`perf_ys`）、手での確認 H1〜H6 は OK。
+   `review_jp/08_phase4_plan.md` の 8 章）。Windows の実機は未確認（手順は 09）。残り：B8-1、E-2、P4-1（`check_session.py` の誤判定）。
+6. 監査：Fable 5.2（別の worktree で実施）。依頼文は `review_jp/10_fable_audit_request.md`（2026-12-26 に作成、監査は未開始）。
 
 ## 役割
 - Opus 5.5：調査、設計、実装、試験、監査指摘の再検証、修正。
