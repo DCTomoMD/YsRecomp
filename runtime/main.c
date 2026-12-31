@@ -742,15 +742,20 @@ static int recording_save(long frames_done)
     return 0;
 }
 
-/* The recording ends after frames_done frames of the console */
-static void recording_close(long frames_done)
+/* The recording ends after frames_done frames of the console. 0 = ok; -1 = the end of it could not be written */
+static int recording_close(long frames_done)
 {
-    if (recording_save(frames_done) == 0)
+    int r = recording_save(frames_done);
+    char tmp[1100];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", g_rec.path);
+    if (r == 0)
         printf("Session recorded to %s (%ld frames, %d button changes).\n", g_rec.path, frames_done - g_rec.base,
                g_rec.script.count);
     else
-        printf("Could not write the session to %s\n", g_rec.path);
+        printf("Could not write the session to %s%s\n", g_rec.path,
+               SDL_GetPathInfo(tmp, NULL) ? " (what could be written is in the .tmp file next to it)" : "");
     input_script_free(&g_rec.script);
+    return r;
 }
 
 #ifdef PCE_APP_YS
@@ -803,6 +808,7 @@ static struct {
     SaveStateFile *file;
     char error[96]; /* "" = it worked */
     int rec_stopped; /* load: it worked, but the session is not being recorded any more (recording_split) */
+    int rec_cut;     /* load: it worked, but the end of the recording before it could not be written (recording_split) */
     long asked_at;  /* game thread: the frame the request was seen on (-1 = not seen) */
     /* The console jumped: the next frame published skips a number, so that it is not taken for the one after the last
      * (game thread), and the preparation starts again from it (reset_seq = its number, 0 = none; with frame_lock) */
@@ -1277,7 +1283,7 @@ static void recording_split(void)
     if (!g_emu.record)
         return;
     if (g_emu.frames_done > g_rec.base) {
-        recording_close(g_emu.frames_done);
+        g_state.rec_cut = recording_close(g_emu.frames_done) != 0;
     } else { /* not a single frame since it started: nothing to keep */
         input_script_free(&g_rec.script);
         if (g_rec.state[0])
@@ -1359,6 +1365,20 @@ static int state_serve(void)
                g_emu.frame_seq);
     SDL_SetAtomicInt(&g_state.phase, STATE_DONE);
     return loaded;
+}
+
+/* Game thread, closing: a save asked for while the game writes its own is not lost: the game goes on until it can be
+ * made or is refused (state_serve, at most STATE_BRAM_WAIT frames) */
+static void state_finish_save(void)
+{
+    while (SDL_GetAtomicInt(&g_state.phase) == STATE_SAVE) {
+        state_serve();
+        if (SDL_GetAtomicInt(&g_state.phase) != STATE_SAVE || g_emu.intro.fast)
+            break;
+        menu_chip_end();
+        if (emu_run_frame() != 0)
+            break;
+    }
 }
 
 /* --state-test, game thread: the state was loaded: the button script goes on from the operation's frame M */
@@ -1454,7 +1474,7 @@ static int SDLCALL emu_thread(void *data)
         SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH); /* see where it is created */
     Uint64 next_frame = SDL_GetTicksNS();
     Uint64 frame_start = next_frame;
-    int window_stalled = 0, audio_stalled = 0;
+    int window_stalled = 0, audio_stalled = 0, failed = 0;
     Uint64 last_run_ns = 0;
     while (!SDL_GetAtomicInt(&g_emu.quit)) {
         if (SDL_GetAtomicInt(&g_emu.paused)) {
@@ -1562,6 +1582,7 @@ static int SDLCALL emu_thread(void *data)
         frame_start = now;
 
         if (emu_run_frame() != 0) {
+            failed = 1;
             if (!SDL_GetAtomicInt(&g_emu.diverged))
                 SDL_SetAtomicInt(&g_emu.quit, 1); /* error: closes; divergence: the image stays frozen */
             break;
@@ -1585,6 +1606,12 @@ static int SDLCALL emu_thread(void *data)
         }
 #endif
     }
+#ifdef PCE_APP_YS
+    if (!failed)
+        state_finish_save();
+#else
+    (void)failed;
+#endif
     SDL_SignalSemaphore(g_emu.frame_ready); /* wakes the window, if it is waiting for a frame */
     return 0;
 }
@@ -1937,6 +1964,8 @@ static void state_notice(const char *text)
     snprintf(g_state.notice, sizeof(g_state.notice), "%s", text);
     g_state.notice_until = SDL_GetTicks() + STATE_NOTICE_MS;
     g_state.notice_w = 0; /* drawn again */
+    if (g_state_test.count)
+        printf("--state-test: notice \"%s\".\n", text);
 }
 
 /* The request ends without having changed anything: a notice for the player, the reason in the log */
@@ -1989,7 +2018,7 @@ static void state_ask(int load, int slot)
     g_state.load = load;
     g_state.slot = slot;
     g_state.error[0] = 0;
-    g_state.rec_stopped = 0;
+    g_state.rec_stopped = g_state.rec_cut = 0;
     g_state.asked_at = -1;
     SDL_SetAtomicInt(&g_state.phase, load ? STATE_LOAD : STATE_SAVE);
 }
@@ -2009,7 +2038,8 @@ static void state_poll(void)
         } else {
             char text[40];
             snprintf(text, sizeof(text), "STATE %d %s", slot, load ? "LOADED" : "SAVED");
-            state_notice(g_state.rec_stopped ? "RECORDING STOPPED" : text);
+            state_notice(g_state.rec_stopped ? "RECORDING STOPPED" :
+                         g_state.rec_cut ? "OLD RECORDING INCOMPLETE" : text);
         }
         free(g_state.data);
         free(g_state.file);
@@ -4589,6 +4619,8 @@ int main(int argc, char **argv)
 #ifdef PCE_APP_YS
         if (SDL_GetAtomicInt(&g_state.phase) == STATE_SAVE)
             state_serve(); /* asked for just before closing */
+        if (SDL_GetAtomicInt(&g_state.phase) == STATE_SAVE)
+            state_refuse(0, g_state.slot, "STATE %d NOT SAVED", "the game closed before it could be made");
         state_poll();
         prep_stop(); /* uses frame_lock */
 #endif

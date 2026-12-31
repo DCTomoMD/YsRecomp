@@ -14,7 +14,7 @@ it; the save file written at the end must be the new one, not the one the state 
 looked up in its file). The session is recorded again: the recording from the load on must start with the new save too.
 While the game has its save open (frame OPEN_AT ends like that), a save and a load must wait for the next frame. With the
 save taken as open for longer (busy@ in --state-test), they wait for as long as it is, and after 60 frames they are refused:
-nothing is written and nothing is loaded.
+nothing is written and nothing is loaded. Closing the game while a save waits: the game goes on until it is made or refused.
 
 split (S10): loading a state while the session is being recorded closes the recording there and starts another one from the
 state. A recorded session is played (and recorded again) with a state saved at SAVE_AT and loaded three times, the last
@@ -23,7 +23,7 @@ the four recordings is then replayed in the player: every image and the sound of
 was played; and in the trace tool, the ones from a state with the lockstep (recompiled code against the interpreter),
 which must end with the same console as the player. The options menu's music and the instant dialog noted in the session must be in each recording, counted from its
 own start, and so must the F12 mark. Last, a recording whose folder cannot be made: the state is loaded, and the
-recording stops.
+recording stops; and one whose end cannot be written when the load closes it: the player is told, and the next one starts.
 
 Usage: run_state_app_test.py go_on EXE CUE BIOS SESSION.txt POINT:N[:1],... FOLDER [--length N]
        run_state_app_test.py bram EXE CUE BIOS SESSION.txt SAVE_AT OPEN_AT LOAD_AT FOLDER
@@ -38,6 +38,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 INI = "; save states test\nfullscreen=0\ncrop=fill\nsmooth_motion=1\nvisual_equipment=1\nenemy_hp_bars=1\n" \
       "reward_popups=1\nsmooth_fades=1\nrecord_sessions=0\n"
@@ -55,8 +56,9 @@ class Player:
         self.exe, self.cue, self.bios, self.session, self.work = a.exe, a.cue, a.bios, a.session, a.folder
         self.ini = os.path.join(self.work, "state.ini")
 
-    def start(self, name, ops, frames, more=()):
-        """Starts the player with its own copy of the session's save; the slots are in FOLDER/states"""
+    def start(self, name, ops, frames, more=(), closed=None):
+        """Starts the player with its own copy of the session's save; the slots are in FOLDER/states.
+        closed: the frame it must close on, when it is not the one asked for"""
         save = os.path.join(self.work, name + ".brm")
         source = bram_of(self.session)
         if source:
@@ -68,7 +70,7 @@ class Player:
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         with open(os.path.join(self.work, name + ".txt"), "w", encoding="utf-8") as f:
             f.write(r.stdout + r.stderr)
-        if r.returncode != 0 or f"Window closed after {frames} frames" not in r.stdout or "FAILED" in r.stdout:
+        if r.returncode != 0 or f"Window closed after {closed or frames} frames" not in r.stdout or "FAILED" in r.stdout:
             print((r.stdout + r.stderr)[-2000:])
             raise SystemExit(f"FAILED ({name}): the game did not reach {frames} frames (exit {r.returncode})")
         with open(hashes, encoding="utf-8") as f:
@@ -138,6 +140,10 @@ def bram(a):
     waited = events(p, "load")
     p.start("wait", f"busy@120=30,load@120={a.save_at},busy@300=100,save@300/4,busy@500=100,load@500={a.save_at}", 620)
     refused = events(p, "wait")
+    # Closing on frame 300, with a save that waits since 290: the game's save is open for 40 frames, or for too long
+    p.start("quit", f"load@120={a.save_at},busy@290=40,save@290/3", 300, closed=330)
+    p.start("quit_late", f"load@120={a.save_at},busy@290=100,save@290/4", 300, closed=350)
+    closing = events(p, "quit") + events(p, "quit_late")
     recorded = b"".join(read(path, "rb") for path in glob.glob(os.path.join(a.folder, "rec", "*.state")))
     slot = [open(os.path.join(a.folder, "states", f"slot{n}.state"), "rb").read() for n in (1, 2)]
     old, kept = open(bram_of(a.session), "rb").read(), open(after, "rb").read()
@@ -155,6 +161,9 @@ def bram(a):
                      (refused == ["asked 120", "State 1 loaded 150", "asked 300", "gave up 360", "State 4 not saved",
                                   "asked 500", "gave up 560", "State 1 not loaded"],
                       f"they wait for 30 frames and are refused after 60: {refused}"),
+                     (closing == ["State 1 loaded 120", "asked 290", "State 3 saved 330",
+                                  "State 1 loaded 120", "asked 290", "gave up 350", "State 4 not saved"],
+                      f"closing the game while a save waits: it is made, or refused after 60 frames: {closing}"),
                      (not os.path.exists(os.path.join(a.folder, "states", "slot4.state")),
                       "the refused save wrote no file")):
         print(f"{'ok' if ok else 'FAILED'}: {what}")
@@ -316,8 +325,28 @@ def split(a):
                         "--frames", "200", "--state-test", f"load@{FIRST_LOAD}={a.save_at}"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     expect(r.returncode == 0 and f"State 1 loaded after frame {FIRST_LOAD}" in r.stdout and
-           "Recording stopped: the state could not be written" in r.stdout and "Window closed after 200 frames" in r.stdout,
+           "Recording stopped: the state could not be written" in r.stdout and
+           'notice "RECORDING STOPPED"' in r.stdout and "Window closed after 200 frames" in r.stdout,
            "without a place for the state: loaded, and the recording stopped")
+
+    # The end of the first recording cannot be written: folders already have the names it may get (the time it starts)
+    cut = os.path.join(a.folder, "cut")
+    shutil.copytree(os.path.join(stopped, "states"), os.path.join(cut, "states"))
+    with open(os.path.join(cut, "state.ini"), "w", encoding="utf-8") as f:
+        f.write(INI)
+    now = time.time()
+    for s in range(120):
+        os.makedirs(os.path.join(cut, "rec", time.strftime("session_%Y%m%d_%H%M%S.txt", time.localtime(now + s))))
+    r = subprocess.run([a.exe, "--bios", a.bios, a.cue, "--record", os.path.join(cut, "rec"), "--save",
+                        os.path.join(cut, "game.brm"), "--config", os.path.join(cut, "state.ini"), "--turbo",
+                        "--frames", "200", "--state-test", f"load@{FIRST_LOAD}={a.save_at}"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=100)
+    left = glob.glob(os.path.join(cut, "rec", "*.tmp"))
+    expect(r.returncode == 0 and "Could not write the session to" in r.stdout and
+           'notice "OLD RECORDING INCOMPLETE"' in r.stdout and len(left) == 1 and
+           f"# frames: {FIRST_LOAD}\n" in read(left[0]) and
+           re.search(r"^Session recorded to .+ \(80 frames,", r.stdout, re.M),
+           f"the end of the old recording not written: the player is told, {len(left)} .tmp file, and the new one goes on")
     return fails
 
 
