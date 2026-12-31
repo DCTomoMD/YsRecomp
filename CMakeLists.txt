@@ -576,7 +576,8 @@ endif()
 # Phase 3E-3 (review_jp/07_savestate_design.md, S7 and S8): save states in the player. S7 (app_state_*_ysjp): saving,
 # quitting, starting again and loading goes on with the same images and ends with the same console; POINT:N = until which
 # image the smooth motion may differ (measured, 07 chapter 11). S8 (app_state_bram_ysjp): loading a state from before the
-# game's own save (written on frame 13485) keeps the newer save. S10 (app_state_split_ysjp, Phase 3E-4): a load
+# game's own save (written on frame 13485) keeps the newer save, and requests wait
+# while the game has it open (frame 13441) or are refused after 60 frames. S10 (app_state_split_ysjp, Phase 3E-4): a load
 # while recording starts another recording, and every one of them can be replayed. Label jp.
 if(PYTHON_EXE AND TARGET YsIandII_JP)
     set(YS_STATE_APP ${CMAKE_COMMAND} -E env "PCE_USER_DIR=${CMAKE_BINARY_DIR}/app_output/user_state_jp" ${PYTHON_EXE}
@@ -595,7 +596,7 @@ if(PYTHON_EXE AND TARGET YsIandII_JP)
         "${jp_sessions}/session_20261222_220805.txt" 1825:0,3000:7,5000:1
         "${CMAKE_BINARY_DIR}/app_output/state_equip_ysjp")
     add_test(NAME app_state_bram_ysjp COMMAND ${YS_STATE_APP} bram ${state_args}
-        "${jp_sessions}/session_20261222_220805.txt" 13430 13500 "${CMAKE_BINARY_DIR}/app_output/state_bram_ysjp")
+        "${jp_sessions}/session_20261222_220805.txt" 13430 13441 13500 "${CMAKE_BINARY_DIR}/app_output/state_bram_ysjp")
     # S11 (app_session_state_ysjp): a session that starts from a state is refused without its file. No ROM.
     add_test(NAME app_session_state_ysjp COMMAND ${PYTHON_EXE} "${CMAKE_SOURCE_DIR}/tools/app/run_session_state_test.py"
         $<TARGET_FILE:YsIandII_JP> $<TARGET_FILE:pce_trace> "${CMAKE_BINARY_DIR}/app_output/session_state_jp")

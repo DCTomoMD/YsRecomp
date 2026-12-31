@@ -12,6 +12,9 @@ which comes with the second one (1/60 s).
 bram (S8): the game's own save survives a load. A session in which the game writes its save: state before it, load after
 it; the save file written at the end must be the new one, not the one the state was made with (what each state holds is
 looked up in its file). The session is recorded again: the recording from the load on must start with the new save too.
+While the game has its save open (frame OPEN_AT ends like that), a save and a load must wait for the next frame. With the
+save taken as open for longer (busy@ in --state-test), they wait for as long as it is, and after 60 frames they are refused:
+nothing is written and nothing is loaded.
 
 split (S10): loading a state while the session is being recorded closes the recording there and starts another one from the
 state. A recorded session is played (and recorded again) with a state saved at SAVE_AT and loaded three times, the last
@@ -23,7 +26,7 @@ own start, and so must the F12 mark. Last, a recording whose folder cannot be ma
 recording stops.
 
 Usage: run_state_app_test.py go_on EXE CUE BIOS SESSION.txt POINT:N[:1],... FOLDER [--length N]
-       run_state_app_test.py bram EXE CUE BIOS SESSION.txt SAVE_AT LOAD_AT FOLDER
+       run_state_app_test.py bram EXE CUE BIOS SESSION.txt SAVE_AT OPEN_AT LOAD_AT FOLDER
        run_state_app_test.py split EXE CUE BIOS SESSION.txt SAVE_AT FOLDER --trace YS_TRACE [--length N]
 """
 import argparse
@@ -116,11 +119,25 @@ def go_on(a):
     return fails
 
 
+def events(p, name):
+    """What the run's output says of the requests, in order: when they were asked for, served or refused"""
+    found = re.findall(r"^(State \d (?:saved|loaded)) after frame (\d+)|^--state-test: (asked|gave up) on frame (\d+)|"
+                       r"^(State \d not (?:saved|loaded)): the game did not finish writing its save",
+                       read(os.path.join(p.work, name + ".txt")), re.M)
+    return [" ".join(v for v in line if v) for line in found]
+
+
 def bram(a):
     p = Player(a)
     # Slot 2, saved right before the load, holds the save as the game had just written it
-    _, states, _, after = p.start("load", f"save@{a.save_at},save@{a.load_at - 1}/2,load@{a.load_at}={a.save_at}",
-                                  a.load_at + a.length, ["--record", os.path.join(a.folder, "rec")])
+    # Slot 3 is asked for on the frame that ends with the game's save open; the second load too, on the same frame again
+    open_again = a.load_at + a.open_at - a.save_at
+    _, states, _, after = p.start("load", f"save@{a.save_at},save@{a.open_at}/3,save@{a.load_at - 1}/2,"
+                                  f"load@{a.load_at}={a.save_at},load@{open_again}={a.save_at}",
+                                  open_again + a.length, ["--record", os.path.join(a.folder, "rec")])
+    waited = events(p, "load")
+    p.start("wait", f"busy@120=30,load@120={a.save_at},busy@300=100,save@300/4,busy@500=100,load@500={a.save_at}", 620)
+    refused = events(p, "wait")
     recorded = b"".join(read(path, "rb") for path in glob.glob(os.path.join(a.folder, "rec", "*.state")))
     slot = [open(os.path.join(a.folder, "states", f"slot{n}.state"), "rb").read() for n in (1, 2)]
     old, kept = open(bram_of(a.session), "rb").read(), open(after, "rb").read()
@@ -130,7 +147,16 @@ def bram(a):
                      (old in slot[0] and old not in slot[1], "the state was made before the game wrote its save"),
                      (kept != old and kept in slot[1], "after the load the save is still the one the game wrote"),
                      (kept in recorded and old not in recorded,
-                      "the recording that starts at the load has the save the game wrote, not the state's")):
+                      "the recording that starts at the load has the save the game wrote, not the state's"),
+                     (waited == [f"State 1 saved {a.save_at}", f"asked {a.open_at}", f"State 3 saved {a.open_at + 1}",
+                                 f"State 2 saved {a.load_at - 1}", f"State 1 loaded {a.load_at}",
+                                 f"asked {open_again}", f"State 1 loaded {open_again + 1}"],
+                      f"with the game's save open, a save and a load wait for the next frame: {waited}"),
+                     (refused == ["asked 120", "State 1 loaded 150", "asked 300", "gave up 360", "State 4 not saved",
+                                  "asked 500", "gave up 560", "State 1 not loaded"],
+                      f"they wait for 30 frames and are refused after 60: {refused}"),
+                     (not os.path.exists(os.path.join(a.folder, "states", "slot4.state")),
+                      "the refused save wrote no file")):
         print(f"{'ok' if ok else 'FAILED'}: {what}")
         fails += not ok
     return fails
@@ -308,6 +334,7 @@ def main():
         else:
             s.add_argument("save_at", type=int)
             if name == "bram":
+                s.add_argument("open_at", type=int)
                 s.add_argument("load_at", type=int)
             s.add_argument("folder")
         if name == "split":

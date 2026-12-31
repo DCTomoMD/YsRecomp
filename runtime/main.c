@@ -42,7 +42,8 @@
  *   --menu-test F (YsRecomp, test) on game frame F opens the options menu, changes the music volume,
  *                opens and cancels "Quit game" and closes the menu; the game must then go on the same
  *   --state-test OPS (YsIandII_JP, test) save states: "save@F[/S]" and "load@F=M[/S]", separated by commas: after F
- *                frames, saves to or loads slot S (1); after a load the --input script goes on from its frame M
+ *                frames, saves to or loads slot S (1); after a load the --input script goes on from its frame M.
+ *                "busy@F=N": for N frames from F on, requests find the game's own save being written
  *   --sound-hashes FILE  (YsRecomp, test) writes the CRC32 of the sound of each console frame
  *   --stall-window MS  (test) at 3 s, the window stops responding for MS milliseconds, as when
  *                Windows holds it (dragging, maximizing); the game and the sound must keep going
@@ -820,7 +821,9 @@ static struct {
 
 /* --state-test (test): "save@F[/S]" and "load@F=M[/S]", separated by commas. After F frames the game thread stops until
  * the window has done it (slot 1 with a real F5 or F7 in the event queue); after a load the button script goes on from
- * its frame M. With --turbo and --prep-hashes the game also waits for each frame to be prepared (state_test_wait_prep). */
+ * its frame M. If the game is writing its own save, it goes on instead, with the request made, until it can be served.
+ * "busy@F=N": for N frames from F on, state_serve takes the save as being written (the console does not change).
+ * With --turbo and --prep-hashes the game also waits for each frame to be prepared (state_test_wait_prep). */
 typedef struct StateOp {
     int load, slot;
     long at, to;
@@ -831,6 +834,9 @@ static struct {
     SDL_AtomicInt want; /* the operation the window must do now (its number + 1) */
     int asked;          /* window: want already asked */
     long offset;        /* game thread: script frame - frames_done */
+    const StateOp *waiting; /* game thread: asked for while the game writes its save, not served yet */
+    long busy[4][2];    /* busy@F=N: from, until */
+    int busy_count;
 } g_state_test;
 #endif
 
@@ -1302,6 +1308,15 @@ static void state_entered(void)
     }
 }
 
+/* The game is writing its own save: a state would have half of it, a load would leave half of it */
+static int state_bram_busy(void)
+{
+    for (int i = 0; i < g_state_test.busy_count; i++) /* --state-test */
+        if (g_emu.frames_done >= g_state_test.busy[i][0] && g_emu.frames_done < g_state_test.busy[i][1])
+            return 1;
+    return g_pce.cd->bram_enabled;
+}
+
 /* Game thread, between two frames: does what the window asked for. Returns 1 if the console changed (a load) */
 static int state_serve(void)
 {
@@ -1310,11 +1325,12 @@ static int state_serve(void)
         return 0;
     if (g_state.asked_at < 0)
         g_state.asked_at = g_emu.frames_done;
-    if (g_pce.cd->bram_enabled) {
-        /* the game is writing its own save: a state would have half of it, a load would leave half of it */
+    if (state_bram_busy()) {
         if (g_emu.frames_done - g_state.asked_at < STATE_BRAM_WAIT)
             return 0;
         snprintf(g_state.error, sizeof(g_state.error), "the game did not finish writing its save");
+        if (g_state_test.count)
+            printf("--state-test: gave up on frame %ld.\n", g_emu.frames_done);
     } else if (phase == STATE_SAVE) {
         uint8_t *console = NULL;
         size_t size = 0;
@@ -1345,9 +1361,37 @@ static int state_serve(void)
     return loaded;
 }
 
+/* --state-test, game thread: the state was loaded: the button script goes on from the operation's frame M */
+static void state_test_loaded(const StateOp *op)
+{
+    InputEvent e;
+    if (!g_emu.playback)
+        return;
+    g_state_test.offset = op->to - g_emu.frames_done;
+    g_pce.pad_buttons = input_script_seek(g_emu.playback, op->to, 0);
+    /* the PC's instant dialog as it was there; the events of frame M itself are still to come */
+    g_emu.dialog_on = 0;
+    while (input_script_event(g_emu.playback, "dialog", op->to - 1, &e))
+        if (e.n >= 1)
+            g_emu.dialog_on = (int)e.v[0];
+    input_script_skip_events(g_emu.playback, op->to - 1);
+}
+
 /* --state-test, game thread, before each frame. Returns 1 if a state was loaded */
 static int state_test_step(void)
 {
+    if (g_state_test.waiting) { /* asked for on an earlier frame, while the game was writing its save */
+        const StateOp *op = g_state_test.waiting;
+        int loaded = state_serve();
+        if (loaded)
+            state_test_loaded(op);
+        int phase = SDL_GetAtomicInt(&g_state.phase);
+        if (phase != STATE_SAVE && phase != STATE_LOAD)
+            g_state_test.waiting = NULL;
+        return loaded;
+    }
+    if (SDL_GetAtomicInt(&g_state_test.want)) /* the window is still finishing that one */
+        return 0;
     if (g_state_test.next >= g_state_test.count || g_emu.frames_done < g_state_test.op[g_state_test.next].at)
         return 0;
     const StateOp *op = &g_state_test.op[g_state_test.next++];
@@ -1356,8 +1400,16 @@ static int state_test_step(void)
     SDL_SetAtomicInt(&g_state_test.want, g_state_test.next);
     SDL_SignalSemaphore(g_emu.frame_ready); /* the window may be waiting for the next frame */
     while (SDL_GetAtomicInt(&g_state_test.want) && !SDL_GetAtomicInt(&g_emu.quit)) {
-        if (g_pce.cd->bram_enabled)
-            return 0; /* the game must go on for the request to be served (state_serve in the thread's loop) */
+        int phase = SDL_GetAtomicInt(&g_state.phase);
+        if (state_bram_busy() && (phase == STATE_SAVE || phase == STATE_LOAD)) {
+            /* the game must go on for the request to be served; from here on, on each frame */
+            printf("--state-test: asked on frame %ld, while the game writes its save.\n", g_emu.frames_done);
+            loaded = state_serve();
+            phase = SDL_GetAtomicInt(&g_state.phase);
+            if (phase == STATE_SAVE || phase == STATE_LOAD)
+                g_state_test.waiting = op;
+            break;
+        }
         loaded |= state_serve();
         if (SDL_GetTicksNS() - t0 > 10000000000ull) {
             printf("--state-test: FAILED: the window did not answer on frame %ld\n", g_emu.frames_done);
@@ -1365,17 +1417,8 @@ static int state_test_step(void)
         }
         SDL_DelayNS(200000);
     }
-    if (loaded && g_emu.playback) {
-        InputEvent e;
-        g_state_test.offset = op->to - g_emu.frames_done;
-        g_pce.pad_buttons = input_script_seek(g_emu.playback, op->to, 0);
-        /* the PC's instant dialog as it was there; the events of frame M itself are still to come */
-        g_emu.dialog_on = 0;
-        while (input_script_event(g_emu.playback, "dialog", op->to - 1, &e))
-            if (e.n >= 1)
-                g_emu.dialog_on = (int)e.v[0];
-        input_script_skip_events(g_emu.playback, op->to - 1);
-    }
+    if (loaded)
+        state_test_loaded(op);
     return loaded;
 }
 
@@ -2005,6 +2048,19 @@ static int state_test_parse(const char *p)
     while (*p) {
         StateOp op = { 0, 1, 0, 0 };
         char *end;
+        if (strncmp(p, "busy@", 5) == 0) {
+            if (g_state_test.busy_count == (int)(sizeof(g_state_test.busy) / sizeof(g_state_test.busy[0])))
+                return -1;
+            long *busy = g_state_test.busy[g_state_test.busy_count++];
+            busy[0] = strtol(p + 5, &end, 10);
+            if (*end != '=')
+                return -1;
+            busy[1] = busy[0] + strtol(end + 1, &end, 10);
+            if (*end && *end != ',')
+                return -1;
+            p = *end ? end + 1 : end;
+            continue;
+        }
         if (g_state_test.count == (int)(sizeof(g_state_test.op) / sizeof(g_state_test.op[0])))
             return -1;
         if (strncmp(p, "load@", 5) == 0)
