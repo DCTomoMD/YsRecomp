@@ -1,6 +1,6 @@
 # 独立監査の依頼（Fable 5.2）
 
-- 作成：2026-12-26、実装をした側（Opus）。**この文書は、調べる対象と守ることを伝えるもので、結論を伝えるものではない。**
+- 作成：2026-12-26、更新：2027-01-02（候補版を `9ac9321` から `c099520` に替えた）。実装をした側（Opus）。**この文書は、調べる対象と守ることを伝えるもので、結論を伝えるものではない。**
 - 状態：未開始。始めるのはユーザー。
 
 ---
@@ -12,11 +12,13 @@ YsRecomp（北米版 *Ys Book I & II* を PC で動かすプログラム）に�
 
 | | 本体 | PCERecomp（`external/PCERecomp`） |
 |---|---|---|
-| 監査するもの（候補版） | `9ac9321`（後のコミットは文書だけ） | `dc219ff` |
+| 監査するもの（候補版） | `c099520`（後のコミットは文書だけ） | `3210b2f` |
 | 比べる基準（変更の前） | `7452c1b` | `1b9d25a` |
 
-- 規模：本体 92 コミット、219 ファイル。文書と `games/` を除くと 184 ファイル、約 +17,600 / −1,650 行。PCERecomp は 6 コミット、17 ファイル、+2,406 / −12 行。
-- 差分の見方：`git diff 7452c1b 9ac9321 -- <パス>`、`git -C external/PCERecomp diff 1b9d25a dc219ff`。
+- 規模：本体 98 コミット、224 ファイル。文書と `games/` を除くと 184 ファイル、約 +17,800 / −1,650 行。PCERecomp は 7 コミット、17 ファイル、+2,431 / −12 行。
+- 差分の見方：`git diff 7452c1b c099520 -- <パス>`、`git -C external/PCERecomp diff 1b9d25a 3210b2f`。
+- 前の候補版（`9ac9321`、`dc219ff`）からのコードの変更は、ステートセーブの修正だけ：`runtime/main.c`、`external/PCERecomp/runtime/pce/state.c` と、その試験
+  （`tools/app/run_state_app_test.py`、`CMakeLists.txt`、PCERecomp の `tests/`）。見方：`git diff 9ac9321 c099520`、`git -C external/PCERecomp diff dc219ff 3210b2f`。
 
 ## 2. 独立であること
 
@@ -34,7 +36,8 @@ YsRecomp（北米版 *Ys Book I & II* を PC で動かすプログラム）に�
 2. **日本版の値の根拠**：`runtime/profile/profile_jp.c`・`games/ys_jp/disc.toml` の番地などが、示された方法で本当に決まるか。北米版の値の流用や推測がないか。
    根拠になる試験は、値が間違っていれば失敗するか。
 3. **ステートセーブ**：`external/PCERecomp/runtime/pce/state.c`、`runtime/app/savestate.c`・`session_state.c`。保存し忘れた状態、壊れたファイルや悪意のあるファイル
-   （長さ、範囲、桁あふれ）、書き込みの途中の失敗、スレッドとロック。
+   （長さ、範囲、桁あふれ）、書き込みの途中の失敗、スレッドとロック。ここは別の Opus が先に監査し、見つかった 4 件を直した（4 章の OA）。
+   直し方が正しいか、直したことで新しい誤りが入っていないか、見落としがないかも見る。**前の監査の報告を読むのは、自分の見立てを作った後にする。**
 4. **並行処理**：フレームを準備するスレッド、`g_prep.lock`・`frame_lock`・`slot_lock` の順序。`app_prep_ys` がまれに失敗する件（4 章の B8-1）。
 5. **入力の扱い**：.cue、ini、セッション、BIOS ファイルの読み取り。パス（日本語、NFC/NFD、長さ）。
 6. **OS の差**：`runtime/host/`・`cmake/platform_*.cmake`。Windows は実機で確かめていないので、コードから分かる Windows の問題は特に役に立つ。
@@ -53,9 +56,12 @@ YsRecomp（北米版 *Ys Book I & II* を PC で動かすプログラム）に�
 | E-2 | macOS と Windows の間でステートを使えるかは不明 | `07_savestate_design.md` の 7 章 |
 | P4-1 | `check_session.py` が、音の長さの違いだけで `DIFFERENT` と出すことがある | `08_phase4_plan.md` の 6.1 |
 | R21 | CI だけで `cpu_huc6280` が失敗する（参照のデータがない） | `08_phase4_plan.md` の 6 章 |
+| OA-001〜004 | ステートセーブの監査（2026-12-28、Opus）の指摘 4 件。実装した側は、すべて直したとしている | `review_opus_audit/01_savestate.md`（報告）、`12_savestate_audit_fixes.md`（直し方と試験） |
 | — | 日本版で無効な機能と働き、実行で見ていない場面（Ys II、氷の床、ボス戦） | `05_jp_disabled_features.md` |
 
-実装した側の試験の結果（候補版、macOS）：167 本のうち合格 166、skip 1（`perf_ys`）、失敗 0（`08_phase4_plan.md` の 6 章）。これも主張であり、動かし直してよい。
+実装した側の試験の結果（候補版、macOS）：167 本のうち合格 166、skip 1（`perf_ys`）、失敗 0（2027-01-01、`12_savestate_audit_fixes.md` の「試験」）。
+Windows の CI（ROM の要らない試験だけ）は、70 本のうち合格 30、skip 39、失敗 1（R21）。手での確認 H1〜H6（`08_phase4_plan.md` の 7 章）は
+前の候補版 `9ac9321` で行ったもので、`c099520` ではやり直していない。これらも主張であり、動かし直してよい。
 
 ## 5. 守ること
 
